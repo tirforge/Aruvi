@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      Telegram Tools — Session String Generator, Converter &amp; Analyzer
+    </title>
+    <meta
+      name="description"
+      content="Generate, convert, analyze and inspect Telegram MTProto session strings for gotg, GramJS, Kurigram, mtcute and Telethon — all client-side, zero backend."
+    />
+    <meta name="theme-color" content="#020617" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
+    <meta property="og:title" content="Telegram Tools" />
+    <meta
+      property="og:description"
+      content="Generate, convert, analyze and inspect Telegram MTProto session strings — all in your browser."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/favicon.ico" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="/telegram-tools/assets/index-DOpHwBVE.js"></script>
+    <link rel="stylesheet" crossorigin href="/telegram-tools/assets/index-r9GeLwhz.css">
+  </head>
+  <body>
+    <div id="app"></div>
+  
+
+
+
+
+
+
+
+<script>
+(function(){
+  if (window.__aruviEnvTileV4) return; window.__aruviEnvTileV4 = true;
+  const V=n=>`var(${n})`;
+  const P=V('--color-primary-500'),P6=V('--color-primary-600'),
+        S9=V('--color-surface-900'),S7=V('--color-surface-700'),
+        S4=V('--color-surface-400'),SL=V('--color-slate-950,#020617'),
+        OK=V('--color-success-500'),MONO=V('--font-mono'),
+        S800=V('--color-surface-800');
+  try{
+  const CSS=`
+  #aruviEnv{max-width:1100px;margin:28px auto 70px;background:${S9}cc;border:1px solid ${S7};
+    border-radius:.75rem;padding:1.5rem;color:#E2E8F0;font-family:var(--font-sans)}
+  #aruviEnv h2{font-size:1.25rem;font-weight:700;margin:0 0 2px;background:linear-gradient(90deg,${P},#ec4899);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;display:inline-block}
+  .ae-sub{color:${S4};font-size:.85rem;margin:0 0 16px}
+  .ae-top{background:${SL};border:1px solid ${S7};border-radius:.6rem;padding:1rem;margin-bottom:16px}
+  #ae-sess{width:100%;box-sizing:border-box;min-height:64px;background:transparent;border:none;color:#E2E8F0;
+    font-size:.78rem;font-family:${MONO};outline:none;resize:vertical}
+  #ae-sess.captured{color:${OK}}
+  .ae-hint{font-size:.68rem;color:${S4};margin:6px 0 0}
+  .ae-grid{display:flex;flex-direction:column;gap:14px;max-width:760px;margin:0 auto;width:100%}
+  details.ae-box{background:${SL};border:1px solid ${S7};border-radius:.6rem;overflow:hidden}
+  details.ae-box[open]{border-color:${P6}}
+  details.ae-box summary{list-style:none;cursor:pointer;padding:.8rem 1rem;display:flex;align-items:center;gap:10px;
+    font-size:.82rem;font-weight:600;user-select:none}
+  details.ae-box summary::-webkit-details-marker{display:none}
+  .ae-chev{margin-left:auto;transition:transform .2s;color:${S4}}
+  details[open].ae-box .ae-chev{transform:rotate(90deg)}
+  .ae-dot{width:8px;height:8px;border-radius:99px;background:${S7};flex-shrink:0}
+  details[open].ae-box .ae-dot{background:${OK};box-shadow:0 0 8px ${OK}}
+  .ae-body{padding:0 1rem 1rem}
+  .ae-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0}
+  .ae-k{font-size:.75rem;color:${S4};min-width:150px}
+  .ae-row input[type=text],.ae-row input[type=number],.ae-row input[type=password]{flex:1;width:190px;background:#000;
+    border:1px solid ${S7};border-radius:.45rem;padding:7px 10px;color:#E2E8F0;font-size:.74rem;outline:none;
+    font-family:${MONO};transition:border-color .15s}
+  .ae-row input:focus{border-color:${P}}
+  .ae-row input[type=checkbox]{accent-color:${P};width:16px;height:16px;cursor:pointer}
+  .ae-t{display:flex;align-items:center;gap:8px;font-size:.82rem;color:#c7cbd3;cursor:pointer;min-width:auto}
+  #ae-out{width:100%;box-sizing:border-box;min-height:230px;background:#000;border:1px dashed ${S7};
+    border-radius:.6rem;padding:12px;color:${OK};font-size:.72rem;font-family:${MONO};white-space:pre;margin-top:16px;outline:none}
+  .ae-actions{display:flex;gap:10px;margin-top:12px}
+  .ae-btn{flex:1;padding:11px;border:none;border-radius:.55rem;font-weight:600;font-size:.88rem;cursor:pointer}
+  .ae-gen{background:${P};color:#fff}.ae-gen:hover{background:${P6}}
+  .ae-copy{background:#1e293b;color:#E2E8F0;border:1px solid ${S7}}`;
+
+  const SEC=(id,title,on,body)=>`
+   <details class="ae-box" id="sec-${id}" ${on?'open':''}><summary><span class="ae-dot"></span>${title}<span class="ae-chev">›</span></summary>
+   <div class="ae-body">${body}</div></details>`;
+  const R=(k,id,ph,type,val)=>`<div class="ae-row"><span class="ae-k">${k}</span>
+   <input type="${type||'text'}" id="${id}" placeholder="${ph||''}" value="${val||''}" spellcheck="false" autocomplete="off"></div>`;
+  const CK=(id,label,on)=>`<div class="ae-row"><label class="ae-t"><input type="checkbox" id="${id}" ${on?'checked':''}> ${label}</label></div>`;
+
+  const host=document.createElement('div'); host.id='aruviEnvHost';
+  host.innerHTML=`
+  <div id="aruviEnv">
+    <h2>Aruvi .env Builder</h2>
+    <p class="ae-sub">Every section maps 1-to-1 to Aruvi's <span style="font-family:${MONO}">.env.example</span>. Your generated string is captured automatically.</p>
+    <div class="ae-top">
+      <div class="ae-row"><span class="ae-k">Session (auto-grabbed)</span></div>
+      <textarea id="ae-sess" placeholder="Pyrogram session string appears here after login…"></textarea>
+      <p class="aetu-hint">Accepts Pyrogram / Kurigram (same format), GramJS & Telethon — others are auto-converted. Green = captured ✓</p>
+    </div>
+    <div class="ae-grid">
+      ${SEC('tg','Telegram',true,
+        R('API ID','ae-api-id','','text','35927937')+
+        R('API HASH','ae-api-hash','','password','c77b345b46f1a9b1811a1998cd9e1d24')+
+        R('BOT TOKEN','ae-bot-token','123456:ABC…')+
+        CK('ae-use-channel','Include storage channel',true)+
+        R('STORAGE CHANNEL ID','ae-channel','-1001234567890'))}
+      ${SEC('helper','Helper Bots',false,
+        R('HELPER BOT TOKENS','ae-helper-tokens','token1,token2,token3')+
+        R('BOT SESSION STRINGS','ae-bot-strings','session1,session2'))}
+      ${SEC('auth','Auth & Access',true,
+        R('AUTH_USERS','ae-auth-users','your_telegram_id')+
+        R('ADMIN_IDS','ae-admin-ids','your_telegram_id')+
+        R('JWT_SECRET','ae-jwt','openssl rand -hex 32'))}
+      ${SEC('db','Database',false,
+        R('DATABASE_URL','ae-db','postgresql+asyncpg://user:pass@host/db'))}
+      ${SEC('server','Server',true,
+        R('SERVER_PORT','ae-port','','number','7680')+
+        R('WEB_BASE_URL','ae-webbase','https://movie.example.com'))}
+      ${SEC('stream','Streaming Engine',true,
+        R('STREAM_BATCH_SIZE','ae-bs','','number','10')+
+        R('STREAM_MAX_CONCURRENT','ae-mc','','number','4')+
+        R('STREAM_RAM_PER_VIDEO_MB','ae-ram','','number','300')+
+        R('STREAM_INFLIGHT_MB','ae-inf','','number','200')+
+        R('STREAM_PREFETCH_AHEAD_MB','ae-pfa','','number','192')+
+        R('STREAM_PREFETCH_CONCURRENCY','ae-pfc','','number','3')+
+        R('STREAM_PREFETCH_MAX_STREAMS','ae-pms','','number','6')+
+        R('STREAM_BATCH_TIMEOUT_S','ae-bt','','number','30')+
+        R('STREAM_BATCH_STALL_S','ae-stall','','number','15')+
+        R('STREAM_CHUNK_TIMEOUT_S','ae-ct','','number','15')+
+        R('STREAM_SEM_WAIT_TIMEOUT_S','ae-sw','','number','10')+
+        R('TELEGRAM_CLIENT_CONCURRENCY','ae-tcc','','number','8'))}
+      ${SEC('cache','Disk Cache',true,
+        CK('ae-cache-on','Enable disk cache',true)+
+        R('DISK_CACHE_DIR','ae-cdir','./data/vcache','text','./data/vcache')+
+        R('DISK_CACHE_TTL','ae-ttl','','number','1800')+
+        R('DISK_CACHE_MAX_BYTES','ae-maxb','','text','8589934592')+
+        R('DISK_CACHE_PER_VIDEO_BYTES','ae-perv','','text','2147483648'))}
+      ${SEC('opt','Optimized',false,
+        R('STREAM_MEM_PRESSURE_RATIO','ae-mpr','','text','0.6'))}
+      ${SEC('subs','Subtitles',false,
+        R('SUBTITLE_LANGUAGES','ae-slang','','text','en')+
+        R('SUBTITLE_PROVIDERS','ae-sprov','','text','podnapisi,tvsubtitles,addic7ed')+
+        R('OPENSUBTITLES_API_KEY','ae-oskey','','password')+
+        R('OPENSUBTITLES_USERNAME','ae-osuser','')+
+        R('OPENSUBTITLES_PASSWORD','ae-ospass','','password'))}
+      ${SEC('grab','Grabber · Movies',false,
+        CK('ae-grab','Enable grabber (auto-adds storage channel)')+
+        R('GRAB_GROUP_USERNAMES','ae-groups','my_movies,my_series')+
+        R('GRAB_BOT_USERNAMES','ae-gbots','','text','AutoFilterBot')+
+        `<p class="ae-hint">The bot that replies with the file inside each group — listed in the
+          same order as the groups; leave one slot empty to auto-detect it.
+          <b>AutoFilterBot</b> is just the most common public movie-filter bot;
+          replace it if your groups use another one.</p>`+
+        CK('ae-keep','Keep search messages'))}
+      ${SEC('gdrive','Google Drive',false,
+        R('GDRIVE_CLIENT_ID','ae-gcid','','password')+
+        R('GDRIVE_CLIENT_SECRET','ae-gcs','','password'))}
+    </div>
+    <textarea id="ae-out" readonly spellcheck="false"></textarea>
+    <div class="ae-actions">
+      <button class="ae-btn ae-gen"  id="ae-go">Generate .env</button>
+      <button class="ae-btn ae-copy" id="ae-copy">Copy .env</button>
+    </div>
+  </div>`;
+
+  const style=document.createElement('style'); style.textContent=CSS;
+  const banner=document.createElement('div');
+  banner.style.cssText='max-width:760px;margin:18px auto -6px;padding:10px 16px;border:1px solid '+S7+
+    ';border-radius:.6rem;background:'+S9+';color:#c7cbd3;font-size:.8rem;font-family:var(--font-sans);text-align:center';
+  banner.innerHTML='<b style="color:#E2E8F0">⚡ .env Builder</b> is at the <b>bottom of this page</b> — generate your session above, then scroll down ↓';
+  const appElB=document.getElementById('app');
+  if(appElB&&appElB.parentNode)appElB.parentNode.insertBefore(banner,appElB);
+  else document.body.prepend(banner);
+  const mountAt=document.getElementById('app');
+  const styleElOk=document.head.appendChild(style);
+  if(mountAt&&mountAt.parentNode){mountAt.parentNode.insertBefore(host,mountAt.nextSibling);}
+  else{document.body.appendChild(host);}
+  }catch(e){ console.error('[ENV-TILE] init failed',(e&&e.stack)||e); return; }
+
+  // ---- logic phase (fully guarded) ----
+  try{
+  const q=id=>document.getElementById(id);
+  const val=id=>{const e=q(id);return e?String(e.value).trim():''};
+  const on =id=>{const e=q(id);return e?!!e.checked:false};
+
+  const scrollStyle=document.createElement('style');
+  scrollStyle.textContent='#aruviEnv{scroll-margin-top:24px} #aruviEnv.ae-flash{outline:2px solid '+P+';outline-offset:6px;border-radius:.75rem;transition:outline-color .8s}';
+  document.head.appendChild(scrollStyle);
+  const flash=()=>{const e=q('aruviEnv');if(!e)return;
+    e.classList.add('ae-flash');setTimeout(()=>e.classList.remove('ae-flash'),1400);};
+  const scrollToBuilder=()=>{const e=q('aruviEnv');if(!e)return;
+    e.scrollIntoView({behavior:'smooth',block:'start'});flash();};
+
+  const pill=document.createElement('div');
+  pill.id='ae-listen-pill';
+  pill.style.cssText='position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:100001;display:none;'
+    +'align-items:center;gap:8px;background:'+S800+';border:1px solid '+P+';color:#E2E8F0;'
+    +'padding:9px 16px;border-radius:99px;font-size:.8rem;font-weight:600;font-family:var(--font-sans)';
+  pill.innerHTML='<span style="width:8px;height:8px;border-radius:99px;background:'+OK+
+    ';animation:ae-pulse 1s infinite"></span> Listening for your session… complete the login above';
+  const pulseStyle=document.createElement('style');
+  pulseStyle.textContent='@keyframes ae-pulse{0%,100%{opacity:1}50%{opacity:.25}}';
+  document.head.appendChild(pulseStyle);
+  document.body.appendChild(pill);
+  const showPill=()=>pill.style.display='flex';
+  const hidePill=()=>pill.style.display='none';
+
+  const toastEl=document.createElement('div');
+  toastEl.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:30px;z-index:100001;background:'+getComputedStyle(document.documentElement).getPropertyValue('--color-success-500')+';color:#052e16;padding:9px 18px;border-radius:99px;font-weight:600;font-size:.8rem;opacity:0;transition:opacity .25s;pointer-events:none';
+  document.body.appendChild(toastEl);
+  let toastT; const toast=m=>{toastEl.textContent=m;toastEl.style.opacity=1;
+    clearTimeout(toastT);toastT=setTimeout(()=>toastEl.style.opacity=0,2200)};
+
+  let sessionState={raw:'',pyro:'',fmt:''};
+  function setSession(v){
+    if(!v)return;
+    const apiId=val('ae-api-id')||'35927937';
+    const conv=toPyrogram(v,apiId);
+    sessionState={raw:v,pyro:conv.str,fmt:conv.fmt};
+    window.__aruviSession=conv.str;
+    const e=q('ae-sess'); if(!e)return;
+    e.value=conv.str; e.classList.add('captured');
+    if(conv.fmt!=='pyrogram')
+      toast('✓ '+conv.fmt+' detected — converted to Pyrogram for your .env');
+    build();
+    toast('Session string captured ✓');
+    setTimeout(()=>{const x=q('ae-sess');if(x)x.classList.remove('captured')},1600);
+    build();
+  }
+  window.__aruviSetSession=setSession;
+  window.__aruviDbg={pickSession,detectFormat,toPyrogram,b64ToBytes}; // manual hook if needed
+
+  // Accept Pyrogram("2…") AND GramJS/Telethon("1…") long blobs
+  // NOTE: \b fails here — base64 std uses +/ (non-word chars) which would
+  // split the match. Use explicit lookarounds over the FULL b64 alphabet.
+  // Pyrogram strings start with b64-of(dc byte) — NOT a literal '1'/'2'.
+  // Accept ANY ≥300-char base64-ish token; format detection happens after.
+  const RE=/(?<![A-Za-z0-9+\/_=-])[A-Za-z0-9+\/_=-]{300,}(?![A-Za-z0-9+\/_=-])/g;
+  let lastGrab='';
+  function pickSession(txt){
+    let best=null;
+    for(const m of txt.matchAll(RE)) if(!best||m[0].length>best.length) best=m[0];
+    return best;
+  }
+  setInterval(()=>{                                   // polling: immune to observer quirks
+    try{
+      // raw text nodes — immune to CSS line-wrapping that breaks long tokens
+      let txt='';
+      try{
+        const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+        let n; while((n=w.nextNode()))txt+=n.nodeValue+'\u0000';
+      }catch(e){txt=document.body?document.body.innerText:'';}
+      const m=pickSession(txt);
+      if(m&&m!==lastGrab){lastGrab=m;
+        if(captureHandler){fireCapture(m);}
+        else{setSession(m);}
+      }
+    }catch(e){/* never break the page */}
+  },700);
+
+
+  // ---- format detection + GramJS/Telethon → Pyrogram conversion ----
+  function b64ToBytes(s){
+    s=s.replace(/-/g,'+').replace(/_/g,'/');
+    while(s.length%4)s+='=';
+    const bin=atob(s); const u=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    return u;
+  }
+  function bytesToB64url(u){
+    let bin=''; for(let i=0;i<u.length;i+=0x8000)
+      bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));
+    return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  function detectFormat(s){
+    if(!s||s.length<50)return 'unknown';
+    if(s[0]!=='1'){                      // candidate pyrogram/kurigram
+      try{ if(b64ToBytes(s.slice(0)).length===271)return 'pyrogram'; }catch(e){}
+      return 'pyrogram';                 // assume pyro family by default
+    }
+    try{
+      const r=b64ToBytes(s.slice(1));
+      if(r[0]>=1&&r[0]<=5&&r.length>=263){          // dc + addr + port + 256 key
+        const al=(r[1]<<8)|r[2];
+        if((al===4||al===16)&&r.length===5+al+256)return 'gramjs';
+      }
+      if(r.length===263||r.length===275)return 'telethon';
+    }catch(e){}
+    return 'unknown';
+  }
+  function toPyrogram(s,apiId){
+    let fmt=detectFormat(s);
+    if(fmt==='pyrogram'||fmt==='unknown')return {str:s,fmt};
+    let raw=b64ToBytes(s.slice(1)),dc,port,ipLen,auth;
+    if(fmt==='unknown'&&s[0]==='1'){
+      // try both layouts, trust the one yielding a 256-byte key
+      for(const L of [4,16]){
+        const p=(raw[1]<<8)|raw[2];
+        if(p===L&&raw.length===5+L+256){fmt='gramjs';break;}
+        if(L===16&&raw.length===19+256){fmt='telethon';}
+      }
+      if(fmt==='unknown')return{str:s,fmt};
+    }
+    if(fmt==='gramjs'){
+      dc=raw[0]; ipLen=(raw[1]<<8)|raw[2];
+      port=(raw[3+ipLen]<<8)|raw[4+ipLen]; auth=raw.slice(5+ipLen);
+    }else{ // telethon
+      dc=raw[0];
+      if(raw.length===263){ipLen=4;}else{ipLen=16;}
+      port=(fmt==='gramjs')?(raw[3+ipLen]<<8)|raw[4+ipLen]
+                            :raw[1+ipLen]|(raw[2+ipLen]<<8); // LE
+      auth=raw.slice(1+ipLen+2);
+    }
+    // Pyrogram/Kurigram v2 — struct '>BI?256sQ?' (271 bytes, BE)
+    const out=new Uint8Array(271);
+    const dv=new DataView(out.buffer);
+    out[0]=dc;                              // dc_id            u8
+    dv.setUint32(1,Number(apiId)||0,false); // api_id           u32 BE
+    out[5]=0;                               // test_mode        bool
+    out.set(auth,6);                        // auth_key         256
+    dv.setBigUint64(262,BigInt(0),false);   // user_id          u64 BE
+    out[270]=0;                             // is_bot           bool
+    return {str:bytesToB64url(out),fmt};
+  }
+
+  function esc(s){return String(s==null?'':s);}
+  function put(L,k,id,ph){const v=val(id);
+    if(v)L.push(k+'='+v); else L.push('# '+k+'='+(ph!=null?ph:(q(id)&&q(id).placeholder)||''));}
+
+  function build(){
+    try{
+      const L=[];
+      L.push('# ── Required: Telegram ──');
+      put(L,'TELEGRAM_API_ID','ae-api-id');
+      put(L,'TELEGRAM_API_HASH','ae-api-hash');
+      put(L,'TELEGRAM_BOT_TOKEN','ae-bot-token');
+      if(on('ae-use-channel'))put(L,'TELEGRAM_STORAGE_CHANNEL_ID','ae-channel','-1001234567890');
+
+      L.push('','# ── Helper bots (optional) ──');
+      put(L,'TELEGRAM_HELPER_BOT_TOKENS','ae-helper-tokens','token1,token2');
+      put(L,'TELEGRAM_BOT_SESSION_STRINGS','ae-bot-strings','');
+
+      L.push('','# ── User session (grabber) ──');
+      L.push(sessionState.pyro?('GRAB_SESSION_STRINGS='+sessionState.pyro)
+                          :('# GRAB_SESSION_STRINGS='+(val('ae-sess')||'<paste above>')));
+      if(sessionState.fmt&&sessionState.fmt!=='pyrogram'&&sessionState.raw)
+        L.push('# original '+sessionState.fmt+' string: '+sessionState.raw);
+
+      L.push('','# ── Auth ──');
+      put(L,'AUTH_USERS','ae-auth-users','your_telegram_id');
+      put(L,'ADMIN_IDS','ae-admin-ids','your_telegram_id');
+      put(L,'# JWT_SECRET','ae-jwt','openssl rand -hex 32');
+
+      L.push('','# ── Database ──');
+      put(L,'# DATABASE_URL','ae-db','postgresql+asyncpg://user:pass@host/db');
+
+      L.push('','# ── Server ──');
+      put(L,'SERVER_PORT','ae-port','7680');
+      put(L,'WEB_BASE_URL','ae-webbase','https://movie.example.com');
+
+      L.push('','# ── Streaming engine ──');
+      [['STREAM_BATCH_SIZE','ae-bs'],['STREAM_MAX_CONCURRENT','ae-mc'],
+       ['STREAM_RAM_PER_VIDEO_MB','ae-ram'],['STREAM_INFLIGHT_MB','ae-inf'],
+       ['STREAM_PREFETCH_AHEAD_MB','ae-pfa'],['STREAM_PREFETCH_CONCURRENCY','ae-pfc'],
+       ['STREAM_PREFETCH_MAX_STREAMS','ae-pms'],['STREAM_BATCH_TIMEOUT_S','ae-bt'],
+       ['STREAM_BATCH_STALL_S','ae-stall'],['STREAM_CHUNK_TIMEOUT_S','ae-ct'],
+       ['STREAM_SEM_WAIT_TIMEOUT_S','ae-sw'],['TELEGRAM_CLIENT_CONCURRENCY','ae-tcc']]
+       .forEach(([k,id])=>put(L,k,id));
+
+      L.push('','# ── Disk cache ──');
+      L.push('DISK_CACHE_ENABLED='+(on('ae-cache-on')?'1':'0'));
+      put(L,'DISK_CACHE_DIR','ae-cdir','./data/vcache');
+      put(L,'DISK_CACHE_TTL','ae-ttl','1800');
+      put(L,'DISK_CACHE_MAX_BYTES','ae-maxb','8589934592');
+      put(L,'DISK_CACHE_PER_VIDEO_BYTES','ae-perv','2147483648');
+
+      L.push('','# ── Optimized ──');
+      put(L,'# STREAM_MEM_PRESSURE_RATIO','ae-mpr','0.6');
+
+      L.push('','# ── Subtitles (optional) ──');
+      put(L,'SUBTITLE_LANGUAGES','ae-slang','en');
+      put(L,'SUBTITLE_PROVIDERS','ae-sprov','podnapisi,tvsubtitles,addic7ed');
+      put(L,'# OPENSUBTITLES_API_KEY','ae-oskey','');
+      put(L,'# OPENSUBTITLES_USERNAME','ae-osuser','');
+      put(L,'# OPENSUBTITLES_PASSWORD','ae-ospass','');
+
+      L.push('','# ── Grab / movie search ──');
+      put(L,'GRAB_GROUP_USERNAMES','ae-groups','my_movies');
+      put(L,'GRAB_BOT_USERNAMES','ae-gbots','AutoFilterBot');
+      L.push('GRAB_KEEP_MESSAGES='+(on('ae-keep')?'1':'0'));
+
+      L.push('','# ── Google Drive (optional) ──');
+      put(L,'# GDRIVE_CLIENT_ID','ae-gcid','');
+      put(L,'# GDRIVE_CLIENT_SECRET','ae-gcs','');
+
+      const out=q('ae-out'); if(out)out.value=L.join('\n')+'\n';
+    }catch(e){console.error('[ENV-TILE] build failed',(e&&e.stack)||e);}
+  }
+
+
+  // ---- Nav card: clone upstream card for identical theme/layout ----
+  let navInjected=false;
+  function tryInjectNavCard(){
+    if(navInjected && document.getElementById('aetu-nav-card')) return;
+    const genBtn=[...document.querySelectorAll('button')].find(b=>
+      b.textContent.includes('Create session strings'));
+    if(!genBtn) return;
+    // Host OUTSIDE the Svelte-managed grid so its reconciler can't prune us.
+    let wrap=document.getElementById('aetu-nav-wrap');
+    if(!wrap){
+      wrap=document.createElement('div'); wrap.id='aetu-nav-wrap';
+      wrap.style.cssText='display:flex;justify-content:flex-end;max-width:1100px;margin:12px auto -6px;padding:0 4px';
+      const appEl=document.getElementById('app');
+      if(appEl&&appEl.parentNode)appEl.parentNode.insertBefore(wrap,appEl);
+      else document.body.prepend(wrap);
+    }
+    const card=genBtn.cloneNode(true);
+    card.id='aetu-nav-card';
+    card.type='button';
+    // rewrite texts
+    const strong=card.querySelector('strong, h3, .font-semibold, span');
+    const divs=card.querySelectorAll('div:not(:has(*))');
+    // simpler: rebuild text nodes
+    const textEls=[...card.querySelectorAll('*')].filter(e=>e.children.length===0 && e.textContent.trim());
+    // first text element = title, second = description
+    if(textEls[0]) textEls[0].textContent='Aruvi .env Builder';
+    if(textEls[1]) textEls[1].textContent='Build your complete .env with toggles';
+    // swap icon to file-code
+    const svg=card.querySelector('svg path');
+    if(svg){
+      svg.setAttribute('d','M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8');
+    }
+    card.addEventListener('click',openWizard);
+    wrap.appendChild(card);
+    navInjected=true;
+  }
+  setInterval(tryInjectNavCard,500);
+  setTimeout(tryInjectNavCard,100);
+
+  ['ae-use-channel','ae-grab','ae-cache-on','ae-keep'].forEach(id=>{
+    const e=q(id); if(e)e.addEventListener('change',()=>{
+      if(id==='ae-grab'&&on('ae-grab')&&!on('ae-use-channel')){
+        const g=q('ae-use-channel'); if(g)g.checked=true;
+        toast('Storage channel added (required by grabber)');
+      }
+      build();
+    });
+  });
+  document.querySelectorAll('#aruviEnv input,#aruviEnv textarea').forEach(e=>{
+    e.addEventListener('input',build);
+  });
+
+  // ================= Guided Wizard =================
+  const wiz=document.createElement('div');
+  wiz.id='aetu-wizard';
+  wiz.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(2,6,23,.78);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:18px;font-family:var(--font-sans)';
+  document.body.appendChild(wiz);
+
+  let wizWantGrab=false;
+  let captureHandler=null;   // armed while user is off completing login
+
+  function wizClose(){wiz.style.display='none';
+    if(captureHandler){window.removeEventListener('aruvi-session',captureHandler);captureHandler=null;}}
+  const WBTN=(id,label,primary)=>'<button id="'+id+'" style="flex:1;padding:11px;border-radius:.55rem;font-weight:600;font-size:.88rem;cursor:pointer;border:1px solid '+S7+';'+
+    (primary?'background:'+P+';color:#fff;border-color:transparent':'background:'+S800+';color:#E2E8F0')+'">'+label+'</button>';
+  function wizRender(html){
+    wiz.innerHTML='<div style="width:100%;max-width:520px;background:'+S9+';border:1px solid '+S7+
+      ';border-radius:.9rem;padding:26px;color:#E2E8F0">'+html+'</div>';
+    wiz.style.display='flex';
+  }
+
+  function applyCapture(v){
+    if(wizWantGrab){const g=q('ae-grab');if(g&&!g.checked){g.checked=true;g.dispatchEvent(new Event('change'));}}
+    setSession(v);
+  }
+
+  // Fires no matter where the string came from (generator above, paste box,
+  // another tab of this page) — then brings the user down to the builder.
+  function fireCapture(v){
+    v=String(v); hidePill();
+    if(captureHandler){
+      const h=captureHandler; captureHandler=null;
+      window.removeEventListener('aruvi-session',h);
+      h({detail:v});
+    }
+  }
+  function armCapture(){
+    if(captureHandler)return;
+    captureHandler=ev=>{
+      const v=(ev&&ev.detail)||window.__aruviSession;
+      if(!v)return;
+      captureHandler=null;
+      window.removeEventListener('aruvi-session',captureHandler);
+      applyCapture(v);
+      toast('✓ Session captured — opening .env builder');
+      setTimeout(()=>{wizClose();hidePill();scrollToBuilder();},500);
+    };
+    window.addEventListener('aruvi-session',captureHandler);
+    showPill();
+  }
+
+  function openWizard(){
+    wizWantGrab=false;
+    wizRender(`
+      <h2 style="margin:0 0 6px;font-size:1.15rem;font-weight:700">Movie Grabber?</h2>
+      <p style="color:${S4};font-size:.85rem;margin:0 0 18px">
+        Do you want Aruvi to <b style="color:#E2E8F0">search & fetch movies</b> from your Telegram groups?</p>
+      <div style="display:flex;gap:10px">
+        ${WBTN('w-yes','Yes — enable Grabber',true)}
+        ${WBTN('w-no','No')}
+      </div>
+      <p style="margin:14px 0 0;font-size:.72rem;color:${S4}">Changeable later in the .env builder.</p>`);
+    document.getElementById('w-yes').onclick=()=>{wizWantGrab=true;wizNeedSession();};
+    document.getElementById('w-no').onclick=()=>{
+      wizWantGrab=false;
+      wizClose();
+      scrollToBuilder();
+    };
+  }
+
+  function wizNeedSession(){
+    if(window.__aruviSession){          // already have one — straight through
+      applyCapture(window.__aruviSession);
+      wizClose();scrollToBuilder();
+      return;
+    }
+    wizRender(`
+      <h2 style="margin:0 0 6px;font-size:1.15rem;font-weight:700">Grabber needs your account</h2>
+      <p style="color:${S4};font-size:.85rem;margin:0 0 14px">
+        We'll create a <b style="color:#E2E8F0">Telegram user session</b> with the
+        <b style="color:#E2E8F0">Generator</b> right here — phone → code → done.</p>
+      <ol style="color:${S4};font-size:.8rem;margin:0 0 16px;padding-left:20px">
+        <li>Click “Open Generator”.</li>
+        <li>User → API ID / HASH → phone → code (2FA if asked).</li>
+        <li>The moment the string appears, we jump back here automatically.</li>
+      </ol>
+      <div style="display:flex;gap:10px">
+        ${WBTN('w-open','Open Generator ↑',true)}
+        ${WBTN('w-cancel','Cancel')}
+      </div>
+      <div id="w-status" style="margin-top:12px;font-size:.8rem;color:${OK}">Listening…</div>
+      <textarea id="w-paste" placeholder="…or paste a Pyrogram string here"
+        style="margin-top:10px;width:100%;box-sizing:border-box;min-height:52px;background:#000;
+        border:1px solid ${S7};border-radius:.5rem;padding:8px;color:#E2E8F0;font-size:.72rem;
+        font-family:${MONO};outline:none"></textarea>
+      <button id="w-usepaste" class="aetu-btn aetu-copy" style="margin-top:8px;width:100%">Use pasted string</button>`);
+    document.getElementById('w-open').onclick=()=>{
+      wizClose();                                  // free the page first
+      armCapture();                                // still listening while away
+      const gen=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Create session strings'));
+      if(gen){gen.scrollIntoView({behavior:'smooth',block:'start'});
+              setTimeout(()=>gen.click(),350);}
+      else scrollToBuilder();
+      toast('Generator opened — complete login, we take over from there');
+    };
+    document.getElementById('w-cancel').onclick=()=>{wizClose();hidePill();};
+    document.getElementById('w-paste').addEventListener('input',e=>{
+      const v=e.target.value.trim();
+      if(v.length>=50){                            // pasted enough → treat as captured
+        applyCapture(v); wizClose(); scrollToBuilder();
+        toast('✓ Pasted session applied');
+      }
+    });
+    document.getElementById('w-usepaste').onclick=()=>{
+      const v=document.getElementById('w-paste').value.trim();
+      if(v.length<50){document.getElementById('w-status').textContent='That string looks too short.';return;}
+      document.getElementById('w-paste').dispatchEvent(new Event('input'));
+    };
+    armCapture();
+  }
+
+  const go=q('ae-go'),cp=q('ae-copy'),out=q('ae-out');
+  if(go)go.onclick=build;
+  if(cp)cp.onclick=function(){build();
+    const t=out?out.value:''; const done=()=>toast('.env copied ✓');
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>toast('Copy failed'));
+    else toast('Copy failed');};
+  build();
+  }catch(e){console.error('[ENV-TILE] logic failed',(e&&e.stack)||e);}
+})();
+
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</body>
+</html>
