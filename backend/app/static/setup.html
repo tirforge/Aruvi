@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<title>Aruvi · Setup</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',system-ui,sans-serif;background:#0a0a0f;color:#E6E8EB;line-height:1.6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.wrap{width:100%;max-width:560px;text-align:center}
+h1{font-size:2rem;font-weight:800;background:linear-gradient(135deg,#6366f1,#a855f7,#ec4899);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:6px}
+.sub{color:#9CA3AF;font-size:.9rem;margin-bottom:32px}
+.card{background:#12121a;border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:28px;margin-bottom:18px;text-align:left}
+.step{display:flex;align-items:center;gap:12px}
+.num{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#a855f7);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;flex-shrink:0}
+.step b{font-size:.95rem}
+.step p{color:#9CA3AF;font-size:.78rem;margin-top:2px}
+a.open{display:block;margin-top:14px;padding:13px;border:none;border-radius:10px;background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff;font-size:.92rem;font-weight:600;text-decoration:none}
+a.open:hover{filter:brightness(1.1)}
+label{display:block;font-size:.75rem;font-weight:600;color:#9CA3AF;margin-bottom:6px}
+textarea{width:100%;background:#0a0a0f;border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:10px;color:#E6E8EB;font-size:.78rem;font-family:'JetBrains Mono',monospace;outline:none;resize:vertical;min-height:70px}
+textarea:focus{border-color:#6366f1}
+.out{margin-top:10px;background:#050507;border:1px dashed rgba(255,255,255,.15);border-radius:8px;padding:10px;color:#34d399;font-size:.75rem;font-family:'JetBrains Mono',monospace;word-break:break-all;min-height:38px}
+button.copy{margin-top:10px;width:100%;padding:11px;border:none;border-radius:8px;background:#1d1d29;color:#E6E8EB;font-size:.85rem;font-weight:600;cursor:pointer}
+button.copy:hover{background:#26263a}
+.hidden{display:none}
+.note{color:#4b5563;font-size:.72rem;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Aruvi Setup</h1>
+  <p class="sub">Generate your Telegram session string — right in your browser.</p>
+
+  <div class="card">
+    <div class="step"><div class="num">1</div><div><b>Generate session string</b><p>Runs fully in your browser. Nothing touches any server.</p></div></div>
+    <a class="open" href="/telegram-tools/" target="_blank">Open Session Generator ↗</a>
+    <p style="margin-top:12px;font-size:.75rem;color:#6B7280">Inside: Generator → User → enter API ID / HASH → phone → code → done.</p>
+  </div>
+
+  <div class="card">
+    <div class="step"><div class="num">2</div><div><b>Paste your Pyrogram string</b><p>We'll wrap it into a ready-to-paste .env line.</p></div></div>
+    <label for="s" style="font-size:.8rem;color:#6B7280">Pyrogram session string</label>
+    <textarea id="s" placeholder="paste the Pyrogram session string here…"></textarea>
+    <div id="envBox" class="out hidden"></div>
+    <button class="copy hidden" id="cp">Copy .env line</button>
+  </div>
+
+  <p class="note">Aruvi streams from your own Telegram channel. Keep this string secret 🔒</p>
+</div>
+<script>
+const s=document.getElementById('s'),box=document.getElementById('envBox'),cp=document.getElementById('cp');
+s.addEventListener('input',()=>{
+  const v=s.value.trim();
+  if(!v){box.classList.add('hidden');cp.classList.add('hidden');return}
+  box.textContent='TELEGRAM_SESSION='+v;
+  box.classList.remove('hidden');cp.classList.remove('hidden');
+});
+cp.onclick=()=>navigator.clipboard.writeText(box.textContent)
+  .then(()=>{cp.textContent='Copied ✓';setTimeout(()=>cp.textContent='Copy .env line',1400)});
+</script>
+</body>
+</html>
