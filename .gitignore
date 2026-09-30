@@ -1,0 +1,43 @@
+# Secrets / runtime data — never commit
+.env
+**/.env
+*.session
+*.session-journal
+backend/session/
+backend/data/
+# docker-compose bind-mounts Telegram sessions + cache DBs here
+/data/
+/session/
+swagger_ui/
+*.db
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# Android
+android/local.properties
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+*.jks
+*.keystore
+*.apk
+
+# CI scratch — review-combo harvests bot reports here for the fixer agent;
+# workspace-only, never PR content
+/findings/
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
