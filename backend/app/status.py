@@ -8,6 +8,11 @@ from collections import deque
 from cachebox import TTLCache
 
 from .byte_sizes import parse_byte_size
+from .disk_cache import (
+    DISK_CACHE_MAX_BYTES,
+    disk_free_bytes,
+    disk_total_bytes,
+)
 from .streaming import (
     _cache_manager,
     get_forward_snapshot,
@@ -321,8 +326,54 @@ def maybe_oom_clear():
             )
 
 
+def _read_meminfo() -> tuple[int, int | None] | None:
+    """Return ``(MemTotal, MemAvailable)`` in bytes from ``/proc/meminfo``.
+
+    Used when cgroup memory is unlimited (``memory.max`` is ``max``) or absent
+    — the old fallback assumed a 16 GiB box, which reported a 4 GB VPS as
+    ~12 % used. ``MemAvailable`` is the kernel's own estimate, so it is a
+    better "used" figure than summing RSS.
+    """
+    total: int | None = None
+    available: int | None = None
+    free: int | None = None
+    buffers = 0
+    cached = 0
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                key, _, rest = line.partition(":")
+                parts = rest.split()
+                if not parts:
+                    continue
+                try:
+                    value = int(parts[0]) * 1024
+                except ValueError:
+                    continue
+                if key == "MemTotal":
+                    total = value
+                elif key == "MemAvailable":
+                    available = value
+                elif key == "MemFree":
+                    free = value
+                elif key == "Buffers":
+                    buffers = value
+                elif key == "Cached":
+                    cached = value
+    except OSError:
+        return None
+    if total is None or total <= 0:
+        return None
+    if available is None and free is not None:
+        # Kernels older than 3.14 have no MemAvailable.
+        available = free + buffers + cached
+    return total, available
+
+
 def get_ram() -> dict:
     cur, mx = _discover_cgroup_memory()
+    meminfo = _read_meminfo()
+
     if cur is not None:
         stat = _read_memory_stat()
         if stat is not None:
@@ -334,12 +385,32 @@ def get_ram() -> dict:
             if proc > cur:
                 cur = proc
         if mx is None or mx <= 0 or mx > 10**18:
-            mx = _parse_mem_env(os.environ.get("MEMORY", "16Gi"))
+            # No usable cgroup limit: honour an explicit MEMORY=, otherwise
+            # read the machine's MemTotal. Never invent a 16 GiB box.
+            env_mem = os.environ.get("MEMORY")
+            if env_mem:
+                mx = _parse_mem_env(env_mem)
+            elif meminfo:
+                mx = meminfo[0]
+            else:
+                mx = _FALLBACK_MEM_BYTES
         return {
             "total_gb": round(mx / 1024**3, 1),
             "used_gb": round(cur / 1024**3, 1),
             "percent": round(100.0 * cur / mx, 1),
         }
+
+    # No cgroup accounting at all (bare Linux host, BSD, etc.): use the
+    # machine's MemTotal/MemAvailable rather than this process's RSS.
+    if meminfo:
+        total, available = meminfo
+        used = max(0, total - available) if available is not None else _sum_proc_rss()
+        return {
+            "total_gb": round(total / 1024**3, 1),
+            "used_gb": round(used / 1024**3, 1),
+            "percent": round(100.0 * used / total, 1),
+        }
+
     used = _sum_proc_rss()
     total = _parse_mem_env(os.environ.get("MEMORY", "16Gi"))
     return {
@@ -368,14 +439,16 @@ def get_net() -> dict:
                     # just eth0 (rx/tx stayed 0 forever there).
                     rx += int(parts[1])
                     tx += int(parts[9])
-            now = time.time()
+            now = time.monotonic()
             rx_mbps = tx_mbps = 0.0
             if _prev_net is not None:
                 pt, pr, pt_ = _prev_net
                 dt = now - pt
                 if dt > 0:
-                    rx_mbps = round((rx - pr) * 8 / dt / 1024 / 1024, 1)
-                    tx_mbps = round((tx - pt_) * 8 / dt / 1024 / 1024, 1)
+                    # Counters reset when an interface is recreated; clamp so
+                    # the graph does not dip below zero after a restart.
+                    rx_mbps = round(max(0, rx - pr) * 8 / dt / 1024 / 1024, 1)
+                    tx_mbps = round(max(0, tx - pt_) * 8 / dt / 1024 / 1024, 1)
             _prev_net = (now, rx, tx)
             return {"rx_mbps": rx_mbps, "tx_mbps": tx_mbps}
         except Exception:
@@ -384,6 +457,15 @@ def get_net() -> dict:
 
 def get_uptime() -> int:
     return int(time.monotonic() - _app_start)
+
+
+def get_system_uptime() -> int | None:
+    """Machine uptime from ``/proc/uptime`` (Linux), or ``None`` elsewhere."""
+    try:
+        with open("/proc/uptime") as f:
+            return int(float(f.read().split()[0]))
+    except (OSError, ValueError, IndexError):
+        return None
 
 
 class RingHandler(logging.Handler):
@@ -425,9 +507,9 @@ async def get_status() -> dict:
     # cgroup) — run them off the event loop so status polls never stall
     # active streams when the 10s RSS cache expires.
     def _sample():
-        return get_cpu(), get_ram(), get_net()
+        return get_cpu(), get_ram(), get_net(), get_system_uptime()
 
-    cpu, ram, net = await asyncio.to_thread(_sample)
+    cpu, ram, net, system_uptime = await asyncio.to_thread(_sample)
     _history.append(
         {"cpu": cpu, "ram": ram["percent"], "rx": net["rx_mbps"], "tx": net["tx_mbps"]}
     )
@@ -472,15 +554,26 @@ async def get_status() -> dict:
     )
     # Full-cache directory scan — run off the event loop so status polls
     # never stall active streams when the 15s internal cache expires.
-    disk_bytes = await asyncio.to_thread(_dc_disk_size)
+    def _disk_sample():
+        return _dc_disk_size(), disk_free_bytes(), disk_total_bytes()
+
+    disk_bytes, disk_free, disk_total = await asyncio.to_thread(_disk_sample)
     return {
         "name": "Aruvi",
         "cpu": cpu,
         "ram": ram,
         "net": net,
         "cache": cache,
-        "disk": {"used_mb": round(disk_bytes / 1024 / 1024, 1), "available_gb": 15},
+        "disk": {
+            "used_mb": round(disk_bytes / 1024 / 1024, 1),
+            "max_mb": round(DISK_CACHE_MAX_BYTES / 1024 / 1024, 1),
+            "free_gb": round(disk_free / 1024**3, 1),
+            "total_gb": round(disk_total / 1024**3, 1),
+            # Kept for the legacy /status dashboard.
+            "available_gb": round(disk_free / 1024**3, 1),
+        },
         "uptime_seconds": get_uptime(),
+        "system_uptime_seconds": system_uptime,
         "history": list(_history),
         "logs": logs,
     }

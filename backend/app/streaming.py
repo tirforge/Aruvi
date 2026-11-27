@@ -240,6 +240,10 @@ class CacheManager:
             "hits": total_hits,
             "misses": total_misses,
             "evictions": total_evictions,
+            # max_mb is the sum of every per-video cap ever created, so the
+            # UI needs the count and the per-video cap to explain it.
+            "caches": len(self._caches),
+            "per_video_max_mb": round(self._per_video_max / 1024 / 1024, 1),
         }
 
 

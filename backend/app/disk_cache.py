@@ -766,4 +766,32 @@ class DiskChunkCache:
             pass
 
 
+def _cache_fs_path() -> Path:
+    """Nearest existing directory for the cache.
+
+    ``shutil.disk_usage`` needs a path that exists; before the first chunk is
+    written ``DISK_CACHE_DIR`` may not, so walk up to the filesystem root.
+    """
+    p = CACHE_DIR
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    return p
+
+
+def disk_free_bytes() -> int:
+    """Free bytes on the filesystem holding the cache (0 if unknown)."""
+    try:
+        return shutil.disk_usage(_cache_fs_path()).free
+    except OSError:
+        return 0
+
+
+def disk_total_bytes() -> int:
+    """Total bytes on the filesystem holding the cache (0 if unknown)."""
+    try:
+        return shutil.disk_usage(_cache_fs_path()).total
+    except OSError:
+        return 0
+
+
 _disk_cache = DiskChunkCache()
