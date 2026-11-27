@@ -17,6 +17,7 @@ import Toasts from './Toasts';
 import AdminPanel from './AdminPanel';
 import GrabSearch from './GrabSearch';
 import HomeView from './HomeView';
+import StatsView from './StatsView';
 import SearchOverlay from './SearchOverlay';
 
 /** The catalogue's filter chips. `null` is everything. */
@@ -385,10 +386,10 @@ export default function FileBrowser() {
 
     const handleMouseDown = (e: React.MouseEvent) => {
         if (e.button !== 0) return; // Only left click
-        // Rubber-band selection is for the file grid. GrabSearch and the home
-        // shelves render their own interactive cards inside this container, so
-        // dragging there must not draw a selection rectangle over them.
-        if (activeSection === 'grab' || activeSection === 'home') return;
+        // Rubber-band selection is for the file grid. GrabSearch, the home
+        // shelves and the stats room render their own interactive cards inside
+        // this container, so dragging there must not draw a selection rect.
+        if (activeSection === 'grab' || activeSection === 'home' || activeSection === 'stats') return;
         // If clicking on a card or button, ignore
         if ((e.target as HTMLElement).closest('[data-file-id], [data-folder-id]') || 
             (e.target as HTMLElement).closest('button') ||
@@ -455,6 +456,10 @@ export default function FileBrowser() {
             // Ignore if input/textarea is focused, a player is open, or the
             // search overlay owns the keyboard.
             if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || previewFile || isSearchOpen) return;
+
+            // The stats room is read-only: no select-all, delete, rename or
+            // clipboard shortcuts while it is open.
+            if (activeSection === 'stats') return;
 
             // Ctrl+Shift+N - New Folder
             if (e.ctrlKey && e.shiftKey && (e.key === 'N' || e.key === 'n')) {
@@ -540,7 +545,7 @@ export default function FileBrowser() {
         selectedFileIds, selectedFolderIds, displayFiles, breadcrumbs, clipboard, 
         currentFolderId, handlePaste, handleRefresh,
         setPreviewFile, setShowNewFolder, setMoveItems, setDeleteConfirm, 
-        clearSelection, selectAll, setRenameFile, navigateToBreadcrumb, setClipboard, folders, showFolders, isSearchOpen
+        clearSelection, selectAll, setRenameFile, navigateToBreadcrumb, setClipboard, folders, showFolders, isSearchOpen, activeSection
     ]);
 
     // Keep visibleFiles in sync so store selection mutators can derive the
@@ -687,15 +692,17 @@ export default function FileBrowser() {
 
                         <span className="hidden h-6 w-px bg-white/10 lg:block" aria-hidden="true" />
 
-                        <button
-                            onClick={handleRefresh}
-                            disabled={isLoading}
-                            className="btn-icon"
-                            title="Refresh"
-                            aria-label="Refresh"
-                        >
-                            <RefreshCw className={`h-[18px] w-[18px] ${isLoading ? 'animate-spin' : ''}`} />
-                        </button>
+                        {activeSection !== 'stats' && (
+                            <button
+                                onClick={handleRefresh}
+                                disabled={isLoading}
+                                className="btn-icon"
+                                title="Refresh"
+                                aria-label="Refresh"
+                            >
+                                <RefreshCw className={`h-[18px] w-[18px] ${isLoading ? 'animate-spin' : ''}`} />
+                            </button>
+                        )}
 
                         {clipboard && (clipboard.files.length > 0 || clipboard.folders.length > 0) && (
                             <button onClick={handlePaste} className="btn-secondary h-9 px-3 text-[14px]">
@@ -742,6 +749,8 @@ export default function FileBrowser() {
                         />
                     ) : activeSection === 'grab' ? (
                         <GrabSearch />
+                    ) : activeSection === 'stats' ? (
+                        <StatsView />
                     ) : (
                         <div className="mx-auto w-full max-w-[1400px]">
                             {/* Page head */}

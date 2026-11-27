@@ -578,6 +578,85 @@ staleTime: 60000,
 });
 };
 
+// ============== System stats ==============
+// Shape of GET /api/stats (also served at /stats). Metrics are readable by
+// any signed-in user; `logs` and `cache.per_video` come back empty unless the
+// caller is an admin or sent the debug token (`privileged` says which).
+
+export interface StatsHistoryPoint {
+cpu: number;
+ram: number;
+rx: number;
+tx: number;
+}
+
+export interface StatsCacheVideo {
+message_id: number;
+chat_id: number;
+chunks: number;
+size_mb: number;
+max_mb: number;
+hits: number;
+misses: number;
+evictions: number;
+forward_mb: number;
+forward_max_mb: number;
+}
+
+export interface StatsCache {
+chunks: number;
+size_mb: number;
+max_mb: number;
+hits: number;
+misses: number;
+evictions: number;
+per_video: StatsCacheVideo[];
+forward: {
+total_prebuffer_mb: number;
+total_max_mb: number;
+stream_count: number;
+} | null;
+}
+
+export interface SystemStats {
+name: string;
+cpu: number;
+ram: { total_gb: number; used_gb: number; percent: number };
+net: { rx_mbps: number; tx_mbps: number };
+cache: StatsCache;
+disk: { used_mb: number; available_gb: number };
+uptime_seconds: number;
+history: StatsHistoryPoint[];
+logs: string[];
+privileged: boolean;
+}
+
+export const useStats = (enabled: boolean, paused: boolean, password: string) => {
+return useQuery<SystemStats>({
+// The password is part of the key: a new unlock is a new query, and the old
+// (rejected) result is never shown for the new secret.
+queryKey: ['stats', password],
+queryFn: async () => {
+const { data } = await api.get<SystemStats>('/stats', {
+headers: { 'X-Stats-Password': password },
+});
+return data;
+},
+enabled: enabled && password.length > 0,
+// The Stats room is a live gauge: poll while it is open, stop when paused
+// or when the user navigates away. A rejected password stops the timer too,
+// so a locked room cannot hammer the endpoint.
+refetchInterval: (query) => {
+if (paused || query.state.error) return false;
+return 2000;
+},
+refetchOnWindowFocus: false,
+staleTime: 0,
+// A wrong password is not a transient failure.
+retry: false,
+});
+};
+
 export const useUpdateProgress = () => {
 const queryClient = useQueryClient();
 return useMutation({

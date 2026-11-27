@@ -5,6 +5,7 @@ FastAPI main application with Telegram MTProto client lifecycle.
 import asyncio
 import ctypes
 import gc
+import hmac
 import logging
 import mimetypes
 import os
@@ -14,7 +15,7 @@ try:
     _libc = ctypes.CDLL("libc.so.6")
 except OSError:
     _libc = None
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from slowapi import _rate_limit_exceeded_handler
@@ -33,6 +34,7 @@ from .compression import SelectiveCompressionMiddleware
 from .http_headers import accepts_encoding, pick_content_encoding
 from .json_response import OrjsonResponse
 from .static_allowlist import build_static_allowlist
+from .routers.admin import get_current_admin
 
 from .routers import (
     files_router,
@@ -239,6 +241,9 @@ app.add_middleware(
         "Accept",
         "Range",
         "Accept-Encoding",
+        # Admin Stats room sends the env DEBUG_PASSWORD here, separate from
+        # the JWT that already occupies Authorization.
+        "X-Stats-Password",
     ],
     expose_headers=["Content-Range", "Accept-Ranges", "Content-Length", "Content-Type"],
 )
@@ -379,6 +384,49 @@ async def api_status(request: Request):
             cache["per_video"] = []
             cache["forward"] = None
     return status
+
+
+def _has_stats_password(request: Request) -> bool:
+    """Check the env ``DEBUG_PASSWORD`` for the stats room.
+
+    The user's JWT already occupies ``Authorization: Bearer``, so the stats
+    password travels in ``X-Stats-Password``. A bare bearer is also accepted
+    for curl/scripting, where there is no JWT to collide with.
+    """
+    expected = settings.debug_password
+    if not expected:
+        return False
+    supplied = request.headers.get("X-Stats-Password", "")
+    if not supplied:
+        auth = request.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            supplied = auth[7:]
+    return bool(supplied) and hmac.compare_digest(supplied, expected)
+
+
+@app.get("/stats")
+@app.get("/api/stats")
+async def stats(request: Request, _admin=Depends(get_current_admin)):
+    """Full system snapshot for the admin-only Stats room.
+
+    Two locks: a valid **admin** JWT (``get_current_admin``) and the
+    ``DEBUG_PASSWORD`` from the environment, sent as ``X-Stats-Password``.
+    The payload includes logs and per-video cache entries, so it must never
+    be reachable by ordinary users or by the public dashboard.
+    """
+    if not settings.debug_password:
+        raise HTTPException(
+            status_code=503,
+            detail="Stats password not configured (set DEBUG_PASSWORD in .env)",
+        )
+    if not _has_stats_password(request):
+        # 403, not 401: the web client's 401 interceptor rotates the JWT, and a
+        # wrong stats password must not kick off a token refresh.
+        raise HTTPException(status_code=403, detail="Invalid stats password")
+
+    payload = await get_status()
+    payload["privileged"] = True
+    return payload
 
 
 @app.post("/api/status/clear-logs")

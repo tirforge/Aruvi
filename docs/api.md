@@ -147,6 +147,33 @@ All routes live under `/api` except `/privacy` and `/terms`. Auth-protected rout
 
 ---
 
+## System stats (`/stats`) — requires admin JWT **and** `$DEBUG_PASSWORD`
+
+The Stats room in the web app reads this. Two locks, deliberately separate:
+
+1. a valid **admin** JWT in `Authorization: Bearer <token>` (the normal login token);
+2. the `DEBUG_PASSWORD` from `.env`, sent in `X-Stats-Password`.
+
+`Authorization` already carries the JWT, so the password uses its own header.
+A bare `Authorization: Bearer $DEBUG_PASSWORD` is also accepted for scripts.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/stats` | Full snapshot (same body as `/api/stats`) |
+| GET | `/api/stats` | CPU, RAM, network, chunk cache, disk, uptime, 60-sample history, logs, per-video cache |
+
+The payload includes the streamer log ring and per-video chat/message IDs, so
+it is never served to ordinary users. `/api/status` remains the public-safe
+dashboard endpoint.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+     -H "X-Stats-Password: $DEBUG_PASSWORD" \
+     http://localhost:7680/api/stats
+```
+
+---
+
 ## Diagnostics (`/diag`) — requires `Authorization: Bearer $DEBUG_PASSWORD`
 
 | Method | Path | Description |
