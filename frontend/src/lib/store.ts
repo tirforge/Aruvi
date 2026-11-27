@@ -109,9 +109,10 @@ interface AppState {
 
     // Navigation Section
     // 'home' is the shelves view (hero + rails). Everything else is a
-    // single-purpose list that already existed.
-    activeSection: 'home' | 'files' | 'recent' | 'continue_watching' | 'grab';
-    setActiveSection: (section: 'home' | 'files' | 'recent' | 'continue_watching' | 'grab') => void;
+    // single-purpose list that already existed. 'stats' is the live system
+    // room (admin-only in the rail).
+    activeSection: 'home' | 'files' | 'recent' | 'continue_watching' | 'grab' | 'stats';
+    setActiveSection: (section: 'home' | 'files' | 'recent' | 'continue_watching' | 'grab' | 'stats') => void;
 
     // Admin Panel
     showAdminPanel: boolean;
@@ -148,7 +149,7 @@ export const useAppStore = create<AppState>((set) => ({
 
     // Navigation Section
     activeSection: 'home',
-    setActiveSection: (section) => set({ activeSection: section, showAdminPanel: false, currentFolderId: null, breadcrumbs: [{ id: null, name: section === 'home' ? 'Home' : section === 'files' ? 'My Files' : section === 'recent' ? 'Recently Added' : section === 'grab' ? 'Search Movies' : 'Continue Watching' }] }),
+    setActiveSection: (section) => set({ activeSection: section, showAdminPanel: false, currentFolderId: null, breadcrumbs: [{ id: null, name: section === 'home' ? 'Home' : section === 'files' ? 'My Files' : section === 'recent' ? 'Recently Added' : section === 'grab' ? 'Search Movies' : section === 'stats' ? 'System' : 'Continue Watching' }] }),
 
     // Admin Panel
     showAdminPanel: false,

@@ -1,6 +1,6 @@
 import {
     Files, Clock, PlayCircle, LogOut, HardDrive, X, Users, Shield, Search,
-    Home, Download, Menu as MenuIcon, Sun, Moon, Check,
+    Home, Download, Menu as MenuIcon, Sun, Moon, Check, Activity,
 } from 'lucide-react';
 import logo from '../assets/logo.png';
 import { useAppStore } from '../lib/store';
@@ -13,7 +13,7 @@ interface SidebarProps {
     onClose: () => void;
 }
 
-type SectionId = 'home' | 'files' | 'recent' | 'continue_watching' | 'grab';
+type SectionId = 'home' | 'files' | 'recent' | 'continue_watching' | 'grab' | 'stats';
 
 function Sidebar({ isOpen, onClose }: SidebarProps) {
     // Narrow selectors: this renders on every FileBrowser render — a
@@ -98,6 +98,11 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
         { section: 'continue_watching', icon: PlayCircle, label: 'Continue watching' },
         { section: 'grab', icon: Download, label: 'Grab' },
     ];
+    // The System room exposes logs and per-video cache IDs, so the backend
+    // only sends those to admins and the rail hides it for everyone else.
+    if (user?.is_admin) {
+        navItems.push({ section: 'stats', icon: Activity, label: 'System' });
+    }
 
     return (
         <>
