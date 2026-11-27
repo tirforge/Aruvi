@@ -15,6 +15,27 @@ interface FileCardProps {
     onPlay: () => void;
 }
 
+/** A title, not a filename: drop the extension and release noise. */
+const NOISE = /\b(1080p|720p|480p|2160p|4k|uhd|hdr|web[- ]?dl|webrip|bluray|blu[- ]?ray|brrip|dvdrip|hdtv|x264|x265|h264|h265|hevc|av1|aac|ac3|dts|ddp?5[. ]1|10bit|8bit|remux|proper|repack|yts|yify)\b/gi;
+
+function titleOf(fileName: string): string {
+    const base = fileName.replace(/\.[^.]+$/, '');
+    const cleaned = base
+        .replace(/[._]+/g, ' ')
+        .replace(NOISE, ' ')
+        .replace(/\s*[-–]\s*$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return cleaned || base;
+}
+
+function addedOf(iso: string): string {
+    const normalized = /(Z|[+-]\d{2}:\d{2})$/i.test(iso) ? iso : iso + 'Z';
+    const d = new Date(normalized);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
+}
+
 function FileCardImpl({
     file,
     viewMode,
@@ -49,32 +70,48 @@ function FileCardImpl({
         onPlay();
     };
 
-    const getIcon = () => {
+    const art = file.file_type === 'image' ? file.stream_url : file.thumbnail_url;
+
+    const progress = file.last_pos && file.duration && (file.last_pos / file.duration > 0.05)
+        ? Math.min(100, (file.last_pos / file.duration) * 100)
+        : 0;
+
+    const getIcon = (size: 'sm' | 'lg' = 'lg') => {
+        const cls = size === 'lg' ? 'h-8 w-8' : 'h-4 w-4';
         switch (file.file_type) {
-            case 'video': return <Film className="w-8 h-8 text-primary-400" />;
-            case 'audio': return <Music className="w-8 h-8 text-pink-400" />;
-            case 'image': return <Image className="w-8 h-8 text-emerald-400" />;
-            default: return <FileText className="w-8 h-8 text-blue-400" />;
+            case 'video': return <Film className={`${cls} text-primary-400`} />;
+            case 'audio': return <Music className={`${cls} text-pink-400`} />;
+            case 'image': return <Image className={`${cls} text-emerald-400`} />;
+            default: return <FileText className={`${cls} text-blue-400`} />;
         }
     };
 
-    const getSmallIcon = () => {
-        switch (file.file_type) {
-            case 'video': return <Film className="w-3 h-3 text-primary-400" />;
-            case 'audio': return <Music className="w-3 h-3 text-pink-400" />;
-            case 'image': return <Image className="w-3 h-3 text-emerald-400" />;
-            default: return <FileText className="w-3 h-3 text-blue-400" />;
+    const openMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        if (showMenu) {
+            setActiveContextMenu(null);
+        } else {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setActiveContextMenu({ type: 'file', item: file, x: rect.right, y: rect.bottom });
         }
     };
+
+    const menuButton = (
+        <button
+            onClick={openMenu}
+            className={`btn-icon shrink-0 ${showMenu ? 'bg-white/10 text-white opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'}`}
+            aria-label="File actions"
+        >
+            <MoreVertical className="h-[18px] w-[18px]" />
+        </button>
+    );
 
     if (viewMode === 'list') {
         return (
             <div
-                className={`flex items-center gap-4 p-3 rounded-xl cursor-pointer transition-all duration-200 animate-slide-up active:scale-[0.99]
-                    ${selected
-                        ? 'bg-primary-500/10 border border-primary-500/30'
-                        : 'glass-card hover:bg-white/[0.03] border-white/[0.05]'
-                    }`}
+                className={`row-grid group relative cursor-pointer border-b border-white/[0.07] px-3 py-2.5 transition-colors ${
+                    selected ? 'bg-white/[0.045]' : 'hover:bg-white/[0.025]'
+                }`}
                 draggable
                 onDragStart={(e) => {
                     e.dataTransfer.setData('text/plain', String(file.id));
@@ -85,168 +122,146 @@ function FileCardImpl({
                 onDoubleClick={handleDoubleClick}
                 data-file-id={file.id}
             >
-                <div className="w-12 h-12 rounded-lg bg-dark-800/80 flex items-center justify-center overflow-hidden shrink-0 border border-white/[0.05]">
-                    {file.file_type === 'image' || file.thumbnail_url ? (
-                        // AuthImage sends the token via the Authorization header
-                        // (no JWT in a URL that lands in server/proxy logs) and
-                        // loads lazily via IntersectionObserver.
-                        <AuthImage
-                            src={file.file_type === 'image' ? file.stream_url : file.thumbnail_url!}
-                            alt={file.file_name}
-                            className="w-full h-full object-cover"
-                        />
+                {selected && <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-primary-500" />}
+
+                <span className="relative block h-[60px] w-[112px] overflow-hidden rounded-[4px] border border-white/[0.06] bg-dark-850">
+                    {art ? (
+                        <AuthImage src={art} alt="" className="h-full w-full object-cover" />
                     ) : (
-                        getIcon()
+                        <span className="grid h-full w-full place-items-center">{getIcon()}</span>
                     )}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                    <p className={`font-medium truncate text-sm ${selected ? 'text-primary-200' : 'text-white'}`}>{file.file_name}</p>
-                    <div className="flex items-center gap-3 text-xs text-dark-400 mt-1">
-                        <span className="flex items-center gap-1">
-                            {getSmallIcon()}
-                            <span className="capitalize">{file.file_type}</span>
+                    {file.file_type !== 'image' && art ? (
+                        <span className="absolute inset-0 grid place-items-center bg-black/0 opacity-0 transition-all group-hover:bg-black/25 group-hover:opacity-100">
+                            <Play className="h-4 w-4 text-white" fill="currentColor" />
                         </span>
-                        <span className="w-1 h-1 rounded-full bg-dark-600"></span>
-                        <span>{formatFileSize(file.file_size)}</span>
-                        {file.duration && (
-                            <>
-                                <span className="w-1 h-1 rounded-full bg-dark-600"></span>
-                                <span>{formatDuration(file.duration)}</span>
-                            </>
-                        )}
-                        {file.last_pos && file.duration && (file.last_pos / file.duration > 0.05) && (
-                            <>
-                                <span className="w-1 h-1 rounded-full bg-dark-600"></span>
-                                <span className="text-primary-400">
-                                    {Math.min(100, Math.round((file.last_pos / file.duration) * 100))}%
-                                </span>
-                            </>
-                        )}
-                    </div>
-                </div>
+                    ) : null}
+                </span>
 
-                <div className="relative">
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (showMenu) {
-                                setActiveContextMenu(null);
-                            } else {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setActiveContextMenu({ type: 'file', item: file, x: rect.right, y: rect.bottom });
-                            }
-                        }}
-                        className={`p-2 rounded-lg transition-colors ${showMenu ? 'bg-white/10 text-white' : 'hover:bg-white/[0.08] text-dark-400'}`}
-                    >
-                        <MoreVertical className="w-4 h-4" />
-                    </button>
-                </div>
+                <span className="min-w-0">
+                    <span className={`block truncate font-display text-[18px] leading-tight transition-colors ${
+                        selected ? 'text-white' : 'text-dark-200 group-hover:text-white'
+                    }`} title={file.file_name}>
+                        {titleOf(file.file_name)}
+                    </span>
+                    {progress > 0 ? (
+                        <span className="mt-1.5 flex items-center gap-2">
+                            <span className="h-[2px] w-20 overflow-hidden bg-white/15">
+                                <span className="block h-full bg-primary-500" style={{ width: `${progress}%` }} />
+                            </span>
+                            <span className="font-mono text-[12.5px] text-primary-400 tnum">{Math.round(progress)}%</span>
+                        </span>
+                    ) : (
+                        <span className="mt-1.5 block font-mono text-[12.5px] text-dark-600 tnum">
+                            {formatFileSize(file.file_size)}
+                        </span>
+                    )}
+                </span>
+
+                <span className="col-type flex items-center gap-1.5 font-mono text-[12.5px] text-dark-500">
+                    {getIcon('sm')}
+                    <span className="capitalize">{file.file_type}</span>
+                </span>
+
+                <span className="text-right font-mono text-[12px] text-dark-400 tnum">
+                    {file.duration ? formatDuration(file.duration) : '—'}
+                </span>
+
+                <span className="col-size text-right font-mono text-[12px] text-dark-300 tnum">
+                    {formatFileSize(file.file_size)}
+                </span>
+
+                <span className="col-added text-right font-mono text-[12.5px] text-dark-500 tnum">
+                    {addedOf(file.created_at)}
+                </span>
+
+                <span className="flex justify-end">{menuButton}</span>
             </div>
         );
     }
 
-    // Grid view
+    // Grid view — a frame, not a padded card
     return (
         <div
-            className={`p-3 rounded-xl cursor-pointer transition-all duration-300 group relative animate-scale-in select-none
-                ${selected
-                    ? 'bg-primary-500/10 border border-primary-500/30 shadow-lg shadow-primary-500/5'
-                    : 'glass-card hover:bg-dark-800/60 hover:shadow-xl hover:shadow-black/20 hover:-translate-y-1'
-                }`}
+            className="group relative cursor-pointer select-none"
             draggable
             onDragStart={(e) => {
-                    e.dataTransfer.setData('text/plain', String(file.id));
-                    e.dataTransfer.setData('application/json', JSON.stringify({ type: 'file', id: file.id }));
-                }}
+                e.dataTransfer.setData('text/plain', String(file.id));
+                e.dataTransfer.setData('application/json', JSON.stringify({ type: 'file', id: file.id }));
+            }}
             onClick={handleClick}
             onContextMenu={handleContextMenu}
             onDoubleClick={handleDoubleClick}
             data-file-id={file.id}
         >
-            <div className={`aspect-video rounded-lg mb-3 overflow-hidden relative border ${selected ? 'border-primary-500/20' : 'border-white/[0.05]'} bg-dark-900/50`}>
-                {file.file_type === 'image' || file.thumbnail_url ? (
-                    <>
-                        <AuthImage
-                            src={file.file_type === 'image' ? file.stream_url : file.thumbnail_url!}
-                            alt={file.file_name}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                        {file.file_type !== 'image' && (
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-                        )}
-                    </>
+            <div className={`relative aspect-video overflow-hidden rounded-[5px] border bg-dark-850 transition-colors duration-200 ${
+                selected
+                    ? 'border-primary-500/80'
+                    : 'border-white/10 group-hover:border-white/25'
+            }`}>
+                {art ? (
+                    <AuthImage
+                        src={art}
+                        alt=""
+                        className="h-full w-full object-cover"
+                    />
                 ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                        {getIcon()}
-                    </div>
+                    <div className="grid h-full w-full place-items-center">{getIcon()}</div>
                 )}
 
-                {/* Progress Bar */}
-                {file.last_pos && file.duration && (file.last_pos / file.duration > 0.05) && (
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
-                        <div 
-                            className="h-full bg-gradient-to-r from-primary-600 via-primary-500 to-fuchsia-400 shadow-[0_0_8px_rgba(168,85,247,0.7)]" 
-                            style={{ width: `${Math.min(100, (file.last_pos / file.duration) * 100)}%` }}
-                        />
-                    </div>
-                )}
+                {art ? (
+                    <div className="absolute inset-0 bg-black/0 transition-colors duration-200 group-hover:bg-black/25" />
+                ) : null}
 
-                {/* Duration badge */}
-                {file.duration && (
-                    <div className="absolute bottom-1.5 right-1.5 bg-black/60 backdrop-blur-md px-1.5 py-0.5 rounded text-[10px] font-medium text-white shadow-sm">
-                        {formatDuration(file.duration)}
-                    </div>
-                )}
-
-                {/* Play overlay for video/audio/image */}
                 {(file.file_type === 'video' || file.file_type === 'audio' || file.file_type === 'image') && (
-                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 backdrop-blur-md flex items-center justify-center shadow-lg shadow-primary-500/40 border border-white/25 hover:scale-110 transition-transform">
-                            <Play className="w-4 h-4 text-white ml-0.5" fill="currentColor" />
-                        </div>
+                    <div className="absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
+                        <span className="grid h-10 w-10 place-items-center rounded-full bg-white text-[#08090a]">
+                            <Play className="ml-0.5 h-4 w-4" fill="currentColor" />
+                        </span>
                     </div>
+                )}
+
+                {file.duration && (
+                    <span className="absolute bottom-1.5 right-1.5 rounded-[3px] bg-black/75 px-1.5 py-0.5 font-mono text-[12.5px] text-[#f2efe9] tnum">
+                        {formatDuration(file.duration)}
+                    </span>
+                )}
+
+                {selected && (
+                    <span className="absolute left-2 top-2 grid h-5 w-5 place-items-center rounded-[4px] bg-primary-500">
+                        <span className="h-2 w-2 rounded-[1px] bg-white" />
+                    </span>
+                )}
+
+                {progress > 0 && (
+                    <span className="absolute inset-x-0 bottom-0 h-[2px] bg-black/50">
+                        <span className="block h-full bg-primary-500" style={{ width: `${progress}%` }} />
+                    </span>
                 )}
             </div>
 
-            <div className="flex items-start justify-between gap-2">
+            <div className="mt-2 flex items-start gap-1.5">
                 <div className="min-w-0 flex-1">
-                    <p className={`font-medium text-sm truncate transition-colors ${selected ? 'text-primary-200' : 'text-white group-hover:text-primary-300'}`} title={file.file_name}>
-                        {file.file_name}
-                    </p>
-                    <div className="flex items-center gap-2 mt-1">
-                        <span className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md border ${
-                            selected 
-                            ? 'bg-primary-500/20 border-primary-500/20 text-primary-300' 
-                            : 'bg-dark-800 border-white/[0.05] text-dark-400 group-hover:border-white/[0.1]'
-                        }`}>
-                            {getSmallIcon()}
-                            <span className="capitalize">{file.file_type}</span>
-                        </span>
-                        <p className="text-[10px] text-dark-500">
-                            {formatFileSize(file.file_size)}
-                        </p>
-                    </div>
-                </div>
-
-                {/* Hover-only hides this on touch (no hover) — show it on
-                    touch devices and keyboard focus so the menu is reachable. */}
-                <div className={`${showMenu ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'} transition-opacity`}>
-                   <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (showMenu) {
-                                setActiveContextMenu(null);
-                            } else {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setActiveContextMenu({ type: 'file', item: file, x: rect.right, y: rect.bottom });
-                            }
-                        }}
-                        className={`p-1.5 rounded-lg transition-colors ${showMenu ? 'bg-white/10 text-white' : 'hover:bg-white/[0.08] text-dark-400'}`}
+                    <p
+                        className={`truncate font-display text-[18px] leading-tight transition-colors ${
+                            selected ? 'text-white' : 'text-dark-200 group-hover:text-white'
+                        }`}
+                        title={file.file_name}
                     >
-                        <MoreVertical className="w-4 h-4" />
-                    </button> 
+                        {titleOf(file.file_name)}
+                    </p>
+                    <p className="mt-1 font-mono text-[12.5px] text-dark-500 tnum">
+                        <span className="capitalize">{file.file_type}</span>
+                        <span className="mx-1 text-dark-700">·</span>
+                        {formatFileSize(file.file_size)}
+                        {progress > 0 ? (
+                            <>
+                                <span className="mx-1 text-dark-700">·</span>
+                                <span className="text-primary-400">{Math.round(progress)}%</span>
+                            </>
+                        ) : null}
+                    </p>
                 </div>
+                {menuButton}
             </div>
         </div>
     );

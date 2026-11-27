@@ -1,0 +1,561 @@
+/**
+ * HomeView — the programme.
+ *
+ * A full-bleed "now showing" still, an asymmetric wall of recent frames,
+ * and the library as a numbered programme list. Everything reads from
+ * endpoints that already exist (/files/recent, /files/continue-watching,
+ * /files?file_type=video, /folders, /storage) — no new API.
+ */
+import { useMemo } from 'react';
+import { ArrowUpRight, Film, Folder as FolderIcon, Play, Search, Upload } from 'lucide-react';
+import { TelegramFile, Folder, useFiles, useStorageStats, formatDuration, formatFileSize } from '../lib/api';
+import AuthImage from './AuthImage';
+
+type SectionId = 'home' | 'files' | 'recent' | 'continue_watching' | 'grab';
+
+interface HomeViewProps {
+    continueWatching: TelegramFile[];
+    recentFiles: TelegramFile[];
+    folders: Folder[];
+    isLoading: boolean;
+    onPlay: (file: TelegramFile) => void;
+    onOpenFolder: (folder: Folder) => void;
+    onOpenSection: (section: SectionId) => void;
+    onOpenVideos: () => void;
+}
+
+/** 0–100, or 0 when there is nothing worth showing. */
+function progressOf(file: TelegramFile): number {
+    if (!file.last_pos || !file.duration) return 0;
+    return Math.min(100, Math.max(0, (file.last_pos / file.duration) * 100));
+}
+
+// Release noise that adds nothing to a title on a shelf.
+const NOISE = /\b(1080p|720p|480p|2160p|4k|uhd|hdr|web[- ]?dl|webrip|bluray|blu[- ]?ray|brrip|dvdrip|hdtv|x264|x265|h264|h265|hevc|av1|aac|ac3|dts|ddp?5[. ]1|10bit|8bit|remux|proper|repack|yts|yify)\b/gi;
+
+function titleOf(fileName: string): string {
+    const base = fileName.replace(/\.[^.]+$/, '');
+    const cleaned = base
+        .replace(/[._]+/g, ' ')
+        .replace(NOISE, ' ')
+        .replace(/\s*[-–]\s*$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return cleaned || base;
+}
+
+function isPlayable(file: TelegramFile): boolean {
+    return file.file_type === 'video' || file.file_type === 'audio' || file.file_type === 'image';
+}
+
+function artOf(file: TelegramFile): string | null {
+    if (file.file_type === 'image') return file.stream_url;
+    return file.thumbnail_url || null;
+}
+
+export default function HomeView({
+    continueWatching,
+    recentFiles,
+    folders,
+    isLoading,
+    onPlay,
+    onOpenFolder,
+    onOpenSection,
+    onOpenVideos,
+}: HomeViewProps) {
+    // Movies shelf: the video filter of the existing list endpoint.
+    const { data: videoList, isLoading: videosLoading } = useFiles(null, 'video', undefined, 1, true);
+    const { data: storage } = useStorageStats();
+    const movies = videoList?.files ?? [];
+
+    const watching = useMemo(
+        () => continueWatching.filter((f) => progressOf(f) > 5),
+        [continueWatching]
+    );
+
+    const hero = useMemo(() => {
+        const withArt = (list: TelegramFile[]) =>
+            list.find((f) => f.file_type === 'video' && f.thumbnail_url);
+        return (
+            withArt(watching) ||
+            withArt(recentFiles) ||
+            recentFiles.find((f) => isPlayable(f)) ||
+            watching[0] ||
+            movies[0]
+        );
+    }, [watching, recentFiles, movies]);
+
+    const heroProgress = hero ? progressOf(hero) : 0;
+
+    // The wall: nine distinct frames, the first one large.
+    const wall = useMemo(() => {
+        const pool = [...recentFiles, ...movies, ...watching];
+        const seen = new Set<number>();
+        const out: TelegramFile[] = [];
+        for (const file of pool) {
+            if (file.id === hero?.id || seen.has(file.id)) continue;
+            seen.add(file.id);
+            out.push(file);
+            if (out.length === 9) break;
+        }
+        return out;
+    }, [recentFiles, movies, watching, hero]);
+
+    // Up next: what you were already watching, then the newest films.
+    const upNext = useMemo(() => {
+        const pool = [...watching, ...recentFiles, ...movies];
+        const seen = new Set<number>([hero?.id ?? -1]);
+        const out: TelegramFile[] = [];
+        for (const file of pool) {
+            if (seen.has(file.id) || !isPlayable(file)) continue;
+            seen.add(file.id);
+            out.push(file);
+            if (out.length === 3) break;
+        }
+        return out;
+    }, [watching, recentFiles, movies, hero]);
+
+    // The programme: the newest arrivals, numbered.
+    const programme = useMemo(() => {
+        const pool = [...recentFiles, ...movies];
+        const seen = new Set<number>();
+        const out: TelegramFile[] = [];
+        for (const file of pool) {
+            if (seen.has(file.id)) continue;
+            seen.add(file.id);
+            out.push(file);
+            if (out.length === 8) break;
+        }
+        return out;
+    }, [recentFiles, movies]);
+
+    const loading = isLoading || videosLoading;
+    const empty = !loading && recentFiles.length === 0 && movies.length === 0 && folders.length === 0;
+
+    if (empty) {
+        return (
+            <div className="grid min-h-[78vh] place-items-center px-6 py-20">
+                <div className="anim-rise max-w-md text-center">
+                    <span className="mx-auto mb-5 grid h-12 w-12 place-items-center rounded-md border border-white/10 bg-dark-900">
+                        <Film className="h-5 w-5 text-dark-400" />
+                    </span>
+                    <h1 className="display text-[38px] text-white">The library is empty</h1>
+                    <p className="mt-2.5 text-[15px] leading-relaxed text-dark-400">
+                        Send a film to the Telegram bot and it lands here, ready to stream.
+                    </p>
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                        <button onClick={() => onOpenSection('files')} className="btn-primary">
+                            <Upload className="h-4 w-4" />
+                            Browse files
+                        </button>
+                        <button onClick={() => onOpenSection('grab')} className="btn-secondary">
+                            <Search className="h-4 w-4" />
+                            Search movies
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (loading && !hero) {
+        return (
+            <div className="anim-fade-in">
+                <div className="skeleton h-[clamp(460px,64vh,700px)] w-full rounded-none" />
+                <div className="px-6 pt-12 sm:px-10 lg:px-14">
+                    <div className="skeleton mb-4 h-5 w-40" />
+                    <div className="wall">
+                        {[...Array(9)].map((_, i) => (
+                            <div key={i} className={`skeleton ${i === 0 ? 'col-span-2 row-span-2' : ''}`} />
+                        ))}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="pb-0">
+            {/* ----------------------------------------------------------
+                Now showing
+                ---------------------------------------------------------- */}
+            <section className="hero-stage">
+                {hero && artOf(hero) ? (
+                    <AuthImage
+                        src={artOf(hero)!}
+                        alt={titleOf(hero.file_name)}
+                        className="absolute inset-0 h-full w-full object-cover"
+                    />
+                ) : (
+                    <div className="absolute inset-0 grid place-items-center">
+                        <Film className="h-24 w-24 text-white/[0.06]" />
+                    </div>
+                )}
+                <div className="hero-scrim absolute inset-0" />
+
+                <div className="relative z-10 flex h-full items-end">
+                    <div className="flex w-full items-end justify-between gap-10 px-6 pb-10 sm:px-10 lg:px-14 lg:pb-12">
+                        <div className="anim-rise min-w-0 max-w-[720px]">
+                            <p className="eyebrow mb-2.5">Now showing</p>
+
+                            <h1 className="film-title text-[clamp(2.5rem,5.2vw,4.2rem)] text-white">
+                                {hero ? titleOf(hero.file_name) : 'Your library'}
+                            </h1>
+
+                            {hero && (
+                                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12.5px] text-dark-200 tnum">
+                                    {hero.duration ? <span>{formatDuration(hero.duration)}</span> : null}
+                                    {hero.duration ? <i className="h-[3px] w-[3px] rounded-full bg-dark-500" /> : null}
+                                    <span>{formatFileSize(hero.file_size)}</span>
+                                    <i className="h-[3px] w-[3px] rounded-full bg-dark-500" />
+                                    <span className="capitalize">{hero.file_type}</span>
+                                    <i className="h-[3px] w-[3px] rounded-full bg-dark-500" />
+                                    <span>
+                                        Added {new Date(hero.created_at).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })}
+                                    </span>
+                                </div>
+                            )}
+
+                            {hero && heroProgress > 5 && (
+                                <div className="mt-5 max-w-[300px]">
+                                    <div className="h-[2px] overflow-hidden bg-white/20">
+                                        <div
+                                            className="h-full bg-primary-500 transition-[width] duration-500"
+                                            style={{ width: `${heroProgress}%` }}
+                                        />
+                                    </div>
+                                    <p className="mt-2 font-mono text-[11.5px] text-dark-400 tnum">
+                                        {Math.round(heroProgress)}% watched
+                                        {hero.last_pos ? ` · ${formatDuration(hero.last_pos)} of ${formatDuration(hero.duration)}` : ''}
+                                    </p>
+                                </div>
+                            )}
+
+                            <div className="mt-7 flex flex-wrap items-center gap-6">
+                                <button
+                                    onClick={() => hero && onPlay(hero)}
+                                    className="btn-primary h-11 px-6"
+                                >
+                                    <Play className="h-4 w-4" fill="currentColor" />
+                                    {heroProgress > 5 ? 'Resume' : 'Play'}
+                                </button>
+                                <button
+                                    onClick={onOpenVideos}
+                                    className="group inline-flex items-center gap-1 border-b border-white/20 pb-0.5 text-[14.5px] text-dark-300 transition-colors hover:border-white/50 hover:text-white"
+                                >
+                                    All films
+                                    <ArrowUpRight className="lean h-4 w-4" />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Up next — the one rich side object */}
+                        {upNext.length > 0 && (
+                            <aside
+                                className="anim-rise hidden w-[330px] shrink-0 xl:block"
+                                style={{ animationDelay: '0.14s' }}
+                            >
+                                <div className="overflow-hidden rounded-[10px] border border-white/10 bg-dark-900/90">
+                                    <div className="border-b border-white/10 px-4 py-3 font-mono text-[11.5px] text-dark-500">
+                                        Up next
+                                    </div>
+                                    {upNext.map((file) => {
+                                        const art = artOf(file);
+                                        const progress = progressOf(file);
+                                        return (
+                                            <button
+                                                key={file.id}
+                                                onClick={() => onPlay(file)}
+                                                className="flex w-full items-center gap-3 border-b border-white/[0.06] px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-white/[0.04]"
+                                            >
+                                                <span className="relative h-[44px] w-[76px] shrink-0 overflow-hidden rounded-[4px] bg-dark-850">
+                                                    {art ? (
+                                                        <AuthImage src={art} alt="" className="h-full w-full object-cover" />
+                                                    ) : (
+                                                        <span className="grid h-full w-full place-items-center">
+                                                            <Film className="h-3.5 w-3.5 text-dark-600" />
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block truncate font-display text-[14px] text-white">
+                                                        {titleOf(file.file_name)}
+                                                    </span>
+                                                    <span className="mt-1 block font-mono text-[11.5px] text-dark-500 tnum">
+                                                        {file.duration ? formatDuration(file.duration) : formatFileSize(file.file_size)}
+                                                        {progress > 5 ? ` · ${Math.round(progress)}%` : ''}
+                                                    </span>
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </aside>
+                        )}
+                    </div>
+                </div>
+            </section>
+
+            {/* ----------------------------------------------------------
+                Recently watched — pick up where you left off
+                ---------------------------------------------------------- */}
+            <Shelf
+                title="Recently watched"
+                count={watching.length ? `${watching.length}` : undefined}
+                action="Continue"
+                onAction={() => onOpenSection('continue_watching')}
+                files={watching}
+                onPlay={onPlay}
+                mode="watched"
+            />
+
+            {/* ----------------------------------------------------------
+                Newly added — the latest arrivals
+                ---------------------------------------------------------- */}
+            <Shelf
+                title="Newly added"
+                count={recentFiles.length ? `${recentFiles.length}` : undefined}
+                action="See all"
+                onAction={() => onOpenSection('recent')}
+                files={recentFiles}
+                onPlay={onPlay}
+                mode="new"
+            />
+
+            {/* ----------------------------------------------------------
+                The wall
+                ---------------------------------------------------------- */}
+            {wall.length > 0 && (
+                <section className="px-6 pt-12 sm:px-10 lg:px-14">
+                    <SectionHead
+                        title="The wall"
+                        count={`${recentFiles.length} recent`}
+                        action="Browse library"
+                        onAction={() => onOpenSection('files')}
+                    />
+                    <div className="wall stagger">
+                        {wall.map((file) => {
+                            const art = artOf(file);
+                            const progress = progressOf(file);
+                            return (
+                                <button
+                                    key={file.id}
+                                    onClick={() => onPlay(file)}
+                                    className="frame group"
+                                    title={titleOf(file.file_name)}
+                                >
+                                    {art ? (
+                                        <AuthImage src={art} alt={titleOf(file.file_name)} className="h-full w-full object-cover" />
+                                    ) : (
+                                        <span className="absolute inset-0 grid place-items-center">
+                                            <Film className="h-7 w-7 text-white/[0.10]" />
+                                        </span>
+                                    )}
+                                    <span className="frame-cap">
+                                        <span className="t block truncate">{titleOf(file.file_name)}</span>
+                                        <span className="s block">
+                                            {file.duration ? formatDuration(file.duration) : formatFileSize(file.file_size)}
+                                            {progress > 5 ? ` · ${Math.round(progress)}% watched` : ''}
+                                        </span>
+                                    </span>
+                                    {progress > 5 && (
+                                        <span className="frame-progress">
+                                            <b style={{ width: `${progress}%` }} />
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </section>
+            )}
+
+            {/* ----------------------------------------------------------
+                Folders — a short row of drawers
+                ---------------------------------------------------------- */}
+            {folders.length > 0 && (
+                <section className="px-6 pt-12 sm:px-10 lg:px-14">
+                    <SectionHead
+                        title="Folders"
+                        count={`${folders.length}`}
+                        action="Open catalogue"
+                        onAction={() => onOpenSection('files')}
+                    />
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        {folders.slice(0, 8).map((folder) => (
+                            <button
+                                key={folder.id}
+                                onClick={() => onOpenFolder(folder)}
+                                className="group flex items-center gap-3.5 rounded-md border border-white/10 bg-dark-900 px-4 py-3.5 text-left transition-colors hover:border-white/20"
+                            >
+                                <FolderIcon className="h-5 w-5 shrink-0 text-dark-500 transition-colors group-hover:text-primary-400" />
+                                <span className="min-w-0 flex-1 truncate text-[16px] text-dark-100">
+                                    {folder.name}
+                                </span>
+                                <span className="font-mono text-[11px] text-dark-500 tnum">{folder.file_count}</span>
+                            </button>
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {/* ----------------------------------------------------------
+                New to the library — the programme
+                ---------------------------------------------------------- */}
+            {programme.length > 0 && (
+                <section className="px-6 pt-14 sm:px-10 lg:px-14">
+                    <SectionHead
+                        title="The programme"
+                        count={`${programme.length} ${programme.length === 1 ? 'film' : 'films'}`}
+                        action="See all"
+                        onAction={() => onOpenSection('recent')}
+                    />
+                    <div className="stagger grid gap-x-12 md:grid-cols-2">
+                        {programme.map((file, index) => {
+                            const art = artOf(file);
+                            const progress = progressOf(file);
+                            return (
+                                <button
+                                    key={file.id}
+                                    onClick={() => onPlay(file)}
+                                    className="group flex items-center gap-4 border-b border-white/10 py-3 text-left"
+                                >
+                                    <span className="w-7 shrink-0 font-mono text-[11.5px] text-dark-600 tnum">
+                                        {String(index + 1).padStart(2, '0')}
+                                    </span>
+                                    <span className="relative h-[64px] w-[110px] shrink-0 overflow-hidden rounded-[4px] border border-white/[0.06] bg-dark-850">
+                                        {art ? (
+                                            <AuthImage src={art} alt="" className="h-full w-full object-cover" />
+                                        ) : (
+                                            <span className="grid h-full w-full place-items-center">
+                                                <Film className="h-4.5 w-4.5 text-dark-600" />
+                                            </span>
+                                        )}
+                                        {progress > 5 && (
+                                            <span className="absolute inset-x-0 bottom-0 h-[2px] bg-black/50">
+                                                <span className="block h-full bg-primary-500" style={{ width: `${progress}%` }} />
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate font-display text-[18px] leading-tight text-dark-200 transition-colors group-hover:text-white">
+                                            {titleOf(file.file_name)}
+                                        </span>
+                                        <span className="mt-1 block truncate font-mono text-[11.5px] text-dark-500">
+                                            <span className="capitalize">{file.file_type}</span>
+                                            {progress > 5 ? ` · ${Math.round(progress)}% watched` : ''}
+                                        </span>
+                                    </span>
+                                    <span className="shrink-0 text-right font-mono text-[11.5px] leading-relaxed text-dark-500 tnum">
+                                        <b className="block font-normal text-dark-300">
+                                            {file.duration ? formatDuration(file.duration) : '—'}
+                                        </b>
+                                        {formatFileSize(file.file_size)}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </section>
+            )}
+
+            <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-6 py-8 font-mono text-[11px] text-dark-500 sm:px-10 lg:px-14">
+                <span>Aruvi · private library</span>
+                <span className="tnum">
+                    {videoList?.total ?? movies.length} films · {folders.length} folders
+                    {storage ? ` · ${formatFileSize(storage.total_size)}` : ''}
+                </span>
+            </footer>
+        </div>
+    );
+}
+
+function Shelf({ title, count, action, onAction, files, onPlay, mode }: {
+    title: string;
+    count?: string;
+    action?: string;
+    onAction?: () => void;
+    files: TelegramFile[];
+    onPlay: (file: TelegramFile) => void;
+    mode: 'watched' | 'new';
+}) {
+    if (files.length === 0) return null;
+
+    return (
+        <section className="px-6 pt-12 sm:px-10 lg:px-14">
+            <SectionHead title={title} count={count} action={action} onAction={onAction} />
+            <div className="no-scrollbar stagger -mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-1">
+                {files.map((file) => {
+                    const art = artOf(file);
+                    const progress = progressOf(file);
+                    return (
+                        <button
+                            key={file.id}
+                            onClick={() => onPlay(file)}
+                            className="group w-[252px] shrink-0 snap-start text-left"
+                            title={titleOf(file.file_name)}
+                        >
+                            <span className="relative block aspect-video overflow-hidden rounded-md border border-white/10 bg-dark-850">
+                                {art ? (
+                                    <AuthImage src={art} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                    <span className="grid h-full w-full place-items-center">
+                                        <Film className="h-7 w-7 text-dark-600" />
+                                    </span>
+                                )}
+                                <span className="absolute inset-0 grid place-items-center bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/30 group-hover:opacity-100">
+                                    <span className="grid h-11 w-11 place-items-center rounded-full border border-white/30 bg-black/45 text-white backdrop-blur-sm">
+                                        <Play className="h-[18px] w-[18px]" fill="currentColor" />
+                                    </span>
+                                </span>
+                                {file.duration ? (
+                                    <span className="absolute bottom-2 right-2 rounded-[3px] bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-[#f2efe9] tnum">
+                                        {formatDuration(file.duration)}
+                                    </span>
+                                ) : null}
+                                {progress > 5 && (
+                                    <span className="absolute inset-x-0 bottom-0 h-[3px] bg-black/50">
+                                        <span className="block h-full bg-primary-500" style={{ width: `${progress}%` }} />
+                                    </span>
+                                )}
+                            </span>
+                            <span className="mt-2.5 block truncate font-display text-[20px] leading-tight text-dark-100 transition-colors group-hover:text-white">
+                                {titleOf(file.file_name)}
+                            </span>
+                            <span className="mt-1 block truncate font-mono text-[11.5px] text-dark-500 tnum">
+                                {mode === 'watched' && file.last_pos
+                                    ? `${Math.round(progress)}% · ${formatDuration(file.last_pos)} of ${file.duration ? formatDuration(file.duration) : '—'}`
+                                    : `${formatFileSize(file.file_size)} · ${new Date(file.created_at).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })}`}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+        </section>
+    );
+}
+
+function SectionHead({ title, count, action, onAction }: {
+    title: string;
+    count?: string;
+    action?: string;
+    onAction?: () => void;
+}) {
+    return (
+        <div className="mb-5 flex items-baseline justify-between gap-6">
+            <div className="flex min-w-0 items-baseline gap-3">
+                <h2 className="display truncate text-[32px] text-white">{title}</h2>
+                {count ? <span className="font-mono text-[12.5px] text-dark-500 tnum">{count}</span> : null}
+            </div>
+            {action && onAction ? (
+                <button
+                    onClick={onAction}
+                    className="group inline-flex shrink-0 items-center gap-1 text-[14px] text-dark-500 transition-colors hover:text-white"
+                >
+                    {action}
+                    <ArrowUpRight className="lean h-3.5 w-3.5" />
+                </button>
+            ) : null}
+        </div>
+    );
+}

@@ -96,65 +96,71 @@ const clearSelection = useAppStore((s) => s.clearSelection);
             onClick={(e) => { if (e.target === e.currentTarget) safeClose(); }}
             onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); safeClose(); } }}
             tabIndex={-1}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-            <div className="glass-card w-full max-w-md p-6 animate-scale-in">
-                <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-semibold">Move {totalItems} Item{totalItems !== 1 ? 's' : ''}</h2>
-                    <button onClick={safeClose} className="p-1 hover:bg-dark-700 rounded">
-                        <X className="w-5 h-5" />
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 animate-fade-in">
+            <div className="glass-panel w-full max-w-md overflow-hidden animate-scale-in">
+                <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
+                    <div>
+                        <p className="eyebrow">Relocate</p>
+                        <h2 className="display mt-1 text-[24px] text-white">
+                            Move {totalItems} item{totalItems !== 1 ? 's' : ''}
+                        </h2>
+                    </div>
+                    <button onClick={safeClose} className="btn-icon" aria-label="Close">
+                        <X className="h-4 w-4" />
                     </button>
                 </div>
 
-                <p className="text-sm text-dark-400 mb-4 truncate">
-                    Select destination folder
-                </p>
+                <div className="px-6 pb-4">
+                    <p className="mb-2 font-mono text-[11px] text-dark-500">
+                        Select a destination
+                    </p>
 
-                <div className="bg-dark-800 rounded-lg max-h-64 overflow-y-auto mb-4">
-                    {/* Root option */}
-                    <button
-                        onClick={() => setSelectedId(null)}
-                        className={`w-full flex items-center gap-2 px-4 py-3 hover:bg-dark-700 transition-colors ${selectedId === null ? 'bg-primary-600/20 text-primary-400' : ''
+                    <div className="max-h-64 overflow-y-auto rounded-md border border-white/10 bg-dark-900">
+                        {/* Root option */}
+                        <button
+                            onClick={() => setSelectedId(null)}
+                            className={`flex w-full items-center gap-2 border-b border-white/[0.06] px-4 py-2.5 text-left text-[14px] transition-colors hover:bg-white/[0.04] ${
+                                selectedId === null ? 'bg-primary-500/[0.08] text-primary-400' : 'text-dark-300'
                             }`}
-                    >
-                        <Home className="w-4 h-4" />
-                        <span>Root (No folder)</span>
-                    </button>
+                        >
+                            <Home className="h-3.5 w-3.5" />
+                            <span>Root — no folder</span>
+                        </button>
 
-                    {isLoading ? (
-                        <div className="p-4 text-center text-dark-400">Loading...</div>
-                    ) : (
-                        folderTree?.map((folder) => (
-                            <FolderTreeItem
-                                key={folder.id}
-                                folder={folder}
-                                selectedId={selectedId}
-                                onSelect={setSelectedId}
-                                depth={0}
-                            />
-                        ))
-                    )}
+                        {isLoading ? (
+                            <div className="p-4 text-center font-mono text-[11.5px] text-dark-500">Loading…</div>
+                        ) : (
+                            folderTree?.map((folder) => (
+                                <FolderTreeItem
+                                    key={folder.id}
+                                    folder={folder}
+                                    selectedId={selectedId}
+                                    onSelect={setSelectedId}
+                                    depth={0}
+                                />
+                            ))
+                        )}
+                    </div>
                 </div>
 
-                <div className="flex justify-end gap-3">
+                <div className="flex justify-end gap-2 border-t border-white/10 px-6 py-4">
                     <button
                         onClick={safeClose}
-                        className="px-4 py-2 text-dark-400 hover:text-white transition-colors"
+                        className="btn-secondary h-9 px-4 text-[13.5px]"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleMove}
                         disabled={isPending}
-                        className="px-4 py-2 bg-primary-600 hover:bg-primary-700 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                        className="btn-primary h-9 px-4 text-[13.5px]"
                     >
                         {isPending ? (
                             <>
-                                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                Moving...
+                                <span className="h-3.5 w-3.5 animate-spin rounded-full border border-current/30 border-t-current" />
+                                Moving…
                             </>
-                        ) : (
-                            'Move Here'
-                        )}
+                        ) : 'Move here'}
                     </button>
                 </div>
             </div>
@@ -177,8 +183,9 @@ function FolderTreeItem({ folder, selectedId, onSelect, depth }: {
                 toggle nested inside the select <button> is invalid HTML and
                 unreachable by keyboard, so expand and select are peers. */}
             <div
-                className={`w-full flex items-center gap-2 px-4 py-2 hover:bg-dark-700 transition-colors ${selectedId === folder.id ? 'bg-primary-600/20 text-primary-400' : ''
-                    }`}
+                className={`flex w-full items-center gap-2 border-b border-white/[0.05] px-4 py-2 transition-colors hover:bg-white/[0.04] ${
+                    selectedId === folder.id ? 'bg-primary-500/[0.08] text-primary-400' : 'text-dark-300'
+                }`}
                 style={{ paddingLeft: `${16 + depth * 16}px` }}
             >
                 {hasChildren ? (
@@ -187,9 +194,9 @@ function FolderTreeItem({ folder, selectedId, onSelect, depth }: {
                         onClick={() => setExpanded(!expanded)}
                         aria-expanded={expanded}
                         aria-label={expanded ? `Collapse ${folder.name}` : `Expand ${folder.name}`}
-                        className="p-0.5 rounded hover:bg-white/10 transition-colors shrink-0"
+                        className="shrink-0 rounded p-0.5 transition-colors hover:bg-white/10"
                     >
-                        <ChevronRight className={`w-3 h-3 transition-transform ${expanded ? 'rotate-90' : ''}`} />
+                        <ChevronRight className={`h-3 w-3 transition-transform ${expanded ? 'rotate-90' : ''}`} />
                     </button>
                 ) : (
                     <div className="w-4 shrink-0" aria-hidden="true" />
@@ -199,11 +206,11 @@ function FolderTreeItem({ folder, selectedId, onSelect, depth }: {
                     onClick={() => onSelect(folder.id)}
                     aria-pressed={selectedId === folder.id}
                     aria-label={`Select ${folder.name}`}
-                    className="flex items-center gap-2 flex-1 min-w-0 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left text-[14px]"
                 >
-                    <FolderIcon className="w-4 h-4 text-primary-400 shrink-0" />
+                    <FolderIcon className="h-3.5 w-3.5 shrink-0 text-primary-400" />
                     <span className="truncate">{folder.name}</span>
-                    <span className="text-xs text-dark-500 ml-auto shrink-0">{folder.file_count}</span>
+                    <span className="ml-auto shrink-0 font-mono text-[11px] text-dark-500 tnum">{folder.file_count}</span>
                 </button>
             </div>
 

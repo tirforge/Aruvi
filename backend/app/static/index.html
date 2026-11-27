@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="dark" class="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="48x48" />
@@ -7,24 +7,39 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#08090a" />
     <title>Aruvi</title>
-    <meta
-      name="description"
-      content="Stream your media on any device"
-    />
-    <!-- Inter Font — self-hosted (single variable woff2, latin subset):
-         no render-blocking request to Google, no visitor IP leak. -->
-    <link href="/fonts/inter.css" rel="stylesheet" />
+    <meta name="description" content="A private film library, streamed from your own Telegram storage." />
+
+    <!-- Resolve the theme before first paint so there is no white flash. -->
+    <script>
+      (function () {
+        var theme = 'dark';
+        try {
+          var saved = localStorage.getItem('aruvi-theme');
+          if (saved === 'light' || saved === 'dark') theme = saved;
+        } catch (e) { /* storage blocked — stay dark */ }
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#08090a' : '#f7f4ed');
+      })();
+    </script>
+
+    <link rel="preload" href="/fonts/google-sans-var.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/agrave-pro-var.woff2" as="font" type="font/woff2" crossorigin />
+    <link href="/fonts/fonts.css" rel="stylesheet" />
+
     <script>
       window.__BACKEND_URL__ = '___BACKEND_URL___';
       if (window.__BACKEND_URL__ === '___BACKEND_URL___') {
         window.__BACKEND_URL__ = '';
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-CGDcmkos.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-2vrwoRxM.css">
+    <script type="module" crossorigin src="/assets/index-COc9wMiy.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Dp48dHGL.css">
   </head>
-  <body class="bg-dark-950 text-white">
-    <div id="root"></div>
+  <body class="bg-dark-950 text-white antialiased">
+    <div id="root"></div>
   </body>
 </html>

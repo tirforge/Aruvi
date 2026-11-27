@@ -20,15 +20,13 @@ function errorMessage(err: any, fallback: string) {
 
 function StatCard({ icon: Icon, label, value, sub }: { icon: any; label: string; value: string; sub?: string }) {
     return (
-        <div className="glass-card p-4 flex items-center gap-4">
-            <div className="p-3 rounded-xl bg-primary-500/10 text-primary-400">
-                <Icon className="w-5 h-5" />
+        <div className="rounded-md border border-white/10 bg-dark-900 p-4">
+            <div className="flex items-center gap-2 font-mono text-[11px] text-dark-500">
+                <Icon className="h-3.5 w-3.5" />
+                {label}
             </div>
-            <div>
-                <p className="text-2xl font-bold text-white">{value}</p>
-                <p className="text-sm text-dark-400">{label}</p>
-                {sub && <p className="text-xs text-dark-500">{sub}</p>}
-            </div>
+            <p className="display mt-2 text-[27px] leading-none text-white tnum">{value}</p>
+            {sub && <p className="mt-1 font-mono text-[11.5px] text-dark-600">{sub}</p>}
         </div>
     );
 }
@@ -48,64 +46,71 @@ function UserRow({ user, onToggleAdmin, onDelete, togglePending, deletePending }
     };
 
     return (
-        <div className="flex items-center justify-between p-4 bg-dark-800/50 border border-white/[0.04] rounded-xl hover:bg-dark-800 transition-colors">
-            <div className="flex items-center gap-4 min-w-0 flex-1">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${user.is_admin ? 'bg-primary-500/20 text-primary-400' : 'bg-dark-700 text-dark-300'}`}>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] px-3 py-3 transition-colors hover:bg-white/[0.02]">
+            <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border font-mono text-[13px] ${
+                    user.is_admin
+                        ? 'border-primary-500/30 bg-primary-500/10 text-primary-400'
+                        : 'border-white/15 text-dark-300'
+                }`}>
                     {(user.first_name || user.username || '?')[0].toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                        <span className="text-white font-medium truncate">
+                        <span className="truncate text-[16px] text-white">
                             {user.first_name || user.username || 'Unknown'}
                             {user.last_name ? ` ${user.last_name}` : ''}
                         </span>
                         {user.is_admin && (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-primary-500/10 text-primary-400 border border-primary-500/20 shrink-0">
-                                Admin
+                            <span className="shrink-0 rounded-[3px] border border-primary-500/25 bg-primary-500/10 px-1.5 py-0.5 font-mono text-[11px] text-primary-400">
+                                admin
                             </span>
                         )}
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-dark-500 mt-1">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11.5px] text-dark-500 tnum">
                         <span>@{user.username || 'no username'}</span>
-                        <span>ID: {user.telegram_id}</span>
+                        <span className="text-dark-700">·</span>
+                        <span>ID {user.telegram_id}</span>
+                        <span className="text-dark-700">·</span>
                         <span>{formatFileSize(user.storage_bytes)}</span>
+                        <span className="text-dark-700">·</span>
                         <span>{user.file_count} files</span>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-dark-500 mt-1">
-                        <Clock className="w-3 h-3" />
-                        <span>Joined: {formatDate(user.created_at)}</span>
-                        <span className="text-dark-600">|</span>
-                        <Activity className="w-3 h-3" />
-                        <span>Last: {formatDate(user.last_active)}</span>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11.5px] text-dark-600 tnum">
+                        <Clock className="h-2.5 w-2.5" />
+                        <span>Joined {formatDate(user.created_at)}</span>
+                        <span className="text-dark-700">·</span>
+                        <Activity className="h-2.5 w-2.5" />
+                        <span>Last {formatDate(user.last_active)}</span>
                     </div>
                 </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0 ml-4">
+            <div className="ml-4 flex shrink-0 items-center gap-1">
                 <button
                     onClick={() => runGuarded(onToggleAdmin)}
                     disabled={togglePending || deletePending}
-                    className={`p-2 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`btn-icon disabled:cursor-not-allowed disabled:opacity-50 ${
                         user.is_admin
-                            ? 'text-orange-400 hover:bg-orange-500/10'
-                            : 'text-dark-400 hover:text-primary-400 hover:bg-primary-500/10'
+                            ? 'text-orange-400 hover:text-orange-300'
+                            : 'hover:text-primary-400'
                     }`}
                     title={user.is_admin ? 'Revoke admin' : 'Make admin'}
                 >
-                    {user.is_admin ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
+                    {user.is_admin ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
                 </button>
                 {confirmDelete ? (
                     <div className="flex items-center gap-1">
                         <button
                             onClick={() => runGuarded(onDelete)}
                             disabled={togglePending || deletePending}
-                            className="px-3 py-1.5 text-xs rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="rounded bg-red-500/15 px-2.5 py-1 font-mono text-[11px] text-red-400 transition-colors hover:bg-red-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                            {deletePending ? 'Deleting...' : 'Confirm'}
+                            {deletePending ? 'Deleting…' : 'Confirm'}
                         </button>
                         <button
                             onClick={() => setConfirmDelete(false)}
                             disabled={togglePending || deletePending}
-                            className="px-3 py-1.5 text-xs rounded-lg bg-dark-700 text-dark-300 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="rounded border border-white/10 px-2.5 py-1 font-mono text-[11px] text-dark-300 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             Cancel
                         </button>
@@ -114,10 +119,10 @@ function UserRow({ user, onToggleAdmin, onDelete, togglePending, deletePending }
                     <button
                         onClick={() => setConfirmDelete(true)}
                         disabled={togglePending || deletePending}
-                        className="p-2 rounded-lg text-dark-400 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="btn-icon hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
                         title="Delete user"
                     >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="h-4 w-4" />
                     </button>
                 )}
             </div>
@@ -149,55 +154,62 @@ export default function AdminPanel({ onBack }: { onBack: () => void }) {
     };
 
     return (
-        <div className="min-h-screen bg-dark-950">
-            <div className="max-w-5xl mx-auto px-4 py-8">
+        <div className="min-h-screen overflow-y-auto bg-dark-950">
+            <div className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8">
                 {/* Header */}
-                <div className="flex items-center gap-4 mb-8">
+                <div className="anim-rise-sm">
                     <button
                         onClick={onBack}
-                        className="p-2 rounded-lg hover:bg-white/10 text-dark-400 hover:text-white transition-colors"
+                        className="btn-icon -ml-2 mb-4"
+                        aria-label="Back to library"
                     >
-                        <ArrowLeft className="w-5 h-5" />
+                        <ArrowLeft className="h-4 w-4" />
                     </button>
-                    <div>
-                        <h1 className="text-2xl font-bold text-white flex items-center gap-3">
-                            <Shield className="w-6 h-6 text-primary-400" />
-                            Admin Panel
-                        </h1>
-                        <p className="text-dark-400 text-sm">Manage users and system settings</p>
-                    </div>
+                    <p className="eyebrow">The booth</p>
+                    <h1 className="display mt-1 flex items-center gap-2.5 text-[clamp(2rem,3.4vw,2.7rem)] leading-none text-white">
+                        <Shield className="h-5 w-5 text-primary-400" />
+                        Admin
+                    </h1>
+                    <p className="mt-2 font-mono text-[11.5px] text-dark-500">
+                        Users and the household’s storage
+                    </p>
                 </div>
 
                 {/* Stats */}
                 {statsLoading ? (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                    <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
                         {[1, 2, 3, 4].map(i => (
-                            <div key={i} className="glass-card p-4 h-24 animate-pulse" />
+                            <div key={i} className="skeleton h-[92px] rounded-md" />
                         ))}
                     </div>
                 ) : stats ? (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                        <StatCard icon={Users} label="Total Users" value={String(stats.total_users)} />
-                        <StatCard icon={FileText} label="Total Files" value={String(stats.total_files)} />
-                        <StatCard icon={HardDrive} label="Storage Used" value={formatFileSize(stats.total_storage_bytes)} />
-                        <StatCard icon={Activity} label="Active Today" value={String(stats.active_today)} sub="Last 24 hours" />
+                    <div className="anim-rise-sm mt-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+                        <StatCard icon={Users} label="Total users" value={String(stats.total_users)} />
+                        <StatCard icon={FileText} label="Total files" value={String(stats.total_files)} />
+                        <StatCard icon={HardDrive} label="Storage used" value={formatFileSize(stats.total_storage_bytes)} />
+                        <StatCard icon={Activity} label="Active today" value={String(stats.active_today)} sub="Last 24 hours" />
                     </div>
                 ) : null}
 
                 {/* Users */}
-                <div className="glass-panel p-6">
-                    <h2 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                        <Users className="w-5 h-5 text-primary-400" />
-                        All Users
-                    </h2>
+                <div className="anim-rise-sm mt-8 overflow-hidden rounded-md border border-white/10 bg-dark-900">
+                    <div className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-3">
+                        <h2 className="flex items-center gap-2 text-[18px] text-white">
+                            <Users className="h-4 w-4 text-dark-500" />
+                            Everyone
+                        </h2>
+                        <span className="font-mono text-[11px] text-dark-500 tnum">
+                            {users?.length ?? 0} registered
+                        </span>
+                    </div>
                     {usersLoading ? (
-                        <div className="space-y-3">
+                        <div className="space-y-px">
                             {[1, 2, 3].map(i => (
-                                <div key={i} className="h-20 bg-dark-800/50 rounded-xl animate-pulse" />
+                                <div key={i} className="skeleton h-[68px] rounded-none" />
                             ))}
                         </div>
                     ) : users && users.length > 0 ? (
-                        <div className="space-y-2">
+                        <div>
                             {users.map(u => (
                                 <UserRow
                                     key={u.id}
@@ -213,17 +225,16 @@ export default function AdminPanel({ onBack }: { onBack: () => void }) {
                             ))}
                         </div>
                     ) : (
-                        <p className="text-dark-400 text-center py-8">No users found</p>
+                        <p className="py-10 text-center font-mono text-[11.5px] text-dark-500">No users found</p>
                     )}
                 </div>
 
                 {/* Info */}
-                <div className="mt-6 glass-card p-4 flex items-start gap-3">
-                    <Database className="w-5 h-5 text-dark-500 shrink-0 mt-0.5" />
-                    <p className="text-xs text-dark-500">
-                        AUTH_USERS in env vars auto-grants admin on registration.
-                        The first user to ever use the bot also becomes admin automatically.
-                        Admins can promote/demote others here.
+                <div className="mt-5 flex items-start gap-3 rounded-md border border-white/[0.07] px-4 py-3">
+                    <Database className="mt-0.5 h-4 w-4 shrink-0 text-dark-600" />
+                    <p className="font-mono text-[11.5px] leading-relaxed text-dark-500">
+                        AUTH_USERS in env vars auto-grants admin on registration. The first user to ever use the bot
+                        also becomes admin automatically. Admins can promote or demote others here.
                     </p>
                 </div>
             </div>

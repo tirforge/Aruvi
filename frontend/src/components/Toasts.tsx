@@ -7,7 +7,7 @@ export default function Toasts() {
     const removeToast = useAppStore((s) => s.removeToast);
 
     return (
-        <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none">
+        <div className="pointer-events-none fixed bottom-4 right-4 z-[100] flex flex-col gap-2">
             {toasts.map((toast) => (
                 <ToastItem key={toast.id} toast={toast} onDismiss={() => removeToast(toast.id)} />
             ))}
@@ -24,32 +24,24 @@ function ToastItem({ toast, onDismiss }: { toast: { id: string; message: string;
         return () => clearTimeout(timer);
     }, []);
 
-    const getIcon = () => {
-        const chip = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border';
-        switch (toast.type) {
-            case 'success': return <span className={`${chip} bg-green-500/15 border-green-500/25 shadow-[0_0_16px_-4px_rgba(34,197,94,0.5)]`}><CheckCircle className="w-4 h-4 text-green-400" /></span>;
-            case 'error': return <span className={`${chip} bg-red-500/15 border-red-500/25 shadow-[0_0_16px_-4px_rgba(239,68,68,0.5)]`}><AlertCircle className="w-4 h-4 text-red-400" /></span>;
-            default: return <span className={`${chip} bg-blue-500/15 border-blue-500/25 shadow-[0_0_16px_-4px_rgba(59,130,246,0.5)]`}><Info className="w-4 h-4 text-blue-400" /></span>;
-        }
-    };
-
-    const getBgColor = () => {
-         switch (toast.type) {
-            case 'success': return 'border-green-500/25 border-l-2 border-l-green-400 bg-dark-900/90 shadow-green-900/20';
-            case 'error': return 'border-red-500/25 border-l-2 border-l-red-400 bg-dark-900/90 shadow-red-900/20';
-            default: return 'border-blue-500/25 border-l-2 border-l-blue-400 bg-dark-900/90 shadow-blue-900/20';
-        }
-    };
+    const accent =
+        toast.type === 'success'
+            ? { bar: 'bg-emerald-400', text: 'text-emerald-400', Icon: CheckCircle }
+            : toast.type === 'error'
+                ? { bar: 'bg-red-400', text: 'text-red-400', Icon: AlertCircle }
+                : { bar: 'bg-primary-500', text: 'text-primary-400', Icon: Info };
 
     return (
-        <div className={`pointer-events-auto flex items-center gap-3 pl-4 pr-3 py-3 rounded-xl border shadow-xl backdrop-blur-md animate-slide-up sm:min-w-[300px] max-w-md ${getBgColor()}`}>
-            {getIcon()}
-            <p className="flex-1 text-sm font-medium text-white">{toast.message}</p>
-            <button 
+        <div className="anim-rise-sm pointer-events-auto flex max-w-md items-center gap-3 overflow-hidden rounded-md border border-white/10 bg-dark-900 py-2.5 pl-0 pr-2.5 shadow-xl sm:min-w-[300px]">
+            <span className={`h-full w-[2px] self-stretch ${accent.bar}`} aria-hidden="true" />
+            <accent.Icon className={`ml-1.5 h-4 w-4 shrink-0 ${accent.text}`} />
+            <p className="flex-1 text-[14px] leading-snug text-white">{toast.message}</p>
+            <button
                 onClick={onDismiss}
-                className="p-1 rounded-lg hover:bg-white/10 text-dark-400 hover:text-white transition-colors"
+                className="btn-icon"
+                aria-label="Dismiss"
             >
-                <X className="w-4 h-4" />
+                <X className="h-3.5 w-3.5" />
             </button>
         </div>
     );

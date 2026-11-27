@@ -126,41 +126,50 @@ export default function RenameModal({ isOpen, onClose, onRename, currentName, it
             onClick={(e) => { if (e.target === e.currentTarget) safeClose(); }}
             onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); safeClose(); } }}
             tabIndex={-1}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in">
-            <div className="bg-dark-800 rounded-xl border border-dark-600 p-6 w-full max-w-md shadow-2xl">
-                <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-semibold text-white">
-                        Rename {itemType === 'file' ? 'File' : 'Folder'}
-                    </h2>
-                    <button onClick={safeClose} className="text-dark-400 hover:text-white transition-colors">
-                        <X className="w-5 h-5" />
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in">
+            <div className="glass-panel w-full max-w-md overflow-hidden animate-scale-in">
+                <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
+                    <div>
+                        <p className="eyebrow">Edit the label</p>
+                        <h2 className="display mt-1 text-[24px] text-white">
+                            Rename {itemType === 'file' ? 'file' : 'folder'}
+                        </h2>
+                    </div>
+                    <button onClick={safeClose} className="btn-icon" aria-label="Close">
+                        <X className="h-4 w-4" />
                     </button>
                 </div>
 
                 <form onSubmit={handleSubmit}>
-                    <input
-                        ref={inputRef}
-                        type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        className="w-full px-4 py-3 bg-dark-700 border border-dark-600 rounded-lg text-white placeholder-dark-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                        placeholder={`Enter ${itemType} name`}
-                    />
+                    <div className="px-6 pb-6">
+                        <label htmlFor="rename-input" className="mb-2 block font-mono text-[11px] text-dark-500">
+                            {itemType === 'file' ? 'File name' : 'Folder name'}
+                        </label>
+                        <input
+                            id="rename-input"
+                            ref={inputRef}
+                            type="text"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            className="input"
+                            placeholder={`Enter ${itemType} name`}
+                        />
+                    </div>
 
-                    <div className="flex gap-3 mt-6">
+                    <div className="flex justify-end gap-2 border-t border-white/10 px-6 py-4">
                         <button
                             type="button"
                             onClick={safeClose}
-                            className="flex-1 px-4 py-2 bg-dark-700 hover:bg-dark-600 text-white rounded-lg transition-colors"
+                            className="btn-secondary h-9 px-4 text-[13.5px]"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={!name.trim() || name.trim() === currentName || isPending}
-                            className="flex-1 px-4 py-2 bg-primary-600 hover:bg-primary-500 disabled:bg-dark-600 disabled:text-dark-400 text-white rounded-lg transition-colors"
+                            className="btn-primary h-9 px-4 text-[13.5px]"
                         >
-                            {isPending ? 'Renaming...' : 'Rename'}
+                            {isPending ? 'Renaming…' : 'Rename'}
                         </button>
                     </div>
                 </form>

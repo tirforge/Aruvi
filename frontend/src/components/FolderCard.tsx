@@ -40,12 +40,6 @@ function FolderCardImpl({ folder, viewMode, selected, onSelect, onOpen, onFileDr
         }
     };
 
-    const handleSelectClick = (e: React.MouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onSelect?.(true);
-    };
-
     // Drop handlers
     const handleDragOver = (e: React.DragEvent) => {
         e.preventDefault();
@@ -89,20 +83,34 @@ function FolderCardImpl({ folder, viewMode, selected, onSelect, onOpen, onFileDr
         }
     };
 
-    const dropStyles = isDragOver
-        ? 'ring-2 ring-primary-400 bg-primary-500/20 scale-105 shadow-glow border-primary-400/40'
-        : '';
-        
-    const selectedStyles = selected 
-        ? 'ring-2 ring-primary-500 bg-primary-500/10' 
-        : '';
+    const menuButton = (
+        <button
+            onClick={(e) => {
+                e.stopPropagation();
+                if (showMenu) {
+                    setActiveContextMenu(null);
+                } else {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setActiveContextMenu({ type: 'folder', item: folder, x: rect.right, y: rect.bottom });
+                }
+            }}
+            className={`btn-icon shrink-0 ${showMenu ? 'bg-white/10 text-white opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'}`}
+            aria-label="Folder actions"
+        >
+            <MoreVertical className="h-[18px] w-[18px]" />
+        </button>
+    );
 
     if (viewMode === 'list') {
         return (
             <div
-                className={`flex items-center gap-4 p-3 rounded-xl cursor-pointer transition-all duration-200 animate-slide-up active:scale-[0.99]
-                    glass-card hover:bg-white/[0.03] border-white/[0.05] group
-                    ${dropStyles} ${selectedStyles}`}
+                className={`group flex cursor-pointer items-center gap-3 border-b border-white/[0.07] px-3 py-2.5 transition-colors ${
+                    isDragOver
+                        ? 'drag-over'
+                        : selected
+                            ? 'bg-white/[0.045]'
+                            : 'hover:bg-white/[0.025]'
+                }`}
                 draggable
                 onDragStart={(e) => e.dataTransfer.setData('application/json', JSON.stringify({ type: 'folder', id: folder.id }))}
                 onClick={handleClick}
@@ -112,60 +120,31 @@ function FolderCardImpl({ folder, viewMode, selected, onSelect, onOpen, onFileDr
                 onDrop={handleDrop}
                 data-folder-id={folder.id}
             >
-                <div 
-                    className={`w-12 h-12 rounded-lg flex items-center justify-center shrink-0 border transition-colors relative
-                        ${selected 
-                            ? 'bg-primary-500/20 border-primary-500/40' 
-                            : 'bg-primary-500/10 border-primary-500/20 group-hover:bg-primary-500/20'}`}
-                >
-                    <FolderIcon className={`w-6 h-6 transition-colors ${selected ? 'text-primary-300' : 'text-primary-400 group-hover:text-primary-300'}`} />
-                    
-                    {/* Selection indicator for list view */}
-                    <div 
-                        onClick={handleSelectClick}
-                        className={`absolute -top-1 -left-1 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all
-                            ${selected 
-                                ? 'bg-primary-500 border-dark-950 scale-110 shadow-lg shadow-primary-500/20' 
-                                : 'bg-dark-800 border-white/10 opacity-0 group-hover:opacity-100 hover:border-primary-500/50'}`}
-                    >
-                        <div className={`w-1.5 h-1.5 rounded-full bg-white transition-transform ${selected ? 'scale-100' : 'scale-0'}`} />
-                    </div>
-                </div>
-
-                <div className="flex-1 min-w-0">
-                    <p className={`font-medium truncate text-sm transition-colors ${selected ? 'text-primary-300' : 'text-white group-hover:text-primary-300'}`}>{folder.name}</p>
-                    <p className="text-xs text-dark-400 mt-0.5">
-                        {folder.file_count} {folder.file_count === 1 ? 'file' : 'files'}
-                    </p>
-                </div>
-
-                <div className="relative flex items-center gap-2">
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (showMenu) {
-                                setActiveContextMenu(null);
-                            } else {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setActiveContextMenu({ type: 'folder', item: folder, x: rect.right, y: rect.bottom });
-                            }
-                        }}
-                        className={`p-2 rounded-lg transition-colors ${showMenu ? 'bg-white/10 text-white' : 'hover:bg-white/[0.08] text-dark-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'}`}
-                    >
-                        <MoreVertical className="w-4 h-4" />
-                    </button>
-                    <ChevronRight className="w-4 h-4 text-dark-600 group-hover:text-dark-400 transition-colors" />
-                </div>
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded border border-white/10 bg-dark-850">
+                    <FolderIcon className={`h-5 w-5 ${selected ? 'text-primary-400' : 'text-dark-500'}`} />
+                </span>
+                <span className={`min-w-0 flex-1 truncate text-[18px] ${selected ? 'text-white' : 'text-dark-200 group-hover:text-white'}`}>
+                    {folder.name}
+                </span>
+                <span className="font-mono text-[11px] text-dark-500 tnum">
+                    {folder.file_count} {folder.file_count === 1 ? 'file' : 'files'}
+                </span>
+                {menuButton}
+                <ChevronRight className="h-4 w-4 shrink-0 text-dark-600 transition-colors group-hover:text-dark-300" />
             </div>
         );
     }
 
-    // Grid view
+    // Grid view — a drawer, not a cover
     return (
         <div
-            className={`p-4 rounded-xl cursor-pointer transition-all duration-300 group relative animate-scale-in select-none
-                glass-card hover:bg-dark-800/60 hover:shadow-xl hover:shadow-black/20 hover:-translate-y-1
-                ${dropStyles} ${selectedStyles}`}
+            className={`group relative flex cursor-pointer items-center gap-3.5 rounded-md border px-4 py-4 transition-colors duration-150 ${
+                isDragOver
+                    ? 'drag-over'
+                    : selected
+                        ? 'border-primary-500/60 bg-primary-500/[0.06]'
+                        : 'border-white/10 bg-dark-900 hover:border-white/25 hover:bg-dark-850'
+            }`}
             draggable
             onDragStart={(e) => e.dataTransfer.setData('application/json', JSON.stringify({ type: 'folder', id: folder.id }))}
             onClick={handleClick}
@@ -174,50 +153,23 @@ function FolderCardImpl({ folder, viewMode, selected, onSelect, onOpen, onFileDr
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             data-folder-id={folder.id}
+            title={folder.name}
         >
-            <div className="flex items-start justify-between mb-3">
-                <div 
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center border group-hover:scale-110 transition-all duration-300 relative
-                        ${selected 
-                            ? 'bg-gradient-to-br from-primary-500/20 to-primary-500/10 border-primary-500/40' 
-                            : 'bg-gradient-to-br from-primary-500/10 to-primary-500/5 border-primary-500/20 group-hover:border-primary-500/30'}`}
-                >
-                    <FolderIcon className={`w-5 h-5 transition-colors ${selected ? 'text-primary-300' : 'text-primary-400'}`} />
-                    
-                    {/* Selection indicator for grid view */}
-                    <div 
-                        onClick={handleSelectClick}
-                        className={`absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all z-10
-                            ${selected 
-                                ? 'bg-primary-500 border-dark-900 scale-110 shadow-lg shadow-primary-500/20' 
-                                : 'bg-dark-800 border-white/10 opacity-0 group-hover:opacity-100 hover:border-primary-500/50'}`}
-                    >
-                         <div className={`w-1.5 h-1.5 rounded-full bg-white transition-transform ${selected ? 'scale-100' : 'scale-0'}`} />
-                    </div>
-                </div>
-                
-                <button
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        if (showMenu) {
-                            setActiveContextMenu(null);
-                        } else {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setActiveContextMenu({ type: 'folder', item: folder, x: rect.right, y: rect.bottom });
-                        }
-                    }}
-                    className={`p-1.5 rounded-lg transition-colors ${showMenu ? 'bg-white/10 text-white' : 'hover:bg-white/[0.08] text-dark-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'}`}
-                >
-                    <MoreVertical className="w-4 h-4" />
-                </button>
-            </div>
+            <FolderIcon className={`h-5 w-5 shrink-0 transition-colors ${
+                selected || isDragOver ? 'text-primary-400' : 'text-dark-500 group-hover:text-primary-400'
+            }`} />
 
-            <p className={`font-medium text-sm truncate transition-colors ${selected ? 'text-primary-300' : 'text-white group-hover:text-primary-300'}`} title={folder.name}>
+            <span className={`min-w-0 flex-1 truncate text-[17px] leading-tight transition-colors ${
+                selected ? 'text-white' : 'text-dark-100 group-hover:text-white'
+            }`}>
                 {folder.name}
-            </p>
-            <p className="text-xs text-dark-500 mt-1">
-                {folder.file_count} {folder.file_count === 1 ? 'file' : 'files'}
-            </p>
+            </span>
+
+            {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary-500" />}
+
+            <span className="shrink-0 font-mono text-[11px] text-dark-500 tnum">{folder.file_count}</span>
+
+            {menuButton}
         </div>
     );
 }

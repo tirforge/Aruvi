@@ -1,14 +1,19 @@
-import { Files, Clock, PlayCircle, LogOut, HardDrive, X, Users, Zap, Shield, Search } from 'lucide-react';
+import {
+    Files, Clock, PlayCircle, LogOut, HardDrive, X, Users, Shield, Search,
+    Home, Download, Menu as MenuIcon, Sun, Moon, Check,
+} from 'lucide-react';
 import logo from '../assets/logo.png';
 import { useAppStore } from '../lib/store';
 import { useStorageStats, formatFileSize, useLogoutAll, useCurrentUser } from '../lib/api';
 import { useFocusReturn } from '../lib/useFocusReturn';
-import { memo, useCallback, useEffect, useState, type ComponentType } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
 interface SidebarProps {
     isOpen: boolean;
     onClose: () => void;
 }
+
+type SectionId = 'home' | 'files' | 'recent' | 'continue_watching' | 'grab';
 
 function Sidebar({ isOpen, onClose }: SidebarProps) {
     // Narrow selectors: this renders on every FileBrowser render — a
@@ -16,33 +21,45 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
     const activeSection = useAppStore((s) => s.activeSection);
     const setActiveSection = useAppStore((s) => s.setActiveSection);
     const setShowAdminPanel = useAppStore((s) => s.setShowAdminPanel);
+    const setSearchOpen = useAppStore((s) => s.setSearchOpen);
+    const theme = useAppStore((s) => s.theme);
+    const setTheme = useAppStore((s) => s.setTheme);
     const { data: storage } = useStorageStats();
     const { data: user } = useCurrentUser();
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [showLogoutAllConfirm, setShowLogoutAllConfirm] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const menuCloseRef = useRef<HTMLButtonElement>(null);
     const logoutAllMutation = useLogoutAll();
     // Focus return for the logout confirmations: every other modal restores
     // focus to its opener on dismiss, these dropped keyboard users to <body>.
     const logoutOpen = showLogoutConfirm || showLogoutAllConfirm;
 
-    // Escape dismisses the logout confirmations, like every other modal in the
-    // app (document-level so FileBrowser's global handler can't double-close).
-    // Guarded while the logout-all POST is in flight — the mutation still
-    // completes, so closing would look like a cancel that wasn't.
+    // Escape dismisses the logout confirmations and the menu, like every
+    // other modal in the app (document-level so FileBrowser's global handler
+    // can't double-close). Guarded while the logout-all POST is in flight —
+    // the mutation still completes, so closing would look like a cancel.
     useEffect(() => {
-        if (!showLogoutConfirm && !showLogoutAllConfirm) return;
+        if (!showLogoutConfirm && !showLogoutAllConfirm && !menuOpen) return;
         const handler = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return;
             e.stopPropagation();
             if (showLogoutAllConfirm) {
                 if (!logoutAllMutation.isPending) setShowLogoutAllConfirm(false);
-            } else {
+            } else if (showLogoutConfirm) {
                 setShowLogoutConfirm(false);
+            } else {
+                setMenuOpen(false);
             }
         };
         document.addEventListener('keydown', handler);
         return () => document.removeEventListener('keydown', handler);
-    }, [showLogoutConfirm, showLogoutAllConfirm, logoutAllMutation.isPending]);
+    }, [showLogoutConfirm, showLogoutAllConfirm, menuOpen, logoutAllMutation.isPending]);
+
+    // Move focus into the menu when it opens.
+    useEffect(() => {
+        if (menuOpen) menuCloseRef.current?.focus();
+    }, [menuOpen]);
 
     const handleLogout = () => {
         localStorage.removeItem('access_token');
@@ -61,130 +78,262 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
         }
     };
 
-    const handleNavClick = useCallback((section: 'files' | 'recent' | 'continue_watching' | 'grab') => {
+    const handleNavClick = useCallback((section: SectionId) => {
         setActiveSection(section);
-        if (window.innerWidth < 768) onClose(); // Close sidebar on mobile when item clicked
+        setMenuOpen(false);
+        if (window.innerWidth < 768) onClose(); // Close the rail on mobile
     }, [setActiveSection, onClose]);
+
+    const openSearch = useCallback(() => {
+        setSearchOpen(true);
+        setMenuOpen(false);
+        if (window.innerWidth < 768) onClose();
+    }, [setSearchOpen, onClose]);
+
+    const initial = (user?.first_name || user?.username || 'A').charAt(0).toUpperCase();
+    const navItems: Array<{ section: SectionId; icon: ComponentType<{ className?: string }>; label: string }> = [
+        { section: 'home', icon: Home, label: 'Home' },
+        { section: 'files', icon: Files, label: 'Catalogue' },
+        { section: 'recent', icon: Clock, label: 'Recently added' },
+        { section: 'continue_watching', icon: PlayCircle, label: 'Continue watching' },
+        { section: 'grab', icon: Download, label: 'Grab' },
+    ];
 
     return (
         <>
-            {/* Mobile Overlay */}
-            <div 
-                className={`fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm transition-opacity duration-300 ${
+            {/* Mobile overlay */}
+            <div
+                className={`fixed inset-0 bg-black/60 z-40 md:hidden transition-opacity duration-300 ${
                     isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
                 onClick={onClose}
+                aria-hidden="true"
             />
 
-            <aside className={`
-                w-64 bg-gradient-to-b from-dark-900 via-dark-900 to-primary-950/40 border-r border-white/[0.06] flex flex-col shrink-0
-                fixed inset-y-0 left-0 z-40
-                transition-transform duration-300 ease-in-out shadow-2xl
-                ${isOpen ? 'translate-x-0' : '-translate-x-full'}
-            `}>
-                {/* Logo Area */}
-                <div className="p-6 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl overflow-hidden bg-gradient-to-br from-primary-600/40 via-dark-900 to-dark-900 p-1 ring-1 ring-primary-500/40 shadow-lg shadow-primary-500/30 flex items-center justify-center shrink-0">
-                            <img 
-                                src={logo} 
-                                alt="Aruvi" 
-                                className="w-full h-full object-contain" 
-                            />
-                        </div>
-                        <span className="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-white via-primary-200 to-primary-400">
-                            Aruvi
-                        </span>
-                    </div>
-                    {/* Close button for mobile */}
-                    <button 
-                        onClick={onClose}
-                        className="md:hidden p-1 text-dark-400 hover:text-white"
-                    >
-                        <X className="w-6 h-6" />
-                    </button>
-                </div>
+            {/* The rail — 84px, perforated edge, one blue tick for the active room */}
+            <aside
+                className={`nav-rail fixed md:sticky top-0 left-0 z-50 h-screen w-[88px] shrink-0 flex flex-col items-center pt-5 pb-4
+                    transition-transform duration-300 ease-out md:translate-x-0
+                    ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
+                aria-label="Primary"
+            >
+                <button
+                    onClick={() => handleNavClick('home')}
+                    className="mb-4 rounded-md bg-[#101114] p-1 transition-transform duration-200 hover:scale-[1.04]"
+                    title="Aruvi — home"
+                    aria-label="Aruvi — home"
+                >
+                    <img src={logo} alt="" className="h-[42px] w-[42px] object-contain" />
+                </button>
 
-                {/* Navigation */}
-                <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
-                    <NavItem section="files" icon={Files} label="My Files" active={activeSection === 'files'} onClick={handleNavClick} />
-                    <NavItem section="recent" icon={Clock} label="Recently Added" active={activeSection === 'recent'} onClick={handleNavClick} />
-<NavItem section="continue_watching" icon={PlayCircle} label="Continue Watching" active={activeSection === 'continue_watching'} onClick={handleNavClick} />
-<NavItem section="grab" icon={Search} label="Search Movies" active={activeSection === 'grab'} onClick={handleNavClick} />
-                    {user?.is_admin && (
-                        <button
-                            onClick={() => { setShowAdminPanel(true); if (window.innerWidth < 768) onClose(); }}
-                            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-dark-400 hover:text-white hover:bg-white/[0.05] transition-colors"
+                <RailButton label="Menu" onClick={() => setMenuOpen(true)} active={menuOpen}>
+                    <MenuIcon className="h-[22px] w-[22px]" />
+                </RailButton>
+
+                <div className="my-2.5 h-px w-7 bg-white/10" aria-hidden="true" />
+
+                <nav className="flex w-full flex-col items-center gap-1">
+                    {navItems.map(({ section, icon: Icon, label }) => (
+                        <RailButton
+                            key={section}
+                            label={label}
+                            active={activeSection === section}
+                            onClick={() => handleNavClick(section)}
                         >
-                            <Shield className="w-5 h-5" />
-                            Admin Panel
-                        </button>
+                            <Icon className="h-[22px] w-[22px]" />
+                        </RailButton>
+                    ))}
+
+                    <div className="my-2.5 h-px w-7 bg-white/10" aria-hidden="true" />
+
+                    <RailButton label="Search" onClick={openSearch} active={false}>
+                        <Search className="h-[22px] w-[22px]" />
+                    </RailButton>
+
+                    {user?.is_admin && (
+                        <RailButton
+                            label="Admin"
+                            active={false}
+                            onClick={() => {
+                                setShowAdminPanel(true);
+                                if (window.innerWidth < 768) onClose();
+                            }}
+                        >
+                            <Shield className="h-[22px] w-[22px]" />
+                        </RailButton>
                     )}
                 </nav>
 
-                {/* Storage Info */}
-                <div className="p-4 m-3 rounded-xl bg-gradient-to-br from-primary-600/[0.12] via-dark-800/60 to-dark-800/40 border border-primary-500/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-                    <div className="flex items-center gap-2 mb-2 text-sm text-dark-300">
-                        <HardDrive className="w-4 h-4" />
-                        <span>Storage</span>
-                    </div>
-                    {storage ? (
-                        <>
-                            <div className="text-xl font-bold text-white mb-1">
-                                {formatFileSize(storage.total_size)}
-                            </div>
-                            <div className="text-xs text-primary-400">
-                                Unlimited Storage <Zap className="w-3 h-3 inline-block text-primary-400" />
-                            </div>
-                        </>
-                    ) : (
-                        <div className="h-4 w-20 bg-dark-700 rounded animate-pulse" />
-                    )}
-                </div>
+                <div className="flex-1" />
 
-                {/* Logout */}
-                <div className="p-4 border-t border-white/[0.06]">
-                    <button
-                        onClick={() => setShowLogoutConfirm(true)}
-                        className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-dark-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                    >
-                        <LogOut className="w-5 h-5" />
-                        <span className="font-medium">Logout</span>
-                    </button>
-                    <button
-                        onClick={() => setShowLogoutAllConfirm(true)}
-                        className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-dark-400 hover:text-orange-400 hover:bg-orange-500/10 transition-colors mt-1"
-                    >
-                        <Users className="w-5 h-5" />
-                        <span className="font-medium">Logout All</span>
-                    </button>
-                </div>
+                <RailButton label={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} active={false}>
+                    {theme === 'dark'
+                        ? <Sun className="h-5 w-5" />
+                        : <Moon className="h-5 w-5" />}
+                </RailButton>
+
+                <button
+                    onClick={() => setMenuOpen(true)}
+                    className="mt-2 grid h-9 w-9 place-items-center rounded-full border border-white/20 text-[15px] text-dark-200 transition-colors hover:border-white/40 hover:text-white"
+                    title={user?.first_name || user?.username || 'Account'}
+                    aria-label="Account menu"
+                >
+                    {initial}
+                </button>
             </aside>
 
-            {/* Logout Modal */}
-            {logoutOpen ? <LogoutFocusHelper /> : null}
-            {showLogoutConfirm && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-                    <div className="bg-dark-900 border border-white/10 rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-scale-in">
-                        <div className="p-6 text-center">
-                            <div className="w-12 h-12 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                                <LogOut className="w-6 h-6 text-red-500" />
+            {/* The menu — labels, theme, storage, the account */}
+            {menuOpen && (
+                <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label="Menu">
+                    <div
+                        className="absolute inset-0 bg-black/55 animate-fade-in"
+                        onClick={() => setMenuOpen(false)}
+                    />
+                    <div className="menu-sheet anim-sheet absolute left-0 top-0 bottom-0 w-[340px] md:left-[88px] flex flex-col overflow-y-auto">
+                        <div className="flex items-center justify-between px-5 pb-3 pt-6">
+                            <div>
+                                <p className="display text-[28px] leading-none">Aruvi</p>
+                                <p className="mt-1.5 font-mono text-[12px] text-dark-500">Private film library</p>
                             </div>
-                            <h3 className="text-xl font-semibold text-white mb-2">Confirm Logout</h3>
-                            <p className="text-dark-400 text-sm">
-                                Are you sure you want to end your session?
+                            <button
+                                ref={menuCloseRef}
+                                onClick={() => setMenuOpen(false)}
+                                className="btn-icon"
+                                aria-label="Close menu"
+                            >
+                                <X className="h-[18px] w-[18px]" />
+                            </button>
+                        </div>
+
+                        <div className="px-3 pb-3">
+                            <button
+                                onClick={openSearch}
+                                className="menu-row border border-white/10 bg-dark-850/60"
+                            >
+                                <Search className="h-[18px] w-[18px]" />
+                                <span className="flex-1 text-left">Search the library</span>
+                                <kbd className="rounded border border-white/10 px-1.5 py-0.5 font-mono text-[11.5px] text-dark-500">⌘K</kbd>
+                            </button>
+                        </div>
+
+                        <p className="px-5 pb-1 pt-4 font-mono text-[12px] text-dark-500">Browse</p>
+                        <nav className="px-3">
+                            {navItems.map(({ section, icon, label }) => (
+                                <NavItem
+                                    key={section}
+                                    icon={icon}
+                                    label={label}
+                                    active={activeSection === section}
+                                    onClick={() => handleNavClick(section)}
+                                />
+                            ))}
+                        </nav>
+
+                        <p className="px-5 pb-1 pt-5 font-mono text-[12px] text-dark-500">The room</p>
+                        <div className="px-5">
+                            <div className="grid grid-cols-2 gap-1 rounded-md border border-white/10 p-1">
+                                <button
+                                    onClick={() => setTheme('dark')}
+                                    className={`flex items-center justify-center gap-2 rounded px-2 py-2.5 text-[15px] transition-colors ${
+                                        theme === 'dark' ? 'bg-dark-800 text-white' : 'text-dark-400 hover:text-white'
+                                    }`}
+                                >
+                                    <Moon className="h-4 w-4" /> Dark
+                                </button>
+                                <button
+                                    onClick={() => setTheme('light')}
+                                    className={`flex items-center justify-center gap-2 rounded px-2 py-2.5 text-[15px] transition-colors ${
+                                        theme === 'light' ? 'bg-dark-800 text-white' : 'text-dark-400 hover:text-white'
+                                    }`}
+                                >
+                                    <Sun className="h-4 w-4" /> Light
+                                </button>
+                            </div>
+
+                            <div className="mt-3 rounded-md border border-white/10 p-3.5">
+                                <div className="flex items-center gap-2 text-[13px] text-dark-400">
+                                    <HardDrive className="h-4 w-4" /> Storage
+                                </div>
+                                <div className="mt-1 flex items-baseline justify-between">
+                                    <span className="font-mono text-[18px] text-white tnum">
+                                        {storage ? formatFileSize(storage.total_size) : '—'}
+                                    </span>
+                                    <span className="font-mono text-[12px] text-dark-500">Telegram</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex-1" />
+
+                        <div className="px-3 pb-6 pt-6">
+                            <div className="mb-2 flex items-center gap-3 px-2">
+                                <span className="grid h-8 w-8 place-items-center rounded-full border border-white/20 font-mono text-[13px] text-dark-200">
+                                    {initial}
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="truncate text-[14.5px] text-white">
+                                        {user?.first_name || user?.username || 'Signed in'}
+                                    </p>
+                                    <p className="truncate font-mono text-[12px] text-dark-500">
+                                        {user?.username ? `@${user.username}` : 'household'}
+                                    </p>
+                                </div>
+                            </div>
+                            {user?.is_admin && (
+                                <button
+                                    onClick={() => { setShowAdminPanel(true); setMenuOpen(false); }}
+                                    className="menu-row"
+                                >
+                                    <Shield className="h-[18px] w-[18px]" />
+                                    Admin panel
+                                </button>
+                            )}
+                            <button
+                                onClick={() => { setMenuOpen(false); setShowLogoutConfirm(true); }}
+                                className="menu-row"
+                            >
+                                <LogOut className="h-[18px] w-[18px]" />
+                                Logout
+                            </button>
+                            <button
+                                onClick={() => { setMenuOpen(false); setShowLogoutAllConfirm(true); }}
+                                className="menu-row text-dark-400 hover:text-white"
+                            >
+                                <Users className="h-[18px] w-[18px]" />
+                                Logout everywhere
+                            </button>
+                            <p className="mt-4 px-2 font-mono text-[11.5px] text-dark-600">
+                                Aruvi · streamed from your own storage
                             </p>
                         </div>
-                        <div className="p-4 border-t border-white/5 flex gap-3 bg-dark-800/50">
+                    </div>
+                </div>
+            )}
+
+            {/* Logout modal */}
+            {logoutOpen ? <LogoutFocusHelper /> : null}
+            {showLogoutConfirm && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 animate-fade-in">
+                    <div className="glass-panel w-full max-w-sm overflow-hidden animate-scale-in">
+                        <div className="p-6 text-center">
+                            <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full border border-red-500/25 bg-red-500/10">
+                                <LogOut className="h-5 w-5 text-red-400" />
+                            </div>
+                            <h3 className="display text-[24px] text-white">End the session?</h3>
+                            <p className="mt-1.5 text-[15px] leading-relaxed text-dark-400">
+                                You will need a new login code from the bot.
+                            </p>
+                        </div>
+                        <div className="flex gap-2 border-t border-white/10 p-4">
                             <button
                                 onClick={() => setShowLogoutConfirm(false)}
-                                className="flex-1 px-4 py-2 rounded-lg text-dark-300 hover:bg-white/5 transition-colors font-medium"
+                                className="btn-secondary flex-1"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleLogout}
-                                className="flex-1 px-4 py-2 rounded-lg bg-red-500 hover:bg-red-600 text-white font-medium transition-colors shadow-lg shadow-red-500/20"
+                                className="flex-1 rounded-md bg-red-500 px-4 py-2 text-[15px] font-medium text-white transition-colors hover:bg-red-600"
                             >
                                 Logout
                             </button>
@@ -193,32 +342,32 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                 </div>
             )}
 
-            {/* Logout All Modal */}
+            {/* Logout all modal */}
             {showLogoutAllConfirm && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-                    <div className="bg-dark-900 border border-white/10 rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl animate-scale-in">
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 animate-fade-in">
+                    <div className="glass-panel w-full max-w-sm overflow-hidden animate-scale-in">
                         <div className="p-6 text-center">
-                            <div className="w-12 h-12 bg-orange-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                                <Users className="w-6 h-6 text-orange-500" />
+                            <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full border border-orange-500/25 bg-orange-500/10">
+                                <Users className="h-5 w-5 text-orange-400" />
                             </div>
-                            <h3 className="text-xl font-semibold text-white mb-2">Logout Everywhere</h3>
-                            <p className="text-dark-400 text-sm">
-                                This will end your session on <strong>all devices</strong>. Are you sure?
+                            <h3 className="display text-[24px] text-white">Logout everywhere</h3>
+                            <p className="mt-1.5 text-[15px] leading-relaxed text-dark-400">
+                                This ends the session on <strong className="font-medium text-dark-200">all devices</strong>.
                             </p>
                         </div>
-                        <div className="p-4 border-t border-white/5 flex gap-3 bg-dark-800/50">
+                        <div className="flex gap-2 border-t border-white/10 p-4">
                             <button
                                 onClick={() => setShowLogoutAllConfirm(false)}
-                                className="flex-1 px-4 py-2 rounded-lg text-dark-300 hover:bg-white/5 transition-colors font-medium"
+                                className="btn-secondary flex-1"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleLogoutAll}
-                                className="flex-1 px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-medium transition-colors shadow-lg shadow-orange-500/20"
+                                className="flex-1 rounded-md bg-orange-500 px-4 py-2 text-[15px] font-medium text-white transition-colors hover:bg-orange-600 disabled:opacity-50"
                                 disabled={logoutAllMutation.isPending}
                             >
-                                {logoutAllMutation.isPending ? 'Logging out...' : 'Logout All'}
+                                {logoutAllMutation.isPending ? 'Logging out…' : 'Logout all'}
                             </button>
                         </div>
                     </div>
@@ -228,8 +377,6 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
     );
 }
 
-type SectionId = 'files' | 'recent' | 'continue_watching' | 'grab';
-
 // Helper component so the focus-return hook mounts only while a logout
 // confirmation is open (hooks can't run conditionally in Sidebar itself).
 function LogoutFocusHelper() {
@@ -237,30 +384,43 @@ function LogoutFocusHelper() {
     return null;
 }
 
-// Module scope: a component defined inside Sidebar's render body is a NEW
-// type on every render, so React unmounts/remounts all nav buttons whenever
-// anything re-renders. Props keep it reusable and memoizable.
-const NavItem = memo(function NavItem({ section, icon: Icon, label, active, onClick }: {
-    section: SectionId;
-    icon: ComponentType<{ className?: string }>;
+/** A rail icon with a hover label that slides out beside it. */
+const RailButton = memo(function RailButton({ label, active, onClick, children }: {
     label: string;
     active: boolean;
-    onClick: (section: SectionId) => void;
+    onClick: () => void;
+    children: ReactNode;
 }) {
     return (
         <button
-            onClick={() => onClick(section)}
-            className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${
-                active
-                    ? 'bg-gradient-to-r from-primary-600/30 via-primary-600/10 to-transparent text-primary-200 font-medium shadow-[inset_0_0_0_1px_rgba(168,85,247,0.2),0_0_20px_-6px_rgba(168,85,247,0.5)]'
-                    : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'
-            }`}
+            onClick={onClick}
+            className={`rail-link group ${active ? 'on' : ''}`}
+            title={label}
+            aria-label={label}
+            aria-current={active ? 'page' : undefined}
         >
-            {active && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-gradient-to-b from-primary-400 to-primary-600 shadow-[0_0_12px_rgba(168,85,247,0.8)]" />
-            )}
-            <Icon className="w-5 h-5" />
+            {children}
+            <span className="pointer-events-none absolute left-[64px] z-10 whitespace-nowrap rounded border border-white/10 bg-dark-900 px-2.5 py-1.5 font-mono text-[12px] text-dark-200 opacity-0 shadow-lg transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 -translate-x-1">
+                {label}
+            </span>
+        </button>
+    );
+});
+
+// Module scope: a component defined inside Sidebar's render body is a NEW
+// type on every render, so React unmounts/remounts all nav buttons whenever
+// anything re-renders. Props keep it reusable and memoizable.
+const NavItem = memo(function NavItem({ icon: Icon, label, active, onClick }: {
+    icon: ComponentType<{ className?: string }>;
+    label: string;
+    active: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <button onClick={onClick} className={`menu-row ${active ? 'on' : ''}`}>
+            <Icon className="h-[18px] w-[18px]" />
             {label}
+            {active && <Check className="ml-auto h-4 w-4 text-primary-400" />}
         </button>
     );
 });
