@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate, useSearchParams, useNavigate } from 'react-router-dom';
 import { useEffect, useState, useRef, useCallback } from 'react';
+import { ArrowUpRight, ShieldAlert } from 'lucide-react';
 import { useCurrentUser, useLoginWithCode, useBotInfo, useGenerateLoginCode, useVerifyLoginCode, useAccessToken } from './lib/api';
 import { getStoredLoginCode, storeLoginCode, clearStoredLoginCode, parseExpiry } from './lib/loginCode';
 import FileBrowser from './components/FileBrowser';
@@ -37,14 +38,17 @@ navigate('/', { replace: true });
     }, [token, navigate]);
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-dark-950 p-4">
-            <div className="text-center max-w-lg">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500 mx-auto mb-4"></div>
-                <p className="text-white text-lg mb-4">{status}</p>
+        <div className="grid min-h-screen place-items-center bg-dark-950 p-4">
+            <div className="anim-rise w-full max-w-md text-center">
+                <span className="mx-auto mb-5 block h-9 w-9 animate-spin rounded-full border border-primary-500/25 border-t-primary-500" />
+                <p className="display text-[26px] text-white">Signing you in</p>
+                <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-dark-500">{status}</p>
 
                 {token && !saved && (
-                    <div className="mt-4 p-4 bg-dark-800 rounded-lg text-left">
-                        <p className="text-dark-400 text-sm mb-2">Token received (click to copy):</p>
+                    <div className="glass-card mt-6 p-4 text-left">
+                        <p className="mb-2 font-mono text-[11px] text-dark-500">
+                            Token received — tap to copy
+                        </p>
                         <button
                             onClick={() => {
                                 navigator.clipboard.writeText(token).then(() => {
@@ -53,17 +57,18 @@ navigate('/', { replace: true });
                                     setStatus('Copy failed (browser blocked clipboard). Long-press / Ctrl+C the token above.');
                                 });
                             }}
-                            className="text-xs text-primary-400 break-all text-left hover:text-primary-300"
+                            className="break-all text-left font-mono text-[12px] text-primary-400 transition-colors hover:text-primary-300"
                         >
-                            {token.substring(0, 50)}...
+                            {token.substring(0, 50)}…
                         </button>
                         <div className="mt-4">
                             <a
                                 href="/"
-                                className="inline-block px-4 py-2 bg-primary-600 hover:bg-primary-700 rounded text-white text-sm"
+                                className="btn-secondary h-9 w-full text-[13px]"
                                 onClick={() => localStorage.setItem('access_token', token)}
                             >
-                                Try Manual Login →
+                                Try manual login
+                                <ArrowUpRight className="h-3 w-3" />
                             </a>
                         </div>
                     </div>
@@ -214,116 +219,126 @@ if (!('access_token' in data)) {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
-            {/* Gradient mesh background */}
-            <div className="absolute inset-0 bg-dark-950">
-                <div className="absolute top-0 left-1/4 w-96 h-96 bg-primary-600/20 rounded-full blur-3xl"></div>
-                <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-primary-500/10 rounded-full blur-3xl"></div>
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-primary-700/5 rounded-full blur-3xl"></div>
-            </div>
+        <div className="relative grid min-h-screen place-items-center overflow-hidden px-4 py-12">
+            {/* A single soft beam from the booth, not a mesh of gradients */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[440px]"
+                style={{
+                    background:
+                        'radial-gradient(60% 100% at 50% 0%, rgb(var(--accent) / 0.10), transparent 70%)',
+                }}
+            />
 
-            <div className="glass-panel p-8 max-w-md w-full text-center animate-scale-in relative z-10">
-                {/* Logo */}
-                <div className="w-28 h-28 mx-auto mb-6 rounded-3xl overflow-hidden bg-gradient-to-br from-primary-600/40 via-dark-900 to-dark-900 p-2 ring-1 ring-primary-500/40 shadow-glow-lg flex items-center justify-center">
-                    <img src={logo} alt="Aruvi" className="w-full h-full object-contain" />
-                </div>
-
-                <h1 className="text-3xl font-bold mb-2 text-gradient">
-                    Aruvi
-                </h1>
-                <p className="text-dark-400 mb-8">
-                    Stream your media anywhere
-                </p>
-
-                <div className="space-y-6">
-                    {/* Login Code Section */}
-                    <div className="glass-card p-6">
-                        <h3 className="text-white font-medium mb-4 flex items-center justify-center gap-2">
-                            <svg className="w-5 h-5 text-primary-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-                            </svg>
-                            Login with Code
-                        </h3>
-                        <form onSubmit={handleManualLogin} className="flex flex-col gap-3">
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    placeholder="ENTER 6-DIGIT CODE"
-                                    value={code}
-                                    onChange={(e) => setCode(e.target.value.toUpperCase())}
-                                    maxLength={6}
-                                    className="w-full bg-dark-900/60 border border-white/[0.08] rounded-xl px-4 py-4 text-center text-xl tracking-[0.1em] sm:text-2xl sm:tracking-[0.3em] font-mono text-white placeholder:text-sm placeholder:tracking-normal placeholder:font-sans placeholder-dark-600 focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:border-primary-500/50 transition-all duration-200 uppercase"
-                                />
-                                {isGenerating && (
-                                    <div className="absolute inset-0 flex items-center justify-center bg-dark-900/40 rounded-xl">
-                                        <div className="w-5 h-5 border-2 border-primary-500/30 border-t-primary-500 rounded-full animate-spin"></div>
-                                    </div>
-                                )}
-                            </div>
-                            <button
-                                type="submit"
-                                disabled={code.length < 6 || isVerifying}
-                                className="btn-primary w-full py-3 text-base disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {isVerifying ? (
-                                    <span className="flex items-center justify-center gap-2">
-                                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                                        Verifying...
-                                    </span>
-                                ) : 'Login'}
-                            </button>
-                            {error && (
-                                <p className="text-red-400 text-sm mt-1">
-                                    {error}
-                                </p>
-                            )}
-                        </form>
-
-                        <button
-                            type="button"
-                            onClick={() => {
-                                resendNoticeRef.current = !!code;
-                                requestNewCode();
-                            }}
-                            disabled={isGenerating}
-                            className="mt-3 w-full py-2 text-sm text-primary-400 hover:text-primary-300 transition-colors disabled:opacity-50"
-                        >
-                            {isGenerating ? 'Generating...' : code ? 'Resend Code' : 'Generate Code'}
-                        </button>
-
-                        {codeExpired && (
-                            <p className="text-red-400 text-sm mt-4">
-                                Code expired — tap Resend Code for a new one, then send it to the bot.
-                            </p>
-                        )}
-
-                        {isPolling && (
-                            <div className="flex items-center justify-center gap-2 mt-4 text-xs text-dark-400">
-                                <div className="w-2 h-2 bg-primary-500 rounded-full animate-pulse"></div>
-                                Waiting for confirmation...
-                            </div>
-                        )}
-
-                        {notice && (
-                            <p className="text-xs text-dark-400 mt-2">{notice}</p>
-                        )}
-
-                        <p className="text-xs text-dark-500 mt-4">
-                            Send <span className="text-primary-400 font-mono bg-dark-800/50 px-1.5 py-0.5 rounded">/login {code || 'CODE'}</span> to the bot to get a code.
+            <div className="anim-rise relative w-full max-w-[420px]">
+                <div className="ticket">
+                    <div className="px-8 pb-6 pt-8 text-center">
+                        <img
+                            src={logo}
+                            alt=""
+                            className="mx-auto h-[38px] w-[38px] rounded-md bg-[#101114] object-contain p-0.5"
+                        />
+                        <h1 className="display mt-3 text-[30px] text-white">Aruvi</h1>
+                        <p className="mt-1.5 font-mono text-[11.5px] text-dark-500">
+                            Private film library
                         </p>
                     </div>
 
-                    <div className="relative">
-                        <div className="absolute inset-0 flex items-center">
-                            <div className="w-full border-t border-white/[0.06]"></div>
+                    <div className="ticket-tear" />
+
+                    <div className="px-8 pb-7 pt-6">
+                        <label htmlFor="login-code" className="mb-2 block font-mono text-[11.5px] text-dark-500">
+                            Login code
+                        </label>
+
+                        <form onSubmit={handleManualLogin}>
+                            <div className="relative">
+                                <input
+                                    id="login-code"
+                                    type="text"
+                                    placeholder="SIX CHARACTER CODE"
+                                    value={code}
+                                    onChange={(e) => setCode(e.target.value.toUpperCase())}
+                                    maxLength={6}
+                                    autoComplete="one-time-code"
+                                    spellCheck={false}
+                                    className="code-input"
+                                />
+                                {isGenerating && (
+                                    <div className="absolute inset-0 grid place-items-center rounded-md bg-dark-900/50">
+                                        <span className="h-4 w-4 animate-spin rounded-full border border-primary-500/30 border-t-primary-500" />
+                                    </div>
+                                )}
+                            </div>
+
+                            <button
+                                type="submit"
+                                disabled={code.length < 6 || isVerifying}
+                                className="btn-primary mt-3 h-11 w-full text-[14.5px]"
+                            >
+                                {isVerifying ? (
+                                    <>
+                                        <span className="h-3.5 w-3.5 animate-spin rounded-full border border-current/30 border-t-current" />
+                                        Verifying…
+                                    </>
+                                ) : 'Enter'}
+                            </button>
+
+                            {error && (
+                                <p className="mt-3 text-[13px] leading-relaxed text-red-400">{error}</p>
+                            )}
+                        </form>
+
+                        <div className="mt-4 flex justify-center">
+                            <BotLink code={code} />
                         </div>
-                        <div className="relative flex justify-center text-xs uppercase">
-                            <span className="bg-dark-900/80 px-3 text-dark-500">Or open bot directly</span>
+
+                        <p className="mt-4 text-center font-mono text-[11px] leading-relaxed text-dark-500">
+                            Send <b className="font-normal text-dark-300">/login {code || 'CODE'}</b> to the bot,
+                            <br />
+                            then enter the code above
+                        </p>
+
+                        <div className="mt-4 flex flex-col items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    resendNoticeRef.current = !!code;
+                                    requestNewCode();
+                                }}
+                                disabled={isGenerating}
+                                className="font-mono text-[11px] text-dark-500 underline-offset-4 transition-colors hover:text-white hover:underline disabled:opacity-40"
+                            >
+                                {isGenerating ? 'Generating…' : code ? 'Resend code' : 'Generate code'}
+                            </button>
+
+                            {isPolling && (
+                                <span className="inline-flex items-center gap-2 font-mono text-[11px] text-dark-400">
+                                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-500" />
+                                    Waiting for confirmation…
+                                </span>
+                            )}
                         </div>
+
+                        {codeExpired && (
+                            <p className="mt-3 text-center text-[13px] text-red-400">
+                                Code expired — generate a new one.
+                            </p>
+                        )}
+                        {notice && (
+                            <p className="mt-2 text-center text-[12px] leading-relaxed text-dark-500">{notice}</p>
+                        )}
                     </div>
 
-                    <BotLink code={code} />
+                    <div className="ticket-stub">
+                        <span>Admit one</span>
+                        <span>1 household · Telegram</span>
+                    </div>
                 </div>
+
+                <p className="mt-5 text-center font-mono text-[11px] text-dark-600">
+                    Aruvi · streamed from your own Telegram storage
+                </p>
             </div>
         </div>
     );
@@ -350,12 +365,17 @@ function BotLink({ code }: { code?: string }) {
             href={botUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={`btn-secondary inline-flex items-center justify-center gap-2 w-full py-3 ${!botInfo?.username ? 'opacity-50 pointer-events-none' : ''}`}
+            className={`inline-flex items-center gap-1 border-b pb-0.5 text-[13.5px] transition-colors ${
+                botInfo?.username
+                    ? 'border-white/20 text-dark-200 hover:border-white/50 hover:text-white'
+                    : 'pointer-events-none border-transparent text-dark-600'
+            }`}
         >
-            <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.562 8.161c-.18 1.897-.962 6.502-1.359 8.627-.168.9-.5 1.201-.82 1.23-.697.064-1.226-.461-1.901-.903-1.056-.692-1.653-1.123-2.678-1.799-1.185-.781-.417-1.21.258-1.911.177-.184 3.247-2.977 3.307-3.23.007-.032.015-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.139-5.062 3.345-.479.329-.913.489-1.302.481-.428-.009-1.252-.242-1.865-.442-.751-.244-1.349-.374-1.297-.789.027-.216.324-.437.893-.663 3.498-1.524 5.831-2.529 6.998-3.015 3.333-1.386 4.025-1.627 4.477-1.635.099-.002.321.023.465.141.121.099.155.232.17.325.015.094.034.31.019.478z" />
             </svg>
-            Open Telegram Bot
+            Open Telegram bot
+            <ArrowUpRight className="h-3 w-3" />
         </a>
     );
 }
@@ -373,10 +393,10 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
     if (isLoading) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-dark-950">
+            <div className="grid min-h-screen place-items-center bg-dark-950">
                 <div className="text-center">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500 mx-auto mb-4"></div>
-                    <p className="text-dark-400">Checking authentication...</p>
+                    <span className="mx-auto mb-4 block h-9 w-9 animate-spin rounded-full border border-primary-500/25 border-t-primary-500" />
+                    <p className="font-mono text-[11.5px] text-dark-500">Checking the room…</p>
                 </div>
             </div>
         );
@@ -385,28 +405,28 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     if (error) {
         // Show error instead of immediately redirecting
         return (
-            <div className="min-h-screen flex items-center justify-center bg-dark-950 p-4">
-                <div className="text-center max-w-md">
-                    <p className="text-red-400 text-lg mb-4">Authentication Error</p>
-                    <p className="text-dark-400 text-sm mb-4">
+            <div className="grid min-h-screen place-items-center bg-dark-950 p-4">
+                <div className="anim-rise w-full max-w-sm text-center">
+                    <span className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-md border border-red-500/25 bg-red-500/10">
+                        <ShieldAlert className="h-5 w-5 text-red-400" />
+                    </span>
+                    <p className="display text-[24px] text-white">Couldn’t verify the token</p>
+                    <p className="mt-2 text-[13.5px] leading-relaxed text-dark-400">
                         {error instanceof Error ? error.message : 'Failed to verify token'}
                     </p>
-                    <div className="flex gap-3 justify-center">
-                        <button
-                            onClick={() => refetch()}
-                            className="px-4 py-2 bg-dark-700 hover:bg-dark-600 rounded text-white transition-colors"
-                        >
+                    <div className="mt-5 flex justify-center gap-2">
+                        <button onClick={() => refetch()} className="btn-secondary h-9 px-4 text-[13px]">
                             Retry
                         </button>
                         <button
                             onClick={() => {
-                            localStorage.removeItem('access_token');
-                            localStorage.removeItem('refresh_token');
+                                localStorage.removeItem('access_token');
+                                localStorage.removeItem('refresh_token');
                                 window.location.href = '/login';
                             }}
-                            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 rounded text-white transition-colors"
+                            className="btn-primary h-9 px-4 text-[13px]"
                         >
-                            Go to Login
+                            Go to login
                         </button>
                     </div>
                 </div>
@@ -420,7 +440,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function MovieHome() {
     const setActiveSection = useAppStore((s) => s.setActiveSection);
     useEffect(() => {
-        setActiveSection('grab');
+        setActiveSection('home');
     }, [setActiveSection]);
     return <FileBrowser />;
 }

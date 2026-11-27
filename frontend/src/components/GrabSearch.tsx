@@ -198,60 +198,64 @@ const setPreviewFile = useAppStore((s) => s.setPreviewFile);
   };
 
   return (
-    <div className="p-6 animate-fade-in">
-      {/* Search Header */}
-      <div className="mb-8">
-        <h2 className="text-3xl font-bold text-white mb-2">Search Movies</h2>
-        <p className="text-dark-400">
-          Find movies from Telegram groups and add them to your library
+    <div className="mx-auto w-full max-w-[1400px]">
+      <div className="anim-rise-sm">
+        <p className="eyebrow">The booth</p>
+        <h1 className="display mt-1 text-[clamp(2rem,3.4vw,2.7rem)] leading-none text-white">
+          Grab a film
+        </h1>
+        <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-dark-400">
+          Search the connected Telegram groups and add a match to the library.
         </p>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative mb-8 max-w-2xl">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-dark-500 pointer-events-none" />
+      {/* Search */}
+      <div className="relative mt-7 max-w-3xl">
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-dark-500" />
         <input
           type="text"
-          placeholder="Search movies, shows, anything..."
+          placeholder="A title, a year, a director…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
           autoFocus
-          className="input-search w-full text-base pl-11 pr-28 py-3"
+          className="input-search h-12 pr-32 text-[16px]"
         />
         {query && (
           <button
             onClick={handleClear}
-            className="absolute right-24 top-1/2 -translate-y-1/2 p-1 text-dark-500 hover:text-white transition-colors"
+            className="absolute right-[92px] top-1/2 -translate-y-1/2 rounded p-1 text-dark-500 transition-colors hover:text-white"
             title="Clear search"
+            aria-label="Clear search"
           >
-            <X className="w-4 h-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         )}
         <button
           onClick={handleSearch}
           disabled={!query.trim() || searchMutation.isPending}
-          className="btn-primary absolute right-1.5 top-1/2 -translate-y-1/2 px-5 py-2 text-sm"
+          className="btn-primary absolute right-1.5 top-1/2 h-9 -translate-y-1/2 px-4 text-[13.5px]"
         >
           {searchMutation.isPending ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             'Search'
           )}
         </button>
       </div>
 
-      {/* Loading skeletons */}
+      {/* Loading */}
       {searchMutation.isPending && (
-        <div className="space-y-2 max-w-2xl">
+        <div className="mt-8 max-w-3xl border-t border-white/[0.06]">
           {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="glass-card p-4 flex items-center gap-4">
-              <div className="skeleton w-12 h-12 rounded-xl shrink-0" />
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="skeleton h-4 w-2/3 rounded" />
-                <div className="skeleton h-3 w-1/3 rounded" />
+            <div key={i} className="flex items-center gap-4 border-b border-white/[0.06] px-1 py-3">
+              <div className="skeleton h-3 w-5" />
+              <div className="skeleton h-9 w-9" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="skeleton h-3.5 w-2/3" />
+                <div className="skeleton h-2.5 w-1/4" />
               </div>
-              <div className="skeleton w-24 h-9 rounded-lg shrink-0" />
+              <div className="skeleton h-8 w-20" />
             </div>
           ))}
         </div>
@@ -259,82 +263,98 @@ const setPreviewFile = useAppStore((s) => s.setPreviewFile);
 
       {/* Initial hint */}
       {!searchMutation.isPending && !searched && results.length === 0 && (
-        <div className="max-w-2xl">
-          <div className="glass-card p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary-500/25 to-primary-500/5 border border-primary-500/20 ring-1 ring-primary-500/25 shadow-glow flex items-center justify-center mx-auto mb-4">
-              <Film className="w-7 h-7 text-primary-400" />
+        <div className="mt-10 max-w-3xl">
+          <div className="flex items-start gap-4 rounded-md border border-white/[0.08] px-5 py-6">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-white/10 bg-dark-900">
+              <Film className="h-4.5 w-4.5 text-dark-500" />
+            </span>
+            <div>
+              <h3 className="display text-[21px] text-white">Find something to watch</h3>
+              <p className="mt-1 max-w-md text-[13.5px] leading-relaxed text-dark-400">
+                Results come from the Telegram groups this bot can read. Grab a match and it
+                lands in the library, ready to stream.
+              </p>
             </div>
-            <h3 className="text-lg font-semibold text-white mb-1">Find something to watch</h3>
-            <p className="text-dark-400 text-sm max-w-sm mx-auto">
-              Search a movie or show name — results come from connected Telegram groups.
-              Grab a match to add it to your library.
-            </p>
           </div>
         </div>
       )}
 
       {/* Empty state */}
       {!searchMutation.isPending && searched && results.length === 0 && (
-        <div className="text-center py-16 glass-card max-w-md mx-auto">
-          <div className="w-16 h-16 rounded-2xl bg-dark-800/80 border border-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex items-center justify-center mx-auto mb-5">
-            <Search className="w-8 h-8 text-dark-500" />
+        <div className="mt-10 max-w-3xl">
+          <div className="flex items-start gap-4 rounded-md border border-white/[0.08] px-5 py-6">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-white/10 bg-dark-900">
+              <Search className="h-4 w-4 text-dark-500" />
+            </span>
+            <div>
+              <h3 className="display text-[21px] text-white">No results for “{query.trim()}”</h3>
+              <p className="mt-1 text-[13.5px] text-dark-400">
+                Try a shorter title, or check the spelling.
+              </p>
+            </div>
           </div>
-          <h3 className="text-lg font-semibold text-white mb-1">No results for “{query.trim()}”</h3>
-          <p className="text-dark-400 text-sm">Try a different search term or check the spelling</p>
         </div>
       )}
 
       {/* Results */}
       {results.length > 0 && (
-        <div className="space-y-2 max-w-2xl">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="badge badge-primary">
-              {results.length} result{results.length > 1 ? 's' : ''}
+        <div className="mt-8 max-w-3xl">
+          <div className="mb-2 flex items-center justify-between gap-4">
+            <span className="font-mono text-[11px] text-dark-500 tnum">
+              {results.length} result{results.length === 1 ? '' : 's'}
             </span>
-            <span className="text-xs text-dark-500">Click any result to grab it</span>
+            <span className="font-mono text-[11.5px] text-dark-600">Click a row to grab it</span>
           </div>
-          {results.map((item) => {
-            const grabbing = isGrabbing(item);
-            return (
-              <div
-                key={`${item.group_username || ''}-${item.msg_id}-${item.row}-${item.col}`}
-                className={`glass-card p-4 flex items-center gap-4 card-hover cursor-pointer group transition-opacity ${
-                  grabbing ? 'opacity-60 pointer-events-none' : ''
-                }`}
-                onClick={() => !grabbing && handleSelect(item)}
-              >
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary-500/25 to-primary-500/5 border border-primary-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] flex items-center justify-center shrink-0 group-hover:shadow-glow transition-shadow">
-                  {grabbing ? (
-                    <Loader2 className="w-6 h-6 animate-spin text-primary-400" />
-                  ) : (
-                    <Film className="w-6 h-6 text-primary-400" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-white font-semibold truncate group-hover:text-primary-300 transition-colors">
-                    {highlightMatch(item.file_name, query)}
-                  </p>
-                  <p className="text-dark-500 text-sm mt-0.5 flex items-center gap-2">
-                    {item.label && <span className="truncate">{item.label}</span>}
-                    {item.label && <span className="shrink-0 text-dark-700">·</span>}
-                    <span className="shrink-0">{item.file_size > 0 ? formatFileSize(item.file_size) : 'Unknown size'}</span>
-                  </p>
-                </div>
-                <button
-                  onClick={(e) => { e.stopPropagation(); if (!grabbing) handleSelect(item); }}
-                  disabled={grabbing}
-                  className="btn-primary shrink-0 px-4 py-2 text-sm flex items-center gap-2"
+
+          <div className="border-t border-white/[0.08]">
+            {results.map((item, index) => {
+              const grabbing = isGrabbing(item);
+              return (
+                <div
+                  key={`${item.group_username || ''}-${item.msg_id}-${item.row}-${item.col}`}
+                  className={`group flex cursor-pointer items-center gap-4 border-b border-white/[0.07] px-1 py-3 transition-colors hover:bg-white/[0.025] ${
+                    grabbing ? 'pointer-events-none opacity-60' : ''
+                  }`}
+                  onClick={() => !grabbing && handleSelect(item)}
                 >
-                  {grabbing ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Download className="w-4 h-4" />
-                  )}
-                  Grab
-                </button>
-              </div>
-            );
-          })}
+                  <span className="w-5 shrink-0 font-mono text-[11px] text-dark-600 tnum">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[4px] border border-white/10 bg-dark-850">
+                    {grabbing ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-primary-400" />
+                    ) : (
+                      <Film className="h-4 w-4 text-dark-500 transition-colors group-hover:text-primary-400" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-display text-[17px] leading-tight text-dark-200 transition-colors group-hover:text-white">
+                      {highlightMatch(item.file_name, query)}
+                    </p>
+                    <p className="mt-0.5 flex items-center gap-2 truncate font-mono text-[11.5px] text-dark-500 tnum">
+                      {item.label && <span className="truncate">{item.label}</span>}
+                      {item.label && <span className="shrink-0 text-dark-700">·</span>}
+                      <span className="shrink-0">
+                        {item.file_size > 0 ? formatFileSize(item.file_size) : 'Unknown size'}
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); if (!grabbing) handleSelect(item); }}
+                    disabled={grabbing}
+                    className="btn-primary h-8 shrink-0 px-3 text-[13px]"
+                  >
+                    {grabbing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    Grab
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -382,65 +402,73 @@ function GrabbedModal({ result: grabbed, copied, onClose, onCopyUrl, onWatchNow 
   }, [onClose]);
   return (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 animate-fade-in"
           onClick={onClose}
         >
           <div
             className="glass-panel w-full max-w-lg overflow-hidden animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Zap className="w-5 h-5 text-green-400" />
-                  Ready to Watch
+            <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
+              <div>
+                <p className="eyebrow">In the library</p>
+                <h3 className="display mt-1 flex items-center gap-2 text-[25px] text-white">
+                  <Zap className="h-4.5 w-4.5 text-emerald-400" />
+                  Ready to watch
                 </h3>
-                <button
-                  onClick={onClose}
-                  className="p-1 text-dark-500 hover:text-white transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
               </div>
+              <button
+                onClick={onClose}
+                className="btn-icon"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-              <p className="text-dark-300 text-sm mb-1">Grabbed:</p>
-              <p className="text-white font-medium text-lg mb-2 truncate">{grabbed.name}</p>
-              <p className="text-dark-500 text-sm mb-6">{grabbed.size > 0 ? formatFileSize(grabbed.size) : 'Unknown size'}</p>
+            <div className="px-6 pb-6">
+              <p className="truncate font-display text-[18px] text-white">{grabbed.name}</p>
+              <p className="mt-1 font-mono text-[11px] text-dark-500 tnum">
+                {grabbed.size > 0 ? formatFileSize(grabbed.size) : 'Unknown size'}
+              </p>
 
-              <div className="glass-card p-4 mb-6">
-                <p className="text-dark-400 text-xs mb-2 uppercase tracking-wider font-medium">Stream URL</p>
+              <div className="mt-4 rounded-md border border-white/10 bg-dark-900 p-3">
+                <p className="mb-1.5 font-mono text-[11.5px] uppercase tracking-[0.12em] text-dark-500">
+                  Stream URL
+                </p>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 text-xs text-primary-300 truncate bg-dark-900/50 rounded-lg px-3 py-2 border border-white/[0.04] font-mono">
+                  <code className="flex-1 truncate font-mono text-[11.5px] text-primary-300">
                     {grabbed.stream_url}
                   </code>
                   <button
                     onClick={onCopyUrl}
                     className="btn-icon"
                     title="Copy URL"
+                    aria-label="Copy stream URL"
                   >
-                    {copied ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
+                    {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
+            </div>
 
-              <div className="flex gap-3">
-                <button
-                  onClick={onWatchNow}
-                  className="btn-primary flex-1 flex items-center justify-center gap-2 py-3"
-                >
-                  <Play className="w-4 h-4" />
-                  Watch Now
-                </button>
-                <a
-                  href={getVlcUrl(grabbed.stream_url)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-secondary flex-1 flex items-center justify-center gap-2 py-3"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  Watch in VLC
-                </a>
-              </div>
+            <div className="flex gap-2 border-t border-white/10 px-6 py-4">
+              <button
+                onClick={onWatchNow}
+                className="btn-primary h-10 flex-1 text-[14px]"
+              >
+                <Play className="h-3.5 w-3.5" fill="currentColor" />
+                Watch now
+              </button>
+              <a
+                href={getVlcUrl(grabbed.stream_url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary h-10 flex-1 text-[14px]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Watch in VLC
+              </a>
             </div>
           </div>
         </div>

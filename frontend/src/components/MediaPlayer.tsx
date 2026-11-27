@@ -870,6 +870,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
 
     return (
         <div
+            data-theme="dark"
             className={`fixed transition-all duration-300 ease-in-out z-[100] ${
                 isMinimized
                     ? 'bottom-0 left-0 right-0 h-20 bg-dark-900 border-t border-white/10 shadow-2xl'
@@ -964,7 +965,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                     }`}
                 >
                     <div>
-                        <h3 className="text-lg font-medium truncate max-w-lg text-white">{file.file_name}</h3>
+                        <h3 className="truncate font-display text-lg font-normal max-w-lg text-white">{file.file_name}</h3>
                         {((extendedFile?.last_pos || 0) > 0) && currentTime < 5 && (
                             <p className="text-xs text-primary-400">Resumed from {formatDuration(extendedFile?.last_pos || 0)}</p>
                         )}
@@ -1132,12 +1133,12 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                                                             : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'
                                                 }`}
                                             >
-                                                <span className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 text-[10px] ${selected ? 'bg-primary-500 border-primary-500 text-white' : 'border-white/30'}`}>
+                                                <span className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 text-[11px] ${selected ? 'bg-primary-500 border-primary-500 text-white' : 'border-white/30'}`}>
                                                     {selected ? '✓' : ''}
                                                 </span>
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-sm text-white truncate">{s.name}</p>
-                                                    <p className="text-[11px] text-dark-400">
+                                                    <p className="text-[12px] text-dark-400">
                                                         {s.provider} · {s.language_name || s.language} · {s.score.toLocaleString()} downloads
                                                     </p>
                                                 </div>

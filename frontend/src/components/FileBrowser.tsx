@@ -2,7 +2,8 @@
  * Main FileBrowser component - the core of the web interface
  */
 import { useEffect, useCallback, useRef, useState } from 'react';
-import { FolderPlus, Grid, List, Search, ChevronRight, Home, RefreshCw, Clipboard, ArrowUp, Film, Music, Image as ImageIcon, FileText, Menu } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { FolderPlus, Grid, List, Search, ChevronRight, Home, RefreshCw, Clipboard, Film, Menu, Trash2, FolderInput, X, ArrowUpRight } from 'lucide-react';
 import { useFiles, useFolders, useUpdateFile, useUpdateFolder, useDeleteFolder, useDeleteFiles, useMoveFiles, TelegramFile, Folder, useRecentFiles, useContinueWatching, useDeleteFolders, useMoveFolders } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import FileCard from './FileCard';
@@ -15,6 +16,17 @@ import Sidebar from './Sidebar';
 import Toasts from './Toasts';
 import AdminPanel from './AdminPanel';
 import GrabSearch from './GrabSearch';
+import HomeView from './HomeView';
+import SearchOverlay from './SearchOverlay';
+
+/** The catalogue's filter chips. `null` is everything. */
+const TYPE_FILTERS: Array<{ value: string | null; label: string }> = [
+    { value: null, label: 'All' },
+    { value: 'video', label: 'Films' },
+    { value: 'audio', label: 'Audio' },
+    { value: 'image', label: 'Images' },
+    { value: 'document', label: 'Documents' },
+];
 
 export default function FileBrowser() {
     const { showAdminPanel, setShowAdminPanel } = useAppStore();
@@ -50,9 +62,12 @@ export default function FileBrowser() {
         clipboard,
         setClipboard,
         activeSection,
+        setActiveSection,
         addToast,
         setSelectedFiles,
-        setVisibleFiles
+        setVisibleFiles,
+        isSearchOpen,
+        setSearchOpen
     } = useAppStore();
 
     // Rubber-band selection rectangle — deliberately LOCAL state: writing it
@@ -79,11 +94,14 @@ export default function FileBrowser() {
 
     // Data Fetching
     const filesSectionActive = activeSection === 'files';
+    // The shelves reuse the same two endpoints, so fetch them on home too
+    // instead of adding a second pair of requests inside HomeView.
+    const homeSectionActive = activeSection === 'home';
     const { data: filesList, isLoading: filesLoading, isError: filesError, refetch: refetchFiles } = useFiles(currentFolderId, fileTypeFilter || undefined, searchQuery || undefined, page, filesSectionActive);
     // Only fetch these when their section is active — otherwise every browse
     // view pays for two extra authorized requests (and refetches on focus).
-    const { data: recentFiles, isLoading: recentLoading, refetch: refetchRecent } = useRecentFiles(50, activeSection === 'recent');
-    const { data: cwFiles, isLoading: cwLoading, refetch: refetchCW } = useContinueWatching(50, activeSection === 'continue_watching');
+    const { data: recentFiles, isLoading: recentLoading, refetch: refetchRecent } = useRecentFiles(50, activeSection === 'recent' || homeSectionActive);
+    const { data: cwFiles, isLoading: cwLoading, refetch: refetchCW } = useContinueWatching(50, activeSection === 'continue_watching' || homeSectionActive);
     
 
 
@@ -103,7 +121,7 @@ export default function FileBrowser() {
     }
 
     // Folders only show in 'files' mode
-    const { data: folders, isLoading: foldersLoading, refetch: refetchFolders } = useFolders(currentFolderId, filesSectionActive);
+    const { data: folders, isLoading: foldersLoading, refetch: refetchFolders } = useFolders(currentFolderId, filesSectionActive || homeSectionActive);
     const showFolders = filesSectionActive && !searchQuery && !fileTypeFilter;
 
     // Combined loading state
@@ -119,6 +137,7 @@ export default function FileBrowser() {
     const updateFolderMutation = useUpdateFolder();
 
     const containerRef = useRef<HTMLDivElement>(null);
+    const queryClient = useQueryClient();
     const closeSidebar = useCallback(() => setSidebarOpen(false), []);
     const [isSelecting, setIsSelecting] = useState(false);
     const [isSidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
@@ -135,11 +154,16 @@ export default function FileBrowser() {
             refetchRecent();
         } else if (activeSection === 'continue_watching') {
             refetchCW();
+        } else if (activeSection === 'home') {
+            // Home fans out across several queries (recent, continue-watching,
+            // videos, folders) — invalidate the families instead of guessing.
+            queryClient.invalidateQueries({ queryKey: ['files'] });
+            queryClient.invalidateQueries({ queryKey: ['folders'] });
         } else if (activeSection === 'grab') {
             refetchFiles();
             refetchRecent();
         }
-    }, [activeSection, refetchFiles, refetchFolders, refetchRecent, refetchCW]);
+    }, [activeSection, refetchFiles, refetchFolders, refetchRecent, refetchCW, queryClient]);
 
     // Handle drag-drop file to folder (backend 400s on bad targets — toast it
     // instead of an unhandled rejection).
@@ -361,10 +385,10 @@ export default function FileBrowser() {
 
     const handleMouseDown = (e: React.MouseEvent) => {
         if (e.button !== 0) return; // Only left click
-        // Rubber-band selection is for the file grid. GrabSearch renders its own
-        // interactive cards inside this container, so dragging there must not
-        // draw a selection rectangle over the search UI.
-        if (activeSection === 'grab') return;
+        // Rubber-band selection is for the file grid. GrabSearch and the home
+        // shelves render their own interactive cards inside this container, so
+        // dragging there must not draw a selection rectangle over them.
+        if (activeSection === 'grab' || activeSection === 'home') return;
         // If clicking on a card or button, ignore
         if ((e.target as HTMLElement).closest('[data-file-id], [data-folder-id]') || 
             (e.target as HTMLElement).closest('button') ||
@@ -428,8 +452,9 @@ export default function FileBrowser() {
     // Keyboard shortcuts
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            // Ignore if input/textarea is focused or player is open
-            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || previewFile) return;
+            // Ignore if input/textarea is focused, a player is open, or the
+            // search overlay owns the keyboard.
+            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || previewFile || isSearchOpen) return;
 
             // Ctrl+Shift+N - New Folder
             if (e.ctrlKey && e.shiftKey && (e.key === 'N' || e.key === 'n')) {
@@ -515,7 +540,7 @@ export default function FileBrowser() {
         selectedFileIds, selectedFolderIds, displayFiles, breadcrumbs, clipboard, 
         currentFolderId, handlePaste, handleRefresh,
         setPreviewFile, setShowNewFolder, setMoveItems, setDeleteConfirm, 
-        clearSelection, selectAll, setRenameFile, navigateToBreadcrumb, setClipboard, folders, showFolders
+        clearSelection, selectAll, setRenameFile, navigateToBreadcrumb, setClipboard, folders, showFolders, isSearchOpen
     ]);
 
     // Keep visibleFiles in sync so store selection mutators can derive the
@@ -588,193 +613,230 @@ export default function FileBrowser() {
         return <AdminPanel onBack={() => setShowAdminPanel(false)} />;
     }
 
+    // Selection objects for the floating action bar.
+    const selectedFilesList = displayFiles?.filter((f) => selectedFileIds.has(f.id)) ?? [];
+    const selectedFoldersList = folders?.filter((f) => selectedFolderIds.has(f.id)) ?? [];
+    const selectionCount = selectedFileIds.size + selectedFolderIds.size;
+
+    const hasFiles = (displayFiles?.length ?? 0) > 0;
+    const hasFolders = showFolders && (folders?.length ?? 0) > 0;
+    const sectionTitle = activeSection === 'files' ? 'Catalogue' : activeSection === 'recent' ? 'Recently added' : 'Continue watching';
+    const sectionKicker = activeSection === 'files' ? 'The archive' : activeSection === 'recent' ? 'New arrivals' : 'In progress';
+    const sectionSub = activeSection === 'files'
+        ? `${filesList?.total ?? allFiles.length} ${(filesList?.total ?? allFiles.length) === 1 ? 'file' : 'files'} · ${folders?.length ?? 0} ${(folders?.length ?? 0) === 1 ? 'folder' : 'folders'}`
+        : `${displayFiles?.length ?? 0} ${(displayFiles?.length ?? 0) === 1 ? 'film' : 'films'}`;
+
     return (
-        <div className="flex h-screen text-white selection:bg-primary-500/30 overflow-hidden">
+        <div className="flex h-screen overflow-hidden text-white selection:bg-primary-500/30">
             <Sidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
-            
-            <main className={`flex-1 flex flex-col min-w-0 relative bg-transparent transition-[margin] duration-300 ease-in-out ${isSidebarOpen ? 'md:ml-64' : 'ml-0'}`}>
-                {/* Header */}
-                <header className="h-16 border-b border-white/[0.06] flex items-center justify-between px-4 sm:px-6 bg-dark-950/60 backdrop-blur-xl z-30 sticky top-0 shadow-[0_1px_0_rgba(255,255,255,0.04),0_12px_32px_-16px_rgba(0,0,0,0.8)]">
-                    {/* Left: Hamburger & Search & Breadcrumbs */}
-                    <div className="flex items-center gap-3 md:gap-6 flex-1 min-w-0">
-                        {/* Hamburger */}
-                        <button 
+
+            <main className="relative flex min-w-0 flex-1 flex-col">
+                {/* Utility bar: breadcrumb, global search, refresh, paste, new folder */}
+                <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-white/[0.08] bg-dark-950/95 px-4 sm:px-6">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <button
                             onClick={() => setSidebarOpen(!isSidebarOpen)}
-                            className="p-2 -ml-2 rounded-lg text-dark-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                            className="btn-icon md:hidden"
+                            aria-label="Open navigation"
                         >
-                            <Menu className="w-6 h-6" />
+                            <Menu className="h-5 w-5" />
                         </button>
 
-                        {/* Search — files section only: it drives the files
-                            query, which is disabled in other sections. */}
-                        {filesSectionActive && (
-                        <div className="relative w-full max-w-[200px] sm:max-w-xs md:w-64">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-dark-500" />
-<input
-                                    type="text"
-                                    placeholder="Search..."
-                                    value={searchInput}
-                                    onChange={(e) => setSearchInput(e.target.value)}
-                                    className="w-full bg-dark-800/50 border border-white/[0.06] rounded-lg pl-9 pr-3 py-1.5 text-sm text-white focus:outline-none focus:border-primary-500/50 focus:bg-dark-800 focus:shadow-[0_0_20px_-4px_rgba(168,85,247,0.5)] transition-all"
-                                />
-                        </div>
-                        )}
-                        
-                        {/* Vertical Div */}
-                        <div className="hidden sm:block w-px h-6 bg-white/[0.1]"></div>
-
-                        {/* Breadcrumbs */}
-                        <nav className="flex items-center gap-0.5 overflow-hidden hidden sm:flex">
+                        <nav className="hidden min-w-0 items-center gap-0.5 overflow-hidden sm:flex" aria-label="Breadcrumb">
                             {breadcrumbs.map((crumb, index) => (
-                                <div key={crumb.id || 'root'} className="flex items-center min-w-0">
-                                    {index > 0 && <ChevronRight className="w-4 h-4 text-dark-600 mx-1 shrink-0" />}
-                                    <button 
+                                <div key={crumb.id || 'root'} className="flex min-w-0 items-center">
+                                    {index > 0 && <ChevronRight className="mx-1 h-3.5 w-3.5 shrink-0 text-dark-600" />}
+                                    <button
                                         onClick={() => navigateToBreadcrumb(index)}
-                                        className={`px-2 py-1 rounded-md text-sm truncate max-w-[150px] transition-colors ${index === breadcrumbs.length - 1 
-                                            ? 'text-primary-200 font-medium bg-gradient-to-r from-primary-600/25 to-primary-600/5 shadow-[inset_0_0_0_1px_rgba(168,85,247,0.15)]'
-                                            : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'
-                                            }`}
+                                        className={`flex items-center gap-1.5 truncate rounded px-1.5 py-1 font-mono text-[12.5px] transition-colors ${
+                                            index === breadcrumbs.length - 1
+                                                ? 'text-dark-200'
+                                                : 'text-dark-500 hover:text-white'
+                                        }`}
                                     >
-                                        {index === 0 && <Home className="w-3.5 h-3.5" />}
-                                        {crumb.name}
+                                        {index === 0 && <Home className="h-3.5 w-3.5 shrink-0" />}
+                                        <span className="truncate">{crumb.name}</span>
                                     </button>
                                 </div>
                             ))}
                         </nav>
+
+                        <span className="font-mono text-[12.5px] text-dark-500 sm:hidden">
+                            {breadcrumbs[breadcrumbs.length - 1]?.name}
+                        </span>
                     </div>
 
-                    {/* Right: Actions */}
-                    <div className="flex items-center gap-2 sm:gap-3">
-                         {/* Filter buttons with Icons */}
-                        <div className="hidden md:flex items-center bg-dark-800/50 rounded-lg p-0.5 border border-white/[0.06] mr-2">
-                             <button
-                                onClick={() => setFileTypeFilter(null)}
-                                title="All Files"
-                                className={`p-1.5 rounded-md transition-all ${
-                                    !fileTypeFilter ? 'bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-md shadow-primary-600/40' : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'
-                                }`}
-                            >
-                                <Grid className="w-4 h-4" />
-                            </button>
-                            <button
-                                onClick={() => setFileTypeFilter('video')}
-                                title="Videos"
-                                className={`p-1.5 rounded-md transition-all ${
-                                    fileTypeFilter === 'video' ? 'bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-md shadow-primary-600/40' : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'
-                                }`}
-                            >
-                                <Film className="w-4 h-4" />
-                            </button>
-                            <button
-                                onClick={() => setFileTypeFilter('audio')}
-                                title="Audio"
-                                className={`p-1.5 rounded-md transition-all ${
-                                    fileTypeFilter === 'audio' ? 'bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-md shadow-primary-600/40' : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'
-                                }`}
-                            >
-                                <Music className="w-4 h-4" />
-                            </button>
-                            <button
-                                onClick={() => setFileTypeFilter('image')}
-                                title="Images"
-                                className={`p-1.5 rounded-md transition-all ${
-                                    fileTypeFilter === 'image' ? 'bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-md shadow-primary-600/40' : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'
-                                }`}
-                            >
-                                <ImageIcon className="w-4 h-4" />
-                            </button>
-                            <button
-                                onClick={() => setFileTypeFilter('document')}
-                                title="Documents"
-                                className={`p-1.5 rounded-md transition-all ${
-                                    fileTypeFilter === 'document' ? 'bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-md shadow-primary-600/40' : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'
-                                }`}
-                            >
-                                <FileText className="w-4 h-4" />
-                            </button>
-                        </div>
- 
-                         <div className="flex items-center gap-1 bg-dark-800/50 rounded-lg p-0.5 border border-white/[0.06]">
-                             <button
-                                 onClick={handleRefresh}
-                                 disabled={isLoading}
-                                 className={`p-1.5 rounded-md text-dark-400 hover:text-white hover:bg-white/[0.05] transition-all active:scale-95 ${isLoading ? 'animate-spin' : ''}`}
-                                 title="Refresh"
-                             >
-                                 <RefreshCw className="w-4 h-4" />
-                             </button>
-                             <div className="w-px h-3 bg-white/[0.1] mx-1"></div>
-                             <button
-                                 onClick={() => setViewMode('grid')}
-                                 className={`p-1.5 rounded-md transition-all ${viewMode === 'grid' ? 'bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-md shadow-primary-600/40' : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'}`}
-                             >
-                                 <Grid className="w-4 h-4" />
-                             </button>
-                             <button
-                                 onClick={() => setViewMode('list')}
-                                 className={`p-1.5 rounded-md transition-all ${viewMode === 'list' ? 'bg-gradient-to-br from-primary-500 to-primary-700 text-white shadow-md shadow-primary-600/40' : 'text-dark-400 hover:text-white hover:bg-white/[0.05]'}`}
-                             >
-                                 <List className="w-4 h-4" />
-                             </button>
-                         </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <button
+                            onClick={() => setSearchOpen(true)}
+                            className="group hidden h-10 w-[250px] items-center gap-2.5 rounded-lg border border-white/10 bg-dark-900/70 px-3.5 text-left text-[14.5px] text-dark-500 transition-colors hover:border-white/20 hover:bg-dark-900 hover:text-dark-200 lg:flex"
+                            aria-label="Search the library"
+                        >
+                            <Search className="h-4 w-4 shrink-0" />
+                            <span className="flex-1 truncate">Search the library</span>
+                            <kbd className="shrink-0 rounded border border-white/10 px-1.5 py-0.5 font-mono text-[11px] text-dark-500">⌘K</kbd>
+                        </button>
 
+                        <button
+                            onClick={() => setSearchOpen(true)}
+                            className="btn-icon lg:hidden"
+                            aria-label="Search the library"
+                        >
+                            <Search className="h-[18px] w-[18px]" />
+                        </button>
+
+                        <span className="hidden h-6 w-px bg-white/10 lg:block" aria-hidden="true" />
+
+                        <button
+                            onClick={handleRefresh}
+                            disabled={isLoading}
+                            className="btn-icon"
+                            title="Refresh"
+                            aria-label="Refresh"
+                        >
+                            <RefreshCw className={`h-[18px] w-[18px] ${isLoading ? 'animate-spin' : ''}`} />
+                        </button>
 
                         {clipboard && (clipboard.files.length > 0 || clipboard.folders.length > 0) && (
-                            <button
-                                onClick={handlePaste}
-                                className="ml-2 btn-secondary py-1.5 px-3 text-xs flex items-center gap-2 bg-primary-500/10 text-primary-300 border-primary-500/20 hover:bg-primary-500/20"
-                            >
-                                <Clipboard className="w-3.5 h-3.5" />
-                                Paste ({clipboard.files.length + clipboard.folders.length})
+                            <button onClick={handlePaste} className="btn-secondary h-9 px-3 text-[14px]">
+                                <Clipboard className="h-4 w-4" />
+                                <span className="hidden sm:inline">Paste</span>
+                                <span className="font-mono text-[11.5px] text-dark-500 tnum">
+                                    {clipboard.files.length + clipboard.folders.length}
+                                </span>
                             </button>
                         )}
 
-                        {activeSection === 'files' && (
-                            <button
-                                onClick={() => setShowNewFolder(true)}
-                                className="ml-2 btn-primary py-1.5 px-3 text-sm flex items-center gap-2 shadow-lg shadow-primary-500/20"
-                            >
-                                <FolderPlus className="w-4 h-4" />
-                                <span className="hidden sm:inline">New Folder</span>
+                        {filesSectionActive && (
+                            <button onClick={() => setShowNewFolder(true)} className="btn-primary h-9 px-3.5 text-[14px]">
+                                <FolderPlus className="h-4 w-4" />
+                                <span className="hidden sm:inline">New folder</span>
                             </button>
                         )}
                     </div>
                 </header>
 
-                {/* Content Area */}
-                <div 
+                {/* Content */}
+                <div
                     ref={containerRef}
-                    className="flex-1 overflow-auto p-6 relative outline-none"
+                    className={`relative flex-1 overflow-auto outline-none ${
+                        activeSection === 'home' ? '' : 'px-4 pb-24 pt-6 sm:px-8 lg:px-10'
+                    }`}
                     onMouseDown={handleMouseDown}
                     onMouseMove={handleMouseMove}
                     onMouseUp={handleMouseUp}
                     onMouseLeave={handleMouseUp}
                     tabIndex={0}
-                    // Prevent default drag behaviors on container
                     onDragOver={(e) => e.preventDefault()}
                 >
-                    {activeSection === 'grab' ? (
-<GrabSearch />
-                    ) : isLoading && !displayFiles?.length ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 animate-fade-in">
-                            {[...Array(10)].map((_, i) => (
-                                <div key={i} className="aspect-video bg-dark-800/50 rounded-xl animate-pulse"></div>
-                            ))}
-                        </div>
+                    {activeSection === 'home' ? (
+                        <HomeView
+                            continueWatching={cwFiles?.files ?? []}
+                            recentFiles={recentFiles?.files ?? []}
+                            folders={folders ?? []}
+                            isLoading={recentLoading || cwLoading}
+                            onPlay={handleFileOpen}
+                            onOpenFolder={navigateToFolder}
+                            onOpenSection={(section) => setActiveSection(section)}
+                            onOpenVideos={() => { setFileTypeFilter('video'); setActiveSection('files'); }}
+                        />
+                    ) : activeSection === 'grab' ? (
+                        <GrabSearch />
                     ) : (
-                        <>
-                             {/* Unified View */}
-                             {(showFolders && folders?.length ? folders.length : 0) + (displayFiles?.length || 0) > 0 ? (
-                                <div className={viewMode === 'grid'
-                                    ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 pb-20'
-                                    : 'flex flex-col gap-2 pb-20'
-                                }>
-                                    {/* Folders */}
-                                    {showFolders && folders?.map((folder) => (
+                        <div className="mx-auto w-full max-w-[1400px]">
+                            {/* Page head */}
+                            <div className="anim-rise-sm flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                                <div className="min-w-0">
+                                    <p className="eyebrow">{sectionKicker}</p>
+                                    <h1 className="display mt-1 text-[clamp(2.3rem,3.6vw,3rem)] leading-none text-white">
+                                        {sectionTitle}
+                                    </h1>
+                                    <p className="mt-2 font-mono text-[12.5px] text-dark-500 tnum">{sectionSub}</p>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    {filesSectionActive && (
+                                        <div className="relative w-full sm:w-[260px]">
+                                            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dark-500" />
+                                            <input
+                                                type="text"
+                                                placeholder="Search the library"
+                                                value={searchInput}
+                                                onChange={(e) => setSearchInput(e.target.value)}
+                                                className="input-search h-10"
+                                                aria-label="Search the library"
+                                            />
+                                            {searchInput && (
+                                                <button
+                                                    onClick={() => setSearchInput('')}
+                                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-dark-500 transition-colors hover:text-white"
+                                                    aria-label="Clear search"
+                                                >
+                                                    <X className="h-3.5 w-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-white/10 bg-dark-900 p-1">
+                                        <button
+                                            onClick={() => setViewMode('list')}
+                                            className={`grid h-8 w-8 place-items-center rounded transition-colors ${
+                                                viewMode === 'list' ? 'bg-dark-800 text-white' : 'text-dark-500 hover:text-white'
+                                            }`}
+                                            title="List view"
+                                            aria-label="List view"
+                                            aria-pressed={viewMode === 'list'}
+                                        >
+                                            <List className="h-4 w-4" />
+                                        </button>
+                                        <button
+                                            onClick={() => setViewMode('grid')}
+                                            className={`grid h-8 w-8 place-items-center rounded transition-colors ${
+                                                viewMode === 'grid' ? 'bg-dark-800 text-white' : 'text-dark-500 hover:text-white'
+                                            }`}
+                                            title="Grid view"
+                                            aria-label="Grid view"
+                                            aria-pressed={viewMode === 'grid'}
+                                        >
+                                            <Grid className="h-4 w-4" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Filters */}
+                            {filesSectionActive && (
+                                <div className="mt-6 flex items-center gap-1 overflow-x-auto border-b border-white/10 pb-2 no-scrollbar">
+                                    {TYPE_FILTERS.map((filter) => (
+                                        <button
+                                            key={filter.label}
+                                            onClick={() => setFileTypeFilter(filter.value)}
+                                            className={`shrink-0 rounded-[6px] px-3 py-2 text-[14.5px] transition-colors ${
+                                                fileTypeFilter === filter.value
+                                                    ? 'bg-dark-800 text-white'
+                                                    : 'text-dark-500 hover:text-white'
+                                            }`}
+                                            aria-pressed={fileTypeFilter === filter.value}
+                                        >
+                                            {filter.label}
+                                        </button>
+                                    ))}
+                                    <span className="flex-1" />
+                                    <span className="hidden shrink-0 font-mono text-[11.5px] text-dark-600 sm:block">
+                                        Recently added
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* Folder drawers */}
+                            {hasFolders && (
+                                <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                    {folders?.map((folder) => (
                                         <FolderCard
                                             key={folder.id}
                                             folder={folder}
-                                            viewMode={viewMode}
+                                            viewMode="grid"
                                             selected={selectedFolderIds.has(folder.id)}
                                             onSelect={(multi) => selectFolder(folder.id, multi)}
                                             onOpen={() => navigateToFolder(folder)}
@@ -782,35 +844,141 @@ export default function FileBrowser() {
                                             onFolderDrop={handleFolderDrop}
                                         />
                                     ))}
-                                    
-                                    {/* Files */}
-                                    {displayFiles?.map((file) => (
-                                        <FileCard
-                                            key={file.id}
-                                            file={file}
-                                            viewMode={viewMode}
-                                            selected={selectedFileIds.has(file.id)}
-                                            onSelect={(multi) => selectFile(file.id, multi)}
-                                            onPlay={() => handleFileOpen(file)}
-                                        />
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="h-full flex flex-col items-center justify-center text-center pb-20 animate-fade-in">
-                                    <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-primary-600/15 via-dark-800/60 to-dark-800/40 flex items-center justify-center border border-primary-500/15 shadow-glow mb-6">
-                                        <ArrowUp className="w-10 h-10 text-primary-400 animate-bounce" />
-                                    </div>
-                                    <h3 className="text-xl font-bold text-white mb-2">No files found</h3>
-                                    <p className="text-dark-400 max-w-xs">
-                                        Upload files by sending them to the Telegram bot
-                                    </p>
                                 </div>
                             )}
 
-                            {/* Selection Rectangle Overlay */}
+                            {/* Files */}
+                            {isLoading && !hasFiles ? (
+                                <div className="mt-6 animate-fade-in">
+                                    {viewMode === 'list' ? (
+                                        <div className="border-t border-white/[0.06]">
+                                            {[...Array(8)].map((_, i) => (
+                                                <div key={i} className="row-grid border-b border-white/[0.06] px-3 py-2.5">
+                                                    <div className="skeleton h-14 w-[104px]" />
+                                                    <div className="space-y-2">
+                                                        <div className="skeleton h-3.5 w-2/5" />
+                                                        <div className="skeleton h-2.5 w-1/5" />
+                                                    </div>
+                                                    <div className="skeleton h-2.5 w-14" />
+                                                    <div className="skeleton h-2.5 w-10 justify-self-end" />
+                                                    <div className="skeleton col-size h-2.5 w-12 justify-self-end" />
+                                                    <div className="skeleton col-added h-2.5 w-10 justify-self-end" />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                                            {[...Array(12)].map((_, i) => (
+                                                <div key={i}>
+                                                    <div className="skeleton aspect-video w-full" />
+                                                    <div className="skeleton mt-2 h-3.5 w-3/4" />
+                                                    <div className="skeleton mt-1.5 h-2.5 w-1/3" />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            ) : hasFiles ? (
+                                viewMode === 'list' ? (
+                                    <div className="mt-5">
+                                        <div className="row-grid border-b border-white/10 px-3 pb-2.5 font-mono text-[12px] text-dark-600">
+                                            <span aria-hidden="true" />
+                                            <span>Title</span>
+                                            <span className="col-type">Type</span>
+                                            <span className="text-right">Length</span>
+                                            <span className="col-size text-right">Size</span>
+                                            <span className="col-added text-right">Added</span>
+                                            <span aria-hidden="true" />
+                                        </div>
+                                        <div className="animate-fade-in">
+                                            {displayFiles?.map((file) => (
+                                                <FileCard
+                                                    key={file.id}
+                                                    file={file}
+                                                    viewMode={viewMode}
+                                                    selected={selectedFileIds.has(file.id)}
+                                                    onSelect={(multi) => selectFile(file.id, multi)}
+                                                    onPlay={() => handleFileOpen(file)}
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-6 animate-fade-in sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                                        {displayFiles?.map((file) => (
+                                            <FileCard
+                                                key={file.id}
+                                                file={file}
+                                                viewMode={viewMode}
+                                                selected={selectedFileIds.has(file.id)}
+                                                onSelect={(multi) => selectFile(file.id, multi)}
+                                                onPlay={() => handleFileOpen(file)}
+                                            />
+                                        ))}
+                                    </div>
+                                )
+                            ) : (
+                                !hasFolders && (
+                                    <div className="grid min-h-[48vh] place-items-center animate-fade-in">
+                                        <div className="max-w-sm text-center">
+                                            <span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-md border border-white/10 bg-dark-900">
+                                                <Film className="h-6 w-6 text-dark-500" />
+                                            </span>
+                                            <h2 className="display text-[30px] text-white">Nothing on this shelf</h2>
+                                            <p className="mt-2 text-[15.5px] leading-relaxed text-dark-400">
+                                                {searchQuery
+                                                    ? `No films match “${searchQuery}”. Try a shorter title.`
+                                                    : 'Send a film to the Telegram bot, or grab one from a connected group.'}
+                                            </p>
+                                            <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                                                <button onClick={() => setActiveSection('grab')} className="btn-primary">
+                                                    <Search className="h-4 w-4" />
+                                                    Grab a film
+                                                </button>
+                                                {searchQuery && (
+                                                    <button onClick={() => setSearchInput('')} className="btn-secondary">
+                                                        Clear search
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )
+                            )}
+
+                            {hasFolders && !hasFiles && !isLoading && (
+                                <p className="mt-6 font-mono text-[12px] text-dark-600">No files in this folder yet.</p>
+                            )}
+
+                            {/* Catalogue footer / infinite scroll */}
+                            {filesSectionActive && (
+                                <div className="mt-6 flex items-center justify-between gap-4 border-t border-white/10 pt-4 font-mono text-[12px] text-dark-600 tnum">
+                                    <span>
+                                        {isLoading
+                                            ? 'Reading the shelf…'
+                                            : `Showing ${allFiles.length}${filesList ? ` of ${filesList.total}` : ''}`}
+                                    </span>
+                                    {isLoading && hasMore ? (
+                                        <span className="h-3 w-3 animate-spin rounded-full border border-primary-500/30 border-t-primary-500" />
+                                    ) : !hasMore && allFiles.length > 0 ? (
+                                        <span>End of catalogue</span>
+                                    ) : null}
+                                </div>
+                            )}
+
+                            {activeSection !== 'files' && !hasFiles && !isLoading && (
+                                <div className="mt-6">
+                                    <button onClick={() => setActiveSection('files')} className="group inline-flex items-center gap-1 text-[14px] text-dark-500 transition-colors hover:text-white">
+                                        Open the catalogue
+                                        <ArrowUpRight className="lean h-3.5 w-3.5" />
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Rubber-band selection rectangle */}
                             {selectionBox?.active && (
-                                <div 
-                                    className="absolute bg-primary-500/10 border border-primary-500/30 pointer-events-none rounded sm z-50 backdrop-blur-[1px]"
+                                <div
+                                    className="pointer-events-none absolute z-50 rounded-sm border border-primary-500/40 bg-primary-500/10"
                                     style={{
                                         left: Math.min(selectionBox.x1, selectionBox.x2),
                                         top: Math.min(selectionBox.y1, selectionBox.y2),
@@ -819,26 +987,40 @@ export default function FileBrowser() {
                                     }}
                                 />
                             )}
-                        </>
-                    )}
-
-                    {/* Loading indicator for infinite scroll */}
-                    {activeSection === 'files' && isLoading && hasMore && (
-                        <div className="flex justify-center py-4">
-                            <div className="w-6 h-6 border-2 border-primary-500/30 border-t-primary-500 rounded-full animate-spin"></div>
-                        </div>
-                    )}
-
-                    {/* No more files message */}
-                    {activeSection === 'files' && !hasMore && allFiles.length > 0 && (
-                        <div className="text-center py-4 text-dark-400">
-                            No more files
                         </div>
                     )}
                 </div>
             </main>
-            
+
+            <SearchOverlay />
             <Toasts />
+
+            {/* Floating selection bar */}
+            {selectionCount > 0 && activeSection !== 'home' && activeSection !== 'grab' && (
+                <div className="selection-bar anim-rise-sm">
+                    <span className="font-mono text-[13.5px] text-dark-200 tnum">
+                        {selectionCount} selected
+                    </span>
+                    <span className="h-5 w-px bg-white/15" />
+                    <button
+                        onClick={() => setMoveItems({ files: selectedFilesList, folders: selectedFoldersList })}
+                        className="btn-secondary h-9 px-3.5 text-[14px]"
+                    >
+                        <FolderInput className="h-4 w-4" />
+                        Move
+                    </button>
+                    <button
+                        onClick={() => setDeleteConfirm({ type: 'multiple', items: [...selectedFilesList, ...selectedFoldersList] })}
+                        className="btn-secondary h-9 px-3.5 text-[14px] text-red-400 hover:text-red-300"
+                    >
+                        <Trash2 className="h-4 w-4" />
+                        Delete
+                    </button>
+                    <button onClick={clearSelection} className="btn-icon" aria-label="Clear selection">
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+            )}
 
             {/* Modals */}
             {showNewFolder && (
@@ -848,18 +1030,18 @@ export default function FileBrowser() {
                 />
             )}
 
-                {moveItems && (
-                    <MoveFileModal
-                        items={moveItems}
-                        onClose={() => setMoveItems(null)}
-                    />
-                )}
+            {moveItems && (
+                <MoveFileModal
+                    items={moveItems}
+                    onClose={() => setMoveItems(null)}
+                />
+            )}
 
             {deleteConfirm && (
                 <DeleteConfirmModal
                     type={deleteConfirm.type}
                     count={deleteConfirm.items.length}
-                    name={deleteConfirm.items.length === 1 
+                    name={deleteConfirm.items.length === 1
                         ? (deleteConfirm.type === 'file' ? (deleteConfirm.items[0] as TelegramFile).file_name : (deleteConfirm.items[0] as Folder).name)
                         : undefined
                     }

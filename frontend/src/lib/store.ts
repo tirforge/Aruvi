@@ -4,7 +4,41 @@
 import { create } from 'zustand';
 import { TelegramFile, Folder } from './api';
 
+export type Theme = 'dark' | 'light';
+
+/** Read the theme the inline <head> script already resolved. */
+function initialTheme(): Theme {
+    if (typeof document !== 'undefined') {
+        const attr = document.documentElement.getAttribute('data-theme');
+        if (attr === 'light' || attr === 'dark') return attr;
+    }
+    return 'dark';
+}
+
+/** Write the theme to the document, storage and the browser chrome. */
+function applyTheme(theme: Theme) {
+    if (typeof document === 'undefined') return;
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+        localStorage.setItem('aruvi-theme', theme);
+    } catch {
+        // storage blocked — the session still follows the chosen theme
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#08090a' : '#f7f4ed');
+}
+
 interface AppState {
+    // Theme — the whole room can turn from dark to light
+    theme: Theme;
+    setTheme: (theme: Theme) => void;
+    toggleTheme: () => void;
+
+    // Global search overlay
+    isSearchOpen: boolean;
+    setSearchOpen: (open: boolean) => void;
+
     // Current navigation
     currentFolderId: number | null;
     setCurrentFolderId: (id: number | null) => void;
@@ -74,8 +108,10 @@ interface AppState {
     setSelectedFiles: (files: TelegramFile[]) => void;
 
     // Navigation Section
-    activeSection: 'files' | 'recent' | 'continue_watching' | 'grab';
-    setActiveSection: (section: 'files' | 'recent' | 'continue_watching' | 'grab') => void;
+    // 'home' is the shelves view (hero + rails). Everything else is a
+    // single-purpose list that already existed.
+    activeSection: 'home' | 'files' | 'recent' | 'continue_watching' | 'grab';
+    setActiveSection: (section: 'home' | 'files' | 'recent' | 'continue_watching' | 'grab') => void;
 
     // Admin Panel
     showAdminPanel: boolean;
@@ -88,6 +124,22 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set) => ({
+    // Theme
+    theme: initialTheme(),
+    setTheme: (theme) => {
+        applyTheme(theme);
+        set({ theme });
+    },
+    toggleTheme: () => set((state) => {
+        const theme: Theme = state.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(theme);
+        return { theme };
+    }),
+
+    // Global search overlay
+    isSearchOpen: false,
+    setSearchOpen: (open) => set({ isSearchOpen: open }),
+
     // Navigation
     currentFolderId: null,
     setCurrentFolderId: (id) => set({ currentFolderId: id }),
@@ -95,8 +147,8 @@ export const useAppStore = create<AppState>((set) => ({
     setBreadcrumbs: (breadcrumbs) => set({ breadcrumbs }),
 
     // Navigation Section
-    activeSection: 'files',
-    setActiveSection: (section) => set({ activeSection: section, showAdminPanel: false, currentFolderId: null, breadcrumbs: [{ id: null, name: section === 'files' ? 'My Files' : section === 'recent' ? 'Recently Added' : section === 'grab' ? 'Search Movies' : 'Continue Watching' }] }),
+    activeSection: 'home',
+    setActiveSection: (section) => set({ activeSection: section, showAdminPanel: false, currentFolderId: null, breadcrumbs: [{ id: null, name: section === 'home' ? 'Home' : section === 'files' ? 'My Files' : section === 'recent' ? 'Recently Added' : section === 'grab' ? 'Search Movies' : 'Continue Watching' }] }),
 
     // Admin Panel
     showAdminPanel: false,

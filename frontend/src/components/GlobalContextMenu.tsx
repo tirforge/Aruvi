@@ -239,7 +239,7 @@ export default function GlobalContextMenu() {
             {/* Context Menu */}
             <div
                 ref={refs.setFloating}
-                className="fixed bg-dark-800/95 backdrop-blur-xl border border-white/[0.08] rounded-xl shadow-2xl py-1.5 min-w-[220px] z-[99999] animate-scale-in"
+                className="fixed z-[99999] min-w-[220px] rounded-lg border border-white/10 bg-dark-900 py-1.5 shadow-2xl animate-scale-in"
                 style={{
                     ...floatingStyles,
                     transformOrigin: placement.startsWith('top') ? 'bottom left' : 'top left',
@@ -252,8 +252,8 @@ export default function GlobalContextMenu() {
                     <>
                         {isMultiSelect ? (
                             <>
-                                <div className="px-3 py-2 text-xs font-medium text-dark-400 uppercase tracking-wider">
-                                    {selectedFileIds.size + selectedFolderIds.size} Selected
+                                <div className="px-3 py-2 font-mono text-[11.5px] uppercase tracking-[0.14em] text-dark-500">
+                                    {selectedFileIds.size + selectedFolderIds.size} selected
                                 </div>
                                 <button className="context-menu-item w-full text-left" onClick={() => handleAction(() => setMoveItems({ files: selectedFiles, folders: selectedFolders }))}>
                                     <FolderInput className="w-4 h-4" />

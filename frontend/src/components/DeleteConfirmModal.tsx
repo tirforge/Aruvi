@@ -53,45 +53,53 @@ export default function DeleteConfirmModal({ type, name, count = 1, onConfirm, o
     const title = count > 1 ? `Delete ${count} items` : `Delete ${type}`;
     const message = count > 1 
         ? `Are you sure you want to delete these ${count} items?`
-        : <>Are you sure you want to delete <span className="text-white font-medium">"{name}"</span>?</>;
+        : <>Are you sure you want to delete <span className="font-medium text-white">“{name}”</span>?</>;
 
     return (
         <div
             onClick={(e) => { if (e.target === e.currentTarget) safeClose(); }}
             onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); safeClose(); } }}
             tabIndex={-1}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="glass-card w-full max-w-sm p-6 animate-slide-up">
-                <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-semibold flex items-center gap-2 text-red-400">
-                        <Trash2 className="w-5 h-5" />
-                        {title}
-                    </h2>
-                    <button onClick={safeClose} className="p-1 hover:bg-dark-700 rounded">
-                        <X className="w-5 h-5" />
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in">
+            <div className="glass-panel w-full max-w-sm overflow-hidden animate-scale-in">
+                <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
+                    <div>
+                        <p className="eyebrow">Permanent</p>
+                        <h2 className="display mt-1 flex items-center gap-2 text-[24px] text-white">
+                            <Trash2 className="h-4.5 w-4.5 text-red-400" />
+                            {title}
+                        </h2>
+                    </div>
+                    <button onClick={safeClose} className="btn-icon" aria-label="Close">
+                        <X className="h-4 w-4" />
                     </button>
                 </div>
 
-                <div className="text-dark-300 mb-6">
-                    <p>{message}</p>
-                    <p className="mt-2 text-sm text-red-400">
-                        This action cannot be undone.
+                <div className="px-6 pb-6">
+                    <p className="text-[14.5px] leading-relaxed text-dark-300">{message}</p>
+                    <p className="mt-2 font-mono text-[11.5px] text-red-400">
+                        This cannot be undone.
                     </p>
                 </div>
 
-                <div className="flex justify-end gap-3">
+                <div className="flex justify-end gap-2 border-t border-white/10 px-6 py-4">
                     <button
                         onClick={safeClose}
-                        className="px-4 py-2 text-dark-400 hover:text-white transition-colors"
+                        className="btn-secondary h-9 px-4 text-[13.5px]"
                     >
                         Cancel
                     </button>
                     <button
                         onClick={handleConfirm}
                         disabled={isPending}
-                        className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-red-500 px-4 text-[13.5px] font-medium text-white transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                        {isPending ? 'Deleting...' : 'Delete'}
+                        {isPending ? (
+                            <>
+                                <span className="h-3.5 w-3.5 animate-spin rounded-full border border-white/30 border-t-white" />
+                                Deleting…
+                            </>
+                        ) : 'Delete'}
                     </button>
                 </div>
             </div>

@@ -64,42 +64,51 @@ export default function NewFolderModal({ parentId, onClose }: NewFolderModalProp
             onClick={(e) => { if (e.target === e.currentTarget) safeClose(); }}
             onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); safeClose(); } }}
             tabIndex={-1}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="glass-card w-full max-w-md p-6 animate-slide-up">
-                <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-semibold flex items-center gap-2">
-                        <FolderPlus className="w-5 h-5 text-primary-400" />
-                        New Folder
-                    </h2>
-                    <button onClick={safeClose} className="p-1 hover:bg-dark-700 rounded">
-                        <X className="w-5 h-5" />
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in">
+            <div className="glass-panel w-full max-w-md overflow-hidden animate-scale-in">
+                <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
+                    <div>
+                        <p className="eyebrow">The archive</p>
+                        <h2 className="display mt-1 flex items-center gap-2 text-[24px] text-white">
+                            <FolderPlus className="h-4.5 w-4.5 text-primary-400" />
+                            New folder
+                        </h2>
+                    </div>
+                    <button onClick={safeClose} className="btn-icon" aria-label="Close">
+                        <X className="h-4 w-4" />
                     </button>
                 </div>
 
                 <form onSubmit={handleSubmit}>
-                    <input
-                        type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Folder name"
-                        autoFocus
-                        className="w-full px-4 py-3 bg-dark-700 border border-dark-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500/50 mb-4"
-                    />
+                    <div className="px-6 pb-6">
+                        <label htmlFor="folder-name" className="mb-2 block font-mono text-[11px] text-dark-500">
+                            Folder name
+                        </label>
+                        <input
+                            id="folder-name"
+                            type="text"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="e.g. Satyajit Ray"
+                            autoFocus
+                            className="input"
+                        />
+                    </div>
 
-                    <div className="flex justify-end gap-3">
+                    <div className="flex justify-end gap-2 border-t border-white/10 px-6 py-4">
                         <button
                             type="button"
                             onClick={safeClose}
-                            className="px-4 py-2 text-dark-400 hover:text-white transition-colors"
+                            className="btn-secondary h-9 px-4 text-[13.5px]"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={!name.trim() || createFolder.isPending}
-                            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 rounded-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="btn-primary h-9 px-4 text-[13.5px]"
                         >
-                            {createFolder.isPending ? 'Creating...' : 'Create'}
+                            {createFolder.isPending ? 'Creating…' : 'Create folder'}
                         </button>
                     </div>
                 </form>
