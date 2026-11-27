@@ -676,6 +676,9 @@ return failureCount < 2;
 });
 };
 
+/** A film watched past two hours counts as finished, matching the backend. */
+const WATCH_COMPLETE_SECONDS = 2 * 60 * 60;
+
 export const useUpdateProgress = () => {
 const queryClient = useQueryClient();
 return useMutation({
@@ -694,7 +697,7 @@ queryClient.setQueryData<TelegramFile>(['file', fileId], (old) => {
 if (!old) return old;
 return { ...old, last_pos: position, ...(duration ? { duration } : {}) };
 });
-const finished = !!duration && position >= duration;
+const finished = position >= WATCH_COMPLETE_SECONDS || (!!duration && position >= duration);
 const updated = { last_pos: position, ...(duration ? { duration } : {}) } as const;
 queryClient.setQueriesData<FileListResponse>({ queryKey: ['files', 'continue-watching'] }, (old) => {
 if (!old) return old;

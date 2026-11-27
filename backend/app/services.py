@@ -11,6 +11,11 @@ from .models import File, WatchProgress
 from sqlalchemy.orm import defer
 from .media_types import classify_file_type
 
+# Two hours of playback counts as "watched", even if the file is longer. This
+# keeps the continue-watching shelf from resurfacing something the viewer has
+# effectively finished.
+WATCH_COMPLETE_SECONDS = 2 * 60 * 60
+
 
 def add_urls_to_file(file: File) -> dict:
     """Add stream and thumbnail URLs to file response."""
@@ -71,6 +76,7 @@ async def fetch_continue_watching_files(
             File.user_id == user_id,
             WatchProgress.user_id == user_id,
             WatchProgress.position > 0,
+            WatchProgress.position < WATCH_COMPLETE_SECONDS,
             WatchProgress.completed.is_(False),
         )
         .options(selectinload(File.watch_progress), defer(File.thumbnail_data))

@@ -7,8 +7,9 @@ import logging
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.engine import make_url
-from sqlalchemy import event, inspect as sa_inspect
+from sqlalchemy import event, inspect as sa_inspect, text
 from .config import get_settings
+from .utils import strip_channel_handle
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -19,6 +20,10 @@ if not logger.handlers:
     logger.addHandler(_h)
     logger.propagate = False
 settings = get_settings()
+
+# Mirrors services.WATCH_COMPLETE_SECONDS. Kept local because the model layer
+# imports Base from this module, so importing services here would be circular.
+_WATCH_COMPLETE_SECONDS = 2 * 60 * 60
 
 # Convert database URL for async drivers and handle query params
 url = make_url(settings.database_url)
@@ -264,13 +269,64 @@ async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(_migrate)
 
+    # One-time: strip Telegram @channel handles that upstreams bake into
+    # forwarded filenames ("@SomeChannel - Movie.mkv"). Guarded by app_meta so
+    # a large library is not rescanned on every boot.
+    async with engine.begin() as conn:
+        done = (
+            await conn.execute(
+                text(
+                    "SELECT value FROM app_meta "
+                    "WHERE key = 'channel_handles_stripped'"
+                )
+            )
+        ).scalar()
+        if not done:
+            rows = (
+                await conn.execute(text("SELECT id, file_name FROM files"))
+            ).all()
+            changed = 0
+            for fid, fname in rows:
+                cleaned = strip_channel_handle(fname)
+                if cleaned and cleaned != fname:
+                    await conn.execute(
+                        text("UPDATE files SET file_name = :n WHERE id = :id"),
+                        {"n": cleaned, "id": fid},
+                    )
+                    changed += 1
+            # Same rule as the continue-watching query: past two hours is
+            # finished, so existing rows should agree with the new filter.
+            marked = (
+                await conn.execute(
+                    text(
+                        "UPDATE watch_progress SET completed = TRUE "
+                        "WHERE position >= :cutoff AND completed = FALSE"
+                    ),
+                    {"cutoff": _WATCH_COMPLETE_SECONDS},
+                )
+            ).rowcount
+            await conn.execute(
+                text(
+                    "INSERT INTO app_meta (key, value) "
+                    "VALUES ('channel_handles_stripped', '1')"
+                )
+            )
+            if changed:
+                logger.info(
+                    "Stripped @channel handles from %d file name(s)", changed
+                )
+            if marked:
+                logger.info(
+                    "Marked %d watch-progress row(s) complete at the 2h mark",
+                    marked,
+                )
+
     # Data migration: reclassify files whose stored file_type doesn't match
     # their mime/extension (e.g. .mkv delivered as a Telegram document was
     # stored as "document"). ONE-TIME, guarded by an app_meta flag: the scan
     # reads every file row and issues one UPDATE per changed row inside a
     # single transaction — too slow to repeat on every boot of a large
     # library. Files inserted after this fixup are classified at insert time.
-    from sqlalchemy import text
     from .media_types import classify_file_type
 
     async with engine.begin() as conn:

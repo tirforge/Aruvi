@@ -32,11 +32,23 @@ from ..services import (
     add_urls_to_file,
     fetch_recent_files,
     fetch_continue_watching_files,
+    WATCH_COMPLETE_SECONDS,
 )
 from ..utils import sanitize_filename
 
 router = APIRouter(prefix="/files", tags=["Files"])
 settings = get_settings()
+
+
+def _watch_completed(
+    position: int, duration: int | None, explicit: bool | None
+) -> bool:
+    """Finished when the client says so, the file ended, or 2h was watched."""
+    if explicit is not None:
+        return explicit
+    if duration and position >= duration:
+        return True
+    return position >= WATCH_COMPLETE_SECONDS
 
 
 @router.get("", response_model=FileListResponse)
@@ -336,10 +348,8 @@ async def update_progress(
 
     # ponytail: upsert -- SELECT first, INSERT on miss, catch race-condition IntegrityError on commit
     duration_val = int(progress.duration) if progress.duration else None
-    is_completed = (
-        progress.completed
-        if progress.completed is not None
-        else (progress.position >= duration_val if duration_val else False)
+    is_completed = _watch_completed(
+        progress.position, duration_val, progress.completed
     )
     result = await db.execute(
         select(WatchProgress).where(
@@ -351,14 +361,9 @@ async def update_progress(
         watch_progress.position = progress.position
         if progress.duration:
             watch_progress.duration = int(progress.duration)
-        if progress.completed is not None:
-            watch_progress.completed = progress.completed
-        elif (progress.duration and progress.position >= int(progress.duration)) or (
-            watch_progress.duration and progress.position >= watch_progress.duration
-        ):
-            watch_progress.completed = True
-        else:
-            watch_progress.completed = False
+        watch_progress.completed = _watch_completed(
+            progress.position, watch_progress.duration, progress.completed
+        )
         await db.commit()
     else:
         watch_progress = WatchProgress(
@@ -384,17 +389,9 @@ async def update_progress(
                 watch_progress.position = progress.position
                 if progress.duration:
                     watch_progress.duration = int(progress.duration)
-                if progress.completed is not None:
-                    watch_progress.completed = progress.completed
-                elif (
-                    progress.duration and progress.position >= int(progress.duration)
-                ) or (
-                    watch_progress.duration
-                    and progress.position >= watch_progress.duration
-                ):
-                    watch_progress.completed = True
-                else:
-                    watch_progress.completed = False
+                watch_progress.completed = _watch_completed(
+                    progress.position, watch_progress.duration, progress.completed
+                )
                 await db.commit()
             else:
                 # The IntegrityError was NOT the (user, file) unique race —

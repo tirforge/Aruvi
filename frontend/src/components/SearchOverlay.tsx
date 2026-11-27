@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, CornerDownLeft, ArrowUpRight, Film } from 'lucide-react';
 import { useFiles, formatDuration, formatFileSize, type TelegramFile } from '../lib/api';
+import { titleOf } from '../lib/title';
 import { useAppStore } from '../lib/store';
 import { useFocusReturn } from '../lib/useFocusReturn';
 import AuthImage from './AuthImage';
@@ -216,7 +217,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                                             </span>
                                             <span className="min-w-0">
                                                 <span className="block truncate font-display text-[17px] leading-tight text-white">
-                                                    {file.file_name.replace(/\.[^.]+$/, '')}
+                                                    {titleOf(file.file_name)}
                                                 </span>
                                                 <span className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-dark-500 tnum">
                                                     <span className="capitalize">{file.file_type}</span>
