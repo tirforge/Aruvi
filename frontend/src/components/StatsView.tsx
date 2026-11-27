@@ -145,7 +145,7 @@ function MetricCard({ label, value, unit, sub, children }: {
 function CacheStat({ label, value }: { label: string; value: string }) {
     return (
         <div>
-            <dt className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-dark-600">{label}</dt>
+            <dt className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-dark-500">{label}</dt>
             <dd className="mt-1 font-mono text-[15px] text-dark-100 tnum">{value}</dd>
         </div>
     );
@@ -172,7 +172,7 @@ function PerVideoTable({ rows }: { rows: StatsCacheVideo[] }) {
                 <div className="overflow-x-auto">
                     <table className="w-full min-w-[760px] text-left">
                         <thead>
-                            <tr className="border-b border-white/[0.06] font-mono text-[10.5px] uppercase tracking-[0.12em] text-dark-600">
+                            <tr className="border-b border-white/[0.06] font-mono text-[10.5px] uppercase tracking-[0.12em] text-dark-500">
                                 <th className="px-5 py-2.5 font-normal">Message</th>
                                 <th className="px-3 py-2.5 font-normal">Chat</th>
                                 <th className="px-3 py-2.5 text-right font-normal">Backward</th>
@@ -193,7 +193,7 @@ function PerVideoTable({ rows }: { rows: StatsCacheVideo[] }) {
                                     <td className="px-3 py-2.5 text-dark-400">{v.chat_id}</td>
                                     <td className="px-3 py-2.5 text-right text-dark-200">
                                         {fmtMb(v.size_mb)}
-                                        <span className="text-dark-600"> / {fmtMb(v.max_mb)}</span>
+                                        <span className="text-dark-500"> / {fmtMb(v.max_mb)}</span>
                                     </td>
                                     <td className="px-3 py-2.5 text-right text-dark-300">
                                         {v.forward_max_mb > 0
@@ -252,6 +252,13 @@ export default function StatsView() {
             : '';
     const locked = !unlocked || Boolean(gateError) || notAdmin;
 
+    // Locking must also forget the payload (logs included) that was cached
+    // under the old secret. The effect runs after `password` clears, so the
+    // query is already disabled and cannot refetch on removal.
+    useEffect(() => {
+        if (!password) queryClient.removeQueries({ queryKey: ['stats'] });
+    }, [password, queryClient]);
+
     const unlock = (e: React.FormEvent) => {
         e.preventDefault();
         const value = draft.trim();
@@ -276,7 +283,6 @@ export default function StatsView() {
         } catch {
             // nothing to clear
         }
-        queryClient.removeQueries({ queryKey: ['stats'] });
         setPassword('');
         setDraft('');
         setPaused(false);
@@ -330,7 +336,7 @@ export default function StatsView() {
                     {notAdmin ? (
                         <div className="glass-panel w-full max-w-md p-7 text-center">
                             <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full border border-red-500/25 bg-red-500/10">
-                                <ShieldAlert className="h-5 w-5 text-red-400" />
+                                <ShieldAlert className="h-5 w-5 text-red-600 dark:text-red-400" />
                             </div>
                             <h2 className="display text-[24px] text-white">Administrators only</h2>
                             <p className="mt-1.5 text-[14.5px] leading-relaxed text-dark-400">
@@ -358,7 +364,7 @@ export default function StatsView() {
                                 id="stats-password"
                                 type="password"
                                 autoFocus
-                                autoComplete="current-password"
+                                autoComplete="off"
                                 value={draft}
                                 onChange={(e) => setDraft(e.target.value)}
                                 placeholder="••••••••"
@@ -366,13 +372,13 @@ export default function StatsView() {
                             />
 
                             {gateError && (
-                                <p className="mt-2 font-mono text-[12px] text-red-400">{gateError}</p>
+                                <p className="mt-2 font-mono text-[12px] text-red-600 dark:text-red-400">{gateError}</p>
                             )}
 
                             <button type="submit" className="btn-primary mt-4 w-full">
                                 Unlock
                             </button>
-                            <p className="mt-3 text-center font-mono text-[11px] text-dark-600">
+                            <p className="mt-3 text-center font-mono text-[11px] text-dark-500">
                                 Kept in this tab only · never stored on the server
                             </p>
                         </form>
@@ -420,11 +426,14 @@ export default function StatsView() {
     }
 
     const stats = data!;
-    const { cpu, ram, net, cache, disk, uptime_seconds: uptime, privileged } = stats;
+    const { cpu, ram, net, cache, disk, uptime_seconds: uptime, system_uptime_seconds: systemUptime, privileged } = stats;
     const cachePct = cache.max_mb > 0 ? pct((cache.size_mb / cache.max_mb) * 100) : 0;
     const cacheRequests = cache.hits + cache.misses;
     const hitRate = cacheRequests > 0 ? (cache.hits / cacheRequests) * 100 : 0;
     const updated = dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : '—';
+    // A refetch failure keeps the last payload; say so instead of pretending
+    // the numbers are current.
+    const stale = isError && Boolean(data);
 
     return (
         <div className="mx-auto w-full max-w-[1400px]">
@@ -436,7 +445,12 @@ export default function StatsView() {
                         System
                     </h1>
                     <p className="mt-2 font-mono text-[12.5px] text-dark-500 tnum">
-                        Live snapshot · updated {updated} · {history.length} samples
+                        {paused
+                            ? 'Paused snapshot'
+                            : stale
+                                ? 'Connection lost · showing the last sample'
+                                : 'Live snapshot'}{' '}
+                        · updated {updated} · {history.length} samples
                     </p>
                 </div>
 
@@ -444,10 +458,10 @@ export default function StatsView() {
                     <span className="inline-flex h-9 items-center gap-2 rounded-md border border-white/10 px-3 font-mono text-[11.5px] text-dark-400">
                         <span
                             className={`h-1.5 w-1.5 rounded-full ${
-                                paused ? 'bg-amber-400' : 'animate-pulse bg-emerald-400'
+                                stale || paused ? 'bg-amber-400' : 'animate-pulse bg-emerald-400'
                             }`}
                         />
-                        {paused ? 'Paused' : 'Live · 2s'}
+                        {stale ? 'Stale · retrying' : paused ? 'Paused' : 'Live · 2s'}
                     </span>
                     <button
                         onClick={() => setPaused((p) => !p)}
@@ -522,8 +536,10 @@ export default function StatsView() {
                             style={{ width: `${cachePct}%` }}
                         />
                     </div>
-                    <p className="mt-2 font-mono text-[10.5px] text-dark-600 tnum">
-                        {cachePct.toFixed(0)}% of {fmtMb(cache.max_mb)} cap
+                    <p className="mt-2 font-mono text-[10.5px] text-dark-500 tnum">
+                        {cache.max_mb > 0
+                            ? `${cachePct.toFixed(0)}% of ${fmtMb(cache.max_mb)} across ${cache.caches} ${cache.caches === 1 ? 'video' : 'videos'}`
+                            : 'No chunks cached yet'}
                     </p>
                 </MetricCard>
             </div>
@@ -540,14 +556,20 @@ export default function StatsView() {
                     </div>
 
                     <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
-                        <div className="font-mono text-[30px] leading-none text-white tnum">
-                            {fmtMb(cache.size_mb)}
-                            <span className="ml-1 text-[13px] text-dark-500">/ {fmtMb(cache.max_mb)}</span>
+                        <div>
+                            <div className="font-mono text-[30px] leading-none text-white tnum">
+                                {fmtMb(cache.size_mb)}
+                                <span className="ml-1 text-[13px] text-dark-500">/ {fmtMb(cache.max_mb)}</span>
+                            </div>
+                            <p className="mt-1.5 font-mono text-[10.5px] text-dark-500 tnum">
+                                {cache.caches} {cache.caches === 1 ? 'per-video cache' : 'per-video caches'} ·{' '}
+                                {fmtMb(cache.per_video_max_mb)} each
+                            </p>
                         </div>
                         <div className="text-right font-mono text-[11.5px] text-dark-500 tnum">
                             hit rate{' '}
                             <span className="text-[15px] text-white">{hitRate.toFixed(1)}%</span>
-                            <span className="ml-2 text-dark-600">{fmtCount(cacheRequests)} lookups</span>
+                            <span className="ml-2 text-dark-500">{fmtCount(cacheRequests)} lookups</span>
                         </div>
                     </div>
 
@@ -568,7 +590,7 @@ export default function StatsView() {
                     {cache.forward && (
                         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/10 bg-white/[0.02] px-4 py-3">
                             <div>
-                                <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-dark-600">
+                                <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-dark-500">
                                     Forward prebuffer
                                 </p>
                                 <p className="mt-1 font-mono text-[13px] text-dark-200 tnum">
@@ -586,21 +608,39 @@ export default function StatsView() {
                 </section>
 
                 <section className="glass-card p-5 sm:p-6">
-                    <p className="eyebrow">Host</p>
+                    <p className="eyebrow">Runtime</p>
                     <h2 className="display mt-1 text-[22px] text-white">The booth</h2>
 
                     <dl className="mt-5 space-y-4">
                         <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-3">
-                            <dt className="font-mono text-[11.5px] text-dark-500">Uptime</dt>
+                            <dt className="font-mono text-[11.5px] text-dark-500">App uptime</dt>
                             <dd className="font-mono text-[15px] text-dark-100 tnum">{fmtUptime(uptime)}</dd>
                         </div>
+                        {systemUptime != null && (
+                            <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-3">
+                                <dt className="font-mono text-[11.5px] text-dark-500">Machine uptime</dt>
+                                <dd className="font-mono text-[15px] text-dark-100 tnum">{fmtUptime(systemUptime)}</dd>
+                            </div>
+                        )}
                         <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-3">
                             <dt className="font-mono text-[11.5px] text-dark-500">Disk cache</dt>
-                            <dd className="font-mono text-[15px] text-dark-100 tnum">{fmtMb(disk.used_mb)}</dd>
+                            <dd className="font-mono text-[15px] text-dark-100 tnum">
+                                {fmtMb(disk.used_mb)}
+                                <span className="text-dark-500"> / {fmtMb(disk.max_mb)}</span>
+                            </dd>
                         </div>
                         <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-3">
                             <dt className="font-mono text-[11.5px] text-dark-500">Free disk</dt>
-                            <dd className="font-mono text-[15px] text-dark-100 tnum">{disk.available_gb} GB</dd>
+                            <dd className="font-mono text-[15px] text-dark-100 tnum">
+                                {disk.total_gb > 0 ? (
+                                    <>
+                                        {disk.free_gb.toFixed(1)}
+                                        <span className="text-dark-500"> / {disk.total_gb.toFixed(1)} GB</span>
+                                    </>
+                                ) : (
+                                    <span className="text-dark-500">—</span>
+                                )}
+                            </dd>
                         </div>
                         <div className="flex items-baseline justify-between gap-3">
                             <dt className="font-mono text-[11.5px] text-dark-500">Service</dt>
@@ -608,9 +648,9 @@ export default function StatsView() {
                         </div>
                     </dl>
 
-                    <p className="mt-6 font-mono text-[11px] leading-relaxed text-dark-600">
+                    <p className="mt-6 font-mono text-[11px] leading-relaxed text-dark-500">
                         The chunk cache is per-video RAM. Backward holds what you have already
-                        watched; forward is the read-ahead buffer.
+                        watched; forward is the read-ahead buffer. Disk cache is the cold tier.
                     </p>
                 </section>
             </div>
@@ -620,7 +660,7 @@ export default function StatsView() {
                 <PerVideoTable rows={cache.per_video} />
             ) : (
                 <section className="glass-card mt-3 flex items-start gap-3 p-5">
-                    <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                    <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
                     <div>
                         <p className="text-[15px] text-white">Logs and per-stream cache are restricted</p>
                         <p className="mt-1 text-[14px] leading-relaxed text-dark-400">
@@ -681,6 +721,9 @@ export default function StatsView() {
 
                 <div
                     ref={logRef}
+                    role="log"
+                    aria-label="Streamer log"
+                    aria-live="off"
                     onScroll={() => {
                         const el = logRef.current;
                         if (!el) return;
@@ -699,12 +742,12 @@ export default function StatsView() {
                                 : 'No lines match this filter.'}
                         </p>
                     ) : (
-                        filteredLogs.slice(-300).map((line, i) => {
+                        filteredLogs.map((line, i) => {
                             const level = levelOf(line);
                             const color = level === 'error'
-                                ? 'text-red-400'
+                                ? 'text-red-600 dark:text-red-400'
                                 : level === 'warn'
-                                    ? 'text-amber-400'
+                                    ? 'text-amber-700 dark:text-amber-400'
                                     : 'text-dark-300';
                             return (
                                 <div key={`${i}-${line.slice(0, 32)}`} className={`whitespace-pre-wrap break-words ${color}`}>

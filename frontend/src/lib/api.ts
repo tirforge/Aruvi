@@ -610,6 +610,8 @@ max_mb: number;
 hits: number;
 misses: number;
 evictions: number;
+caches: number;
+per_video_max_mb: number;
 per_video: StatsCacheVideo[];
 forward: {
 total_prebuffer_mb: number;
@@ -624,12 +626,27 @@ cpu: number;
 ram: { total_gb: number; used_gb: number; percent: number };
 net: { rx_mbps: number; tx_mbps: number };
 cache: StatsCache;
-disk: { used_mb: number; available_gb: number };
+disk: {
+used_mb: number;
+max_mb: number;
+free_gb: number;
+total_gb: number;
+available_gb: number;
+};
 uptime_seconds: number;
+system_uptime_seconds: number | null;
 history: StatsHistoryPoint[];
 logs: string[];
 privileged: boolean;
 }
+
+// A 403 (wrong password / not an admin) or 503 (DEBUG_PASSWORD unset) will
+// not fix itself by polling; a network blip or 5xx will, so keep the gauge
+// live through those and stop only on the permanent ones.
+const permanentStatsError = (error: unknown): boolean => {
+const status = (error as { response?: { status?: number } } | null)?.response?.status;
+return status === 403 || status === 503;
+};
 
 export const useStats = (enabled: boolean, paused: boolean, password: string) => {
 return useQuery<SystemStats>({
@@ -644,16 +661,18 @@ return data;
 },
 enabled: enabled && password.length > 0,
 // The Stats room is a live gauge: poll while it is open, stop when paused
-// or when the user navigates away. A rejected password stops the timer too,
-// so a locked room cannot hammer the endpoint.
+// or when the room is locked. A rejected password stops the timer too, so a
+// locked room cannot hammer the endpoint.
 refetchInterval: (query) => {
-if (paused || query.state.error) return false;
+if (paused || permanentStatsError(query.state.error)) return false;
 return 2000;
 },
 refetchOnWindowFocus: false,
 staleTime: 0,
-// A wrong password is not a transient failure.
-retry: false,
+retry: (failureCount, error) => {
+if (permanentStatsError(error)) return false;
+return failureCount < 2;
+},
 });
 };
 

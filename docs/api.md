@@ -155,7 +155,8 @@ The Stats room in the web app reads this. Two locks, deliberately separate:
 2. the `DEBUG_PASSWORD` from `.env`, sent in `X-Stats-Password`.
 
 `Authorization` already carries the JWT, so the password uses its own header.
-A bare `Authorization: Bearer $DEBUG_PASSWORD` is also accepted for scripts.
+Both are required: the JWT proves *who* you are, the env password proves the
+operator opened the booth.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -171,6 +172,21 @@ curl -H "Authorization: Bearer $TOKEN" \
      -H "X-Stats-Password: $DEBUG_PASSWORD" \
      http://localhost:7680/api/stats
 ```
+
+Payload highlights (Linux):
+
+| Field | Meaning |
+|-------|---------|
+| `cpu` | Percent of all cores, from cgroup `cpu.stat` usage over a monotonic interval |
+| `ram` | `total_gb` / `used_gb` / `percent` from cgroup accounting, falling back to `/proc/meminfo` (`MemTotal` − `MemAvailable`) |
+| `net` | `rx_mbps` / `tx_mbps`, summed over real interfaces from `/proc/net/dev` |
+| `cache` | RAM chunk cache: `chunks`, `size_mb`, `max_mb` (sum of per-video caps), `hits`, `misses`, `evictions`, `caches`, `per_video_max_mb`, `per_video[]`, `forward` |
+| `disk` | `used_mb` (cold tier), `max_mb` (`DISK_CACHE_MAX_BYTES`), `free_gb` / `total_gb` for the cache filesystem, `available_gb` (legacy alias of `free_gb`) |
+| `uptime_seconds` | Time since the Aruvi process started |
+| `system_uptime_seconds` | Machine uptime from `/proc/uptime`; `null` off Linux |
+| `history` | Last 60 `{cpu, ram, rx, tx}` samples for the sparklines |
+| `logs` | Streamer log ring (500 lines) |
+| `privileged` | Always `true` on this endpoint |
 
 ---
 

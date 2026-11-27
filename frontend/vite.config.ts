@@ -1,16 +1,21 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { fileURLToPath } from 'node:url'
+
+// `__dirname` is not available under Vite's native config loader; derive the
+// project root from the module URL instead.
+const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
+      '@': path.resolve(rootDir, 'src'),
     },
   },
   build: {
-    outDir: path.resolve(__dirname, '../backend/app/static'),
+    outDir: path.resolve(rootDir, '../backend/app/static'),
     emptyOutDir: false,
   },
   server: {

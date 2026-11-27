@@ -647,27 +647,46 @@ export default function FileBrowser() {
                             <Menu className="h-5 w-5" />
                         </button>
 
-                        <nav className="hidden min-w-0 items-center gap-0.5 overflow-hidden sm:flex" aria-label="Breadcrumb">
-                            {breadcrumbs.map((crumb, index) => (
-                                <div key={crumb.id || 'root'} className="flex min-w-0 items-center">
-                                    {index > 0 && <ChevronRight className="mx-1 h-3.5 w-3.5 shrink-0 text-dark-600" />}
-                                    <button
-                                        onClick={() => navigateToBreadcrumb(index)}
-                                        className={`flex items-center gap-1.5 truncate rounded px-1.5 py-1 font-mono text-[12.5px] transition-colors ${
-                                            index === breadcrumbs.length - 1
-                                                ? 'text-dark-200'
-                                                : 'text-dark-500 hover:text-white'
-                                        }`}
-                                    >
-                                        {index === 0 && <Home className="h-3.5 w-3.5 shrink-0" />}
-                                        <span className="truncate">{crumb.name}</span>
-                                    </button>
-                                </div>
-                            ))}
-                        </nav>
+                        {activeSection === 'stats' ? (
+                            // The System room is not a folder: show where you are
+                            // instead of the stale folder breadcrumb, and keep a
+                            // one-click way back to the catalogue.
+                            <nav className="hidden min-w-0 items-center gap-0.5 overflow-hidden sm:flex" aria-label="Breadcrumb">
+                                <button
+                                    onClick={() => { navigateToFolder(null); setActiveSection('files'); }}
+                                    className="flex items-center gap-1.5 truncate rounded px-1.5 py-1 font-mono text-[12.5px] text-dark-500 transition-colors hover:text-white"
+                                >
+                                    <Home className="h-3.5 w-3.5 shrink-0" />
+                                    <span className="truncate">My Files</span>
+                                </button>
+                                <ChevronRight className="mx-1 h-3.5 w-3.5 shrink-0 text-dark-600" />
+                                <span className="truncate rounded px-1.5 py-1 font-mono text-[12.5px] text-dark-200">
+                                    System
+                                </span>
+                            </nav>
+                        ) : (
+                            <nav className="hidden min-w-0 items-center gap-0.5 overflow-hidden sm:flex" aria-label="Breadcrumb">
+                                {breadcrumbs.map((crumb, index) => (
+                                    <div key={crumb.id || 'root'} className="flex min-w-0 items-center">
+                                        {index > 0 && <ChevronRight className="mx-1 h-3.5 w-3.5 shrink-0 text-dark-600" />}
+                                        <button
+                                            onClick={() => navigateToBreadcrumb(index)}
+                                            className={`flex items-center gap-1.5 truncate rounded px-1.5 py-1 font-mono text-[12.5px] transition-colors ${
+                                                index === breadcrumbs.length - 1
+                                                    ? 'text-dark-200'
+                                                    : 'text-dark-500 hover:text-white'
+                                            }`}
+                                        >
+                                            {index === 0 && <Home className="h-3.5 w-3.5 shrink-0" />}
+                                            <span className="truncate">{crumb.name}</span>
+                                        </button>
+                                    </div>
+                                ))}
+                            </nav>
+                        )}
 
                         <span className="font-mono text-[12.5px] text-dark-500 sm:hidden">
-                            {breadcrumbs[breadcrumbs.length - 1]?.name}
+                            {activeSection === 'stats' ? 'System' : breadcrumbs[breadcrumbs.length - 1]?.name}
                         </span>
                     </div>
 
@@ -704,7 +723,7 @@ export default function FileBrowser() {
                             </button>
                         )}
 
-                        {clipboard && (clipboard.files.length > 0 || clipboard.folders.length > 0) && (
+                        {activeSection !== 'stats' && clipboard && (clipboard.files.length > 0 || clipboard.folders.length > 0) && (
                             <button onClick={handlePaste} className="btn-secondary h-9 px-3 text-[14px]">
                                 <Clipboard className="h-4 w-4" />
                                 <span className="hidden sm:inline">Paste</span>
