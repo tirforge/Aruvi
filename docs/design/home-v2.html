@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Aruvi — home</title>
+<style>
+  :root{
+    --ink:#08090a;
+    --ink-1:#0d0f11;
+    --ink-2:#141719;
+    --ink-3:#1c2023;
+    --paper:#f2efe9;
+    --paper-2:#c9c4b9;
+    --muted:#8c877d;
+    --line:rgba(242,239,233,.10);
+    --line-2:rgba(242,239,233,.18);
+    --blue:#3d8bff;
+    --serif:"Palatino Linotype",Palatino,"Iowan Old Style",Georgia,serif;
+    --sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--ink);color:var(--paper);
+    font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  .app{display:flex;min-height:100vh}
+
+  /* ---------------- rail ---------------- */
+  .rail{width:72px;flex:none;background:var(--ink-1);border-right:1px solid var(--line);
+    position:sticky;top:0;height:100vh;display:flex;flex-direction:column;align-items:center;
+    padding:18px 0 14px;position:relative}
+  /* signature: sprocket perforations down the edge of the rail */
+  .rail::after{content:"";position:absolute;right:0;top:0;bottom:0;width:6px;
+    background-image:repeating-linear-gradient(to bottom,
+      rgba(242,239,233,.13) 0 9px, transparent 9px 26px)}
+  .mark{width:34px;height:34px;object-fit:contain;margin-bottom:22px;
+    background:#101114}
+  .rail nav{display:flex;flex-direction:column;gap:4px;width:100%;align-items:center}
+  .rail .ico{position:relative;width:44px;height:40px;display:grid;place-items:center;
+    color:var(--muted);border-radius:8px}
+  .rail .ico:hover{color:var(--paper);background:rgba(242,239,233,.05)}
+  .rail .ico.on{color:var(--paper)}
+  .rail .ico.on::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:2px;
+    background:var(--blue);border-radius:2px}
+  .rail .ico svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;
+    stroke-linecap:round;stroke-linejoin:round}
+  .rail .grow{flex:1}
+  .rail .who{width:32px;height:32px;border-radius:50%;border:1px solid var(--line-2);
+    display:grid;place-items:center;font-size:12px;color:var(--paper-2);margin-top:10px}
+
+  /* ---------------- content ---------------- */
+  main{flex:1;min-width:0}
+  .hero{position:relative;height:640px;overflow:hidden;background:var(--ink-2)}
+  .hero .still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+    filter:saturate(.72) brightness(.78) contrast(1.02)}
+  .hero .scrim{position:absolute;inset:0;
+    background:
+      linear-gradient(90deg,var(--ink) 0%,rgba(8,9,10,.92) 26%,rgba(8,9,10,.35) 62%,rgba(8,9,10,.15) 100%),
+      linear-gradient(0deg,var(--ink) 0%,rgba(8,9,10,.2) 38%,rgba(8,9,10,.45) 100%)}
+  .hero .inner{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:space-between;
+    gap:40px;padding:0 56px 48px}
+  .hero .copy{max-width:720px}
+  .kicker{font-size:12px;color:var(--muted);margin-bottom:10px}
+  h1{margin:0;font-family:var(--serif);font-weight:400;font-size:66px;line-height:1.02;
+    letter-spacing:-.015em}
+  .meta{display:flex;align-items:center;gap:12px;margin-top:14px;font-family:var(--mono);
+    font-size:11.5px;color:var(--paper-2);font-variant-numeric:tabular-nums}
+  .meta i{width:3px;height:3px;border-radius:50%;background:var(--muted);display:inline-block}
+  .prog{max-width:300px;margin-top:22px}
+  .prog .bar{height:2px;background:rgba(242,239,233,.18);overflow:hidden}
+  .prog .bar b{display:block;height:100%;width:42%;background:var(--blue)}
+  .prog p{margin:7px 0 0;font-family:var(--mono);font-size:11px;color:var(--muted);
+    font-variant-numeric:tabular-nums}
+  .acts{display:flex;align-items:center;gap:22px;margin-top:26px}
+  .btn{display:inline-flex;align-items:center;gap:9px;background:var(--paper);color:var(--ink);
+    border:0;border-radius:6px;padding:11px 20px;font-size:13.5px;font-weight:500;cursor:pointer}
+  .btn svg{width:14px;height:14px;fill:currentColor}
+  .quiet{font-size:13px;color:var(--paper-2);border-bottom:1px solid var(--line-2);padding-bottom:2px}
+  .quiet:hover{color:var(--paper);border-color:var(--paper-2)}
+
+  /* up next — the one rich side object */
+  .next{width:300px;flex:none;border:1px solid var(--line);background:rgba(13,15,17,.9);
+    border-radius:10px;overflow:hidden}
+  .next .hd{padding:12px 14px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+  .next .it{display:flex;gap:12px;padding:12px 14px;align-items:center}
+  .next .it + .it{border-top:1px solid var(--line)}
+  .next .it img{width:62px;height:35px;object-fit:cover;border-radius:3px;filter:saturate(.8)}
+  .next .it .t{font-size:12.5px;color:var(--paper)}
+  .next .it .s{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:3px;
+    font-variant-numeric:tabular-nums}
+
+  /* ---------------- sections ---------------- */
+  .sec{padding:0 56px}
+  .sec .head{display:flex;align-items:baseline;justify-content:space-between;gap:24px;
+    margin:52px 0 18px}
+  .sec h2{margin:0;font-family:var(--serif);font-weight:400;font-size:27px;letter-spacing:-.01em}
+  .sec .head > div{display:flex;align-items:baseline;gap:12px}
+  .sec .count{font-family:var(--mono);font-size:11px;color:var(--muted);margin-left:12px;
+    font-variant-numeric:tabular-nums}
+  .sec .all{font-size:12px;color:var(--muted)}
+  .sec .all:hover{color:var(--paper)}
+
+  /* the wall — asymmetric mosaic, not a rail */
+  .wall{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:196px;gap:10px}
+  .frame{position:relative;overflow:hidden;border-radius:6px;background:var(--ink-2);
+    border:1px solid rgba(242,239,233,.06)}
+  .frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+    filter:saturate(.8) brightness(.86);transition:filter .2s ease}
+  .frame:hover img{filter:saturate(.95) brightness(.95)}
+  .frame .cap{position:absolute;left:0;right:0;bottom:0;padding:14px;
+    background:linear-gradient(0deg,rgba(8,9,10,.88) 0%,rgba(8,9,10,.25) 70%,transparent 100%)}
+  .frame .t{font-family:var(--serif);font-size:16px;line-height:1.15}
+  .frame .s{font-family:var(--mono);font-size:10px;color:var(--paper-2);margin-top:4px;
+    font-variant-numeric:tabular-nums}
+  .frame.big{grid-column:span 2;grid-row:span 2}
+  .frame.big .t{font-size:23px}
+  .frame .pbar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(0,0,0,.5)}
+  .frame .pbar b{display:block;height:100%;background:var(--blue)}
+
+  /* programme list */
+  .prog-list{display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
+  .prow{display:grid;grid-template-columns:30px 88px 1fr auto;align-items:center;gap:14px;
+    padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+  .prow:hover .pt{color:#fff}
+  .prow .n{font-family:var(--mono);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .prow img{width:88px;height:50px;object-fit:cover;border-radius:3px;filter:saturate(.8) brightness(.9)}
+  .prow .pt{font-family:var(--serif);font-size:16px;line-height:1.2;color:var(--paper-2)}
+  .prow .pf{font-size:11px;color:var(--muted);margin-top:3px}
+  .prow .pm{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-align:right;
+    font-variant-numeric:tabular-nums;line-height:1.7}
+  .prow .pm b{display:block;color:var(--paper-2);font-weight:400}
+
+  .foot{display:flex;justify-content:space-between;padding:34px 56px 44px;margin-top:24px;
+    border-top:1px solid var(--line);font-family:var(--mono);font-size:10.5px;color:var(--muted);
+    font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <img class="mark" src="../../frontend/src/assets/logo.png" alt="Aruvi" />
+    <nav>
+      <a class="ico on" href="#" title="Home">
+        <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>
+      </a>
+      <a class="ico" href="#" title="Library">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M7.5 4v16M16.5 4v16M3 9.5h4.5M16.5 9.5H21M3 14.5h4.5M16.5 14.5H21"/></svg>
+      </a>
+      <a class="ico" href="#" title="Recently added">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
+      </a>
+      <a class="ico" href="#" title="Continue watching">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/></svg>
+      </a>
+      <a class="ico" href="#" title="Search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+      </a>
+      <a class="ico" href="#" title="Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"/></svg>
+      </a>
+    </nav>
+    <div class="grow"></div>
+    <a class="ico" href="#" title="Logout">
+      <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>
+    </a>
+    <div class="who">T</div>
+  </aside>
+
+  <main>
+    <section class="hero">
+      <img class="still" src="https://picsum.photos/seed/reel71/1800/1200" alt="" />
+      <div class="scrim"></div>
+      <div class="inner">
+        <div class="copy">
+          <div class="kicker">Now showing</div>
+          <h1>Dune: Part Two</h1>
+          <div class="meta">
+            <span>2h 46m</span><i></i><span>14.2 GB</span><i></i><span>Video</span><i></i><span>Added 12 Nov</span>
+          </div>
+          <div class="prog">
+            <div class="bar"><b></b></div>
+            <p>42% watched · 1h 09m of 2h 46m</p>
+          </div>
+          <div class="acts">
+            <button class="btn">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              Resume
+            </button>
+            <a class="quiet" href="#">All films</a>
+          </div>
+        </div>
+
+        <div class="next">
+          <div class="hd">Up next</div>
+          <div class="it">
+            <img src="https://picsum.photos/seed/reel72/160/90" alt="" />
+            <div><div class="t">Oppenheimer</div><div class="s">2h 59m · 42%</div></div>
+          </div>
+          <div class="it">
+            <img src="https://picsum.photos/seed/reel73/160/90" alt="" />
+            <div><div class="t">The Bear — S03E04</div><div class="s">28m · 12%</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="head">
+        <div><h2>The wall</h2><span class="count">18 recent</span></div>
+        <a class="all" href="#">Browse library</a>
+      </div>
+      <div class="wall">
+        <a class="frame big" href="#">
+          <img src="https://picsum.photos/seed/reel74/900/700" alt="" />
+          <div class="cap"><div class="t">Interstellar</div><div class="s">2h 49m · 71% watched</div></div>
+          <div class="pbar"><b style="width:71%"></b></div>
+        </a>
+        <a class="frame" href="#"><img src="https://picsum.photos/seed/reel75/600/400" alt=""><div class="cap"><div class="t">Blade Runner 2049</div><div class="s">2h 44m</div></div></a>
+        <a class="frame" href="#"><img src="https://picsum.photos/seed/reel76/600/400" alt=""><div class="cap"><div class="t">Parasite</div><div class="s">2h 12m</div></div></a>
+        <a class="frame" href="#"><img src="https://picsum.photos/seed/reel77/600/400" alt=""><div class="cap"><div class="t">Heat</div><div class="s">2h 50m</div></div></a>
+        <a class="frame" href="#"><img src="https://picsum.photos/seed/reel78/600/400" alt=""><div class="cap"><div class="t">Arrival</div><div class="s">1h 56m</div></div></a>
+        <a class="frame" href="#"><img src="https://picsum.photos/seed/reel79/600/400" alt=""><div class="cap"><div class="t">Whiplash</div><div class="s">1h 47m</div></div></a>
+        <a class="frame" href="#"><img src="https://picsum.photos/seed/reel80/600/400" alt=""><div class="cap"><div class="t">The Godfather</div><div class="s">2h 55m</div></div></a>
+        <a class="frame" href="#"><img src="https://picsum.photos/seed/reel81/600/400" alt=""><div class="cap"><div class="t">Sicario</div><div class="s">2h 01m</div></div></a>
+        <a class="frame" href="#"><img src="https://picsum.photos/seed/reel82/600/400" alt=""><div class="cap"><div class="t">The Batman</div><div class="s">2h 56m</div></div></a>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="head">
+        <div><h2>New to the library</h2><span class="count">6 films</span></div>
+        <a class="all" href="#">See all</a>
+      </div>
+      <div class="prog-list">
+        <a class="prow" href="#"><span class="n">01</span><img src="https://picsum.photos/seed/reel83/200/120" alt=""><span><span class="pt">Past Lives</span><span class="pf">Films</span></span><span class="pm"><b>1h 46m</b>5.4 GB</span></a>
+        <a class="prow" href="#"><span class="n">02</span><img src="https://picsum.photos/seed/reel84/200/120" alt=""><span><span class="pt">Poor Things</span><span class="pf">Films</span></span><span class="pm"><b>2h 21m</b>7.8 GB</span></a>
+        <a class="prow" href="#"><span class="n">03</span><img src="https://picsum.photos/seed/reel85/200/120" alt=""><span><span class="pt">Anatomy of a Fall</span><span class="pf">Films</span></span><span class="pm"><b>2h 31m</b>8.2 GB</span></a>
+        <a class="prow" href="#"><span class="n">04</span><img src="https://picsum.photos/seed/reel86/200/120" alt=""><span><span class="pt">The Zone of Interest</span><span class="pf">Films</span></span><span class="pm"><b>1h 45m</b>5.1 GB</span></a>
+        <a class="prow" href="#"><span class="n">05</span><img src="https://picsum.photos/seed/reel87/200/120" alt=""><span><span class="pt">ShÅgun — S01E01</span><span class="pf">Series</span></span><span class="pm"><b>1h 10m</b>2.6 GB</span></a>
+        <a class="prow" href="#"><span class="n">06</span><img src="https://picsum.photos/seed/reel88/200/120" alt=""><span><span class="pt">Perfect Days</span><span class="pf">Films</span></span><span class="pm"><b>2h 05m</b>6.3 GB</span></a>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>Aruvi · private library</span>
+      <span>126 films · 1.84 TB</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>
+
