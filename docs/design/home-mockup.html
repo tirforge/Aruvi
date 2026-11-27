@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Aruvi — home mockup</title>
+<style>
+  :root{
+    --bg:#0b0c0e; --s1:#131518; --s2:#1a1d22; --s3:#22262c;
+    --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.14);
+    --text:#f2f3f5; --muted:#8a929f; --dim:#6b7280;
+    --blue:#3d8bff; --blue-deep:#1f6feb;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .app{display:flex;min-height:100vh}
+
+  /* ---------- sidebar ---------- */
+  .side{width:240px;flex:none;background:var(--s1);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;padding:22px 20px 18px}
+  .brand img{width:30px;height:30px;object-fit:contain}
+  .brand b{font-size:16px;letter-spacing:-.01em}
+  nav{padding:6px 12px;display:flex;flex-direction:column;gap:2px}
+  nav a{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;
+    color:var(--muted);text-decoration:none;font-size:13.5px}
+  nav a.on{background:rgba(255,255,255,.06);color:#fff;box-shadow:inset 2px 0 0 var(--blue)}
+  nav a svg{width:17px;height:17px;opacity:.85}
+  .side .grow{flex:1}
+  .storage{margin:12px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--s2)}
+  .storage .k{font-size:11.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+  .storage .v{font-size:18px;font-weight:600;margin-top:6px}
+  .storage .s{font-size:11px;color:var(--dim);margin-top:2px}
+  .foot{border-top:1px solid var(--line);padding:12px}
+  .foot a{display:flex;gap:10px;align-items:center;color:var(--muted);text-decoration:none;
+    font-size:13px;padding:8px 10px;border-radius:8px}
+
+  /* ---------- main ---------- */
+  main{flex:1;min-width:0}
+  header{height:60px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 24px;border-bottom:1px solid var(--line);background:rgba(11,12,14,.96);
+    position:sticky;top:0;z-index:5}
+  .hleft{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:13px}
+  .hleft .burger{width:18px;height:18px}
+  .crumb{color:#fff;font-weight:500}
+  .hright{display:flex;align-items:center;gap:8px}
+  .iconbtn{width:30px;height:30px;border-radius:7px;border:1px solid var(--line);
+    background:var(--s2);display:grid;place-items:center;color:var(--muted)}
+  .iconbtn.on{background:var(--blue-deep);border-color:transparent;color:#fff}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;height:470px;overflow:hidden;background:var(--s2)}
+  .hero img.bd{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.85) brightness(.8)}
+  .scrim{position:absolute;inset:0;
+    background:
+      linear-gradient(90deg,rgba(11,12,14,.96) 0%,rgba(11,12,14,.86) 38%,rgba(11,12,14,.25) 72%,rgba(11,12,14,.55) 100%),
+      linear-gradient(0deg,var(--bg) 0%,rgba(11,12,14,.15) 42%,rgba(11,12,14,.35) 100%)}
+  .hero .inner{position:absolute;inset:0;display:flex;align-items:flex-end;
+    padding:0 40px 34px}
+  .hero .max{max-width:640px}
+  .ticks{width:38px;height:1px;background-image:repeating-linear-gradient(to right,rgba(255,255,255,.28) 0 6px,transparent 6px 14px)}
+  .eyebrow{display:flex;align-items:center;gap:12px;color:#93bafd;font-size:12px;font-weight:500;margin-bottom:12px}
+  h1{margin:0;font-size:46px;line-height:1.05;letter-spacing:-.02em;font-weight:600}
+  .meta{display:flex;align-items:center;gap:10px;color:#b4bac4;font-size:13.5px;margin-top:12px;
+    font-variant-numeric:tabular-nums}
+  .dot{width:3px;height:3px;border-radius:50%;background:#4e5560}
+  .prog{max-width:360px;margin-top:20px}
+  .bar{height:3px;border-radius:99px;background:rgba(255,255,255,.2);overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+  .prog p{margin:6px 0 0;font-size:11.5px;color:#b4bac4;font-variant-numeric:tabular-nums}
+  .actions{display:flex;gap:8px;margin-top:22px}
+  .btn{display:inline-flex;align-items:center;gap:8px;border-radius:8px;padding:10px 18px;
+    font-size:13.5px;font-weight:500;border:1px solid transparent;cursor:pointer}
+  .btn.p{background:var(--blue-deep);color:#fff}
+  .btn.s{background:rgba(255,255,255,.08);color:#fff;border-color:var(--line)}
+  .btn svg{width:15px;height:15px}
+
+  /* ---------- rails ---------- */
+  .rails{padding-bottom:48px}
+  .rail{margin-top:30px}
+  .rail:first-child{margin-top:24px}
+  .rhead{display:flex;align-items:baseline;justify-content:space-between;padding:0 40px;margin-bottom:12px}
+  .rhead h2{margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em}
+  .rhead .n{font-size:11.5px;color:var(--dim);margin-left:10px;font-variant-numeric:tabular-nums}
+  .rhead .all{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:3px}
+  .row{display:flex;gap:14px;padding:0 40px;overflow:hidden}
+  .card{width:214px;flex:none}
+  .thumb{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;
+    border:1px solid var(--line);background:var(--s2)}
+  .thumb img{width:100%;height:100%;object-fit:cover;filter:saturate(.9)}
+  .thumb .dur{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.78);
+    border-radius:3px;padding:1px 5px;font-size:10.5px;font-variant-numeric:tabular-nums}
+  .thumb .pbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.55)}
+  .thumb .pbar i{display:block;height:100%;background:var(--blue)}
+  .card .t{margin:8px 0 0;font-size:13px;color:#e6e8eb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .m{margin:2px 0 0;font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .folder .thumb{display:grid;place-items:center}
+  .folder svg{width:26px;height:26px;color:#8a929f}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <img src="../../frontend/src/assets/logo.png" alt="" />
+      <b>Aruvi</b>
+    </div>
+    <nav>
+      <a class="on" href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        Home
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M17 9h4M3 15h4M17 15h4"/></svg>
+        Movies
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        Recently added
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="m10 8.5 6 3.5-6 3.5z"/></svg>
+        Continue watching
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        Browse files
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        Search movies
+      </a>
+    </nav>
+    <div class="grow"></div>
+    <div class="storage">
+      <div class="k">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+        Storage
+      </div>
+      <div class="v">1.84 TB</div>
+      <div class="s">Telegram · unlimited</div>
+    </div>
+    <div class="foot">
+      <a href="#">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>
+        Logout
+      </a>
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <div class="hleft">
+        <svg class="burger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span class="crumb">Home</span>
+      </div>
+      <div class="hright">
+        <div class="iconbtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+        </div>
+        <div class="iconbtn on">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        </div>
+        <div class="iconbtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        </div>
+      </div>
+    </header>
+
+    <section class="hero">
+      <img class="bd" src="https://picsum.photos/seed/arrakis/1800/1000" alt="" />
+      <div class="scrim"></div>
+      <div class="inner">
+        <div class="max">
+          <div class="eyebrow"><span class="ticks"></span>Continue watching</div>
+          <h1>Dune: Part Two</h1>
+          <div class="meta">
+            <span>2h 46m</span><span class="dot"></span>
+            <span>14.2 GB</span><span class="dot"></span>
+            <span>Video</span>
+          </div>
+          <div class="prog">
+            <div class="bar"><i style="width:42%"></i></div>
+            <p>42% watched · 1h 09m of 2h 46m</p>
+          </div>
+          <div class="actions">
+            <button class="btn p">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              Resume
+            </button>
+            <button class="btn s">
+              View all
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="rails">
+      <section class="rail">
+        <div class="rhead"><div><h2 style="display:inline">Continue watching</h2><span class="n">4</span></div><div class="all">View all ›</div></div>
+        <div class="row">
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/one/440/248"><span class="dur">1:52:10</span><div class="pbar"><i style="width:42%"></i></div></div><p class="t">Oppenheimer</p><p class="m">42% · 8.1 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/two/440/248"><span class="dur">2:18:44</span><div class="pbar"><i style="width:71%"></i></div></div><p class="t">Interstellar</p><p class="m">71% · 11.4 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/three/440/248"><span class="dur">0:48:02</span><div class="pbar"><i style="width:12%"></i></div></div><p class="t">The Bear — S03E04</p><p class="m">12% · 1.2 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/four/440/248"><span class="dur">2:09:00</span><div class="pbar"><i style="width:63%"></i></div></div><p class="t">Blade Runner 2049</p><p class="m">63% · 9.8 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/five/440/248"><span class="dur">1:36:12</span><div class="pbar"><i style="width:28%"></i></div></div><p class="t">Arrival</p><p class="m">28% · 6.4 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/six/440/248"><span class="dur">2:01:30</span><div class="pbar"><i style="width:55%"></i></div></div><p class="t">Sicario</p><p class="m">55% · 7.2 GB</p></div>
+        </div>
+      </section>
+
+      <section class="rail">
+        <div class="rhead"><div><h2 style="display:inline">Recently added</h2><span class="n">18</span></div><div class="all">View all ›</div></div>
+        <div class="row">
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/seven/440/248"><span class="dur">2:14:00</span></div><p class="t">The Batman</p><p class="m">12.8 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/eight/440/248"><span class="dur">1:58:20</span></div><p class="t">Whiplash</p><p class="m">5.9 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/nine/440/248"><span class="dur">2:32:05</span></div><p class="t">The Godfather</p><p class="m">13.1 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/ten/440/248"><span class="dur">1:41:40</span></div><p class="t">Everything Everywhere</p><p class="m">6.7 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/eleven/440/248"><span class="dur">2:07:18</span></div><p class="t">Parasite</p><p class="m">7.4 GB</p></div>
+          <div class="card"><div class="thumb"><img src="https://picsum.photos/seed/twelve/440/248"><span class="dur">1:47:00</span></div><p class="t">Heat</p><p class="m">6.1 GB</p></div>
+        </div>
+      </section>
+
+      <section class="rail">
+        <div class="rhead"><div><h2 style="display:inline">Folders</h2><span class="n">5</span></div><div class="all">View all ›</div></div>
+        <div class="row">
+          <div class="card folder"><div class="thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><p class="t">Films</p><p class="m">86 files</p></div>
+          <div class="card folder"><div class="thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><p class="t">Series</p><p class="m">34 files</p></div>
+          <div class="card folder"><div class="thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><p class="t">Tamil</p><p class="m">51 files</p></div>
+          <div class="card folder"><div class="thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><p class="t">Documentaries</p><p class="m">19 files</p></div>
+          <div class="card folder"><div class="thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><p class="t">Music</p><p class="m">212 files</p></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

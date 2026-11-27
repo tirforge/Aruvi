@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Aruvi — sign in</title>
+<style>
+  :root{
+    --ink:#08090a;--ink-1:#0d0f11;--ink-2:#141719;
+    --paper:#f2efe9;--paper-2:#c9c4b9;--muted:#8c877d;
+    --line:rgba(242,239,233,.10);--line-2:rgba(242,239,233,.18);
+    --blue:#3d8bff;
+    --serif:"Palatino Linotype",Palatino,"Iowan Old Style",Georgia,serif;
+    --sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--ink);color:var(--paper);font-family:var(--sans);
+    display:grid;place-items:center;-webkit-font-smoothing:antialiased}
+  .wrap{width:420px}
+
+  .ticket{position:relative;background:var(--ink-1);border:1px solid var(--line);
+    border-radius:10px}
+  /* perforated edges */
+  .ticket::before,.ticket::after{content:"";position:absolute;left:10px;right:10px;height:8px;
+    background-image:radial-gradient(circle,var(--ink) 3px,transparent 3.4px);
+    background-size:14px 14px}
+  .ticket::before{top:-4px;background-position:0 -7px}
+  .ticket::after{bottom:-4px;background-position:0 0}
+
+  .head{padding:34px 34px 26px;text-align:center}
+  .head img{width:38px;height:38px;object-fit:contain;
+    background:#101114;border-radius:6px}
+  .head h1{margin:12px 0 0;font-family:var(--serif);font-weight:400;font-size:30px;
+    letter-spacing:-.01em}
+  .head p{margin:6px 0 0;font-size:12px;color:var(--muted)}
+
+  .tear{position:relative;border-top:1px dashed var(--line-2);margin:0 20px}
+  .tear::before,.tear::after{content:"";position:absolute;top:-8px;width:16px;height:16px;
+    border-radius:50%;background:var(--ink);border:1px solid var(--line)}
+  .tear::before{left:-28px}
+  .tear::after{right:-28px}
+
+  .body{padding:26px 34px 30px}
+  label{display:block;font-size:11px;color:var(--muted);margin-bottom:8px}
+  .code{width:100%;height:58px;background:var(--ink-2);border:1px solid var(--line);
+    border-radius:6px;color:var(--paper);font-family:var(--mono);font-size:26px;
+    letter-spacing:.28em;text-align:center;text-indent:.28em;outline:none}
+  .code::placeholder{color:#4c4a45;font-size:15px;letter-spacing:.06em;text-indent:0}
+  .code:focus{border-color:rgba(61,139,255,.55)}
+  .enter{width:100%;height:44px;margin-top:12px;border:0;border-radius:6px;background:var(--paper);
+    color:var(--ink);font-size:13.5px;font-weight:500;cursor:pointer}
+  .enter:hover{background:#fff}
+  .alt{display:flex;justify-content:center;margin-top:18px}
+  .alt a{font-size:12.5px;color:var(--paper-2);border-bottom:1px solid var(--line-2);
+    padding-bottom:2px;text-decoration:none}
+  .alt a:hover{color:var(--paper);border-color:var(--paper-2)}
+  .hint{margin:18px 0 0;text-align:center;font-family:var(--mono);font-size:10.5px;
+    color:var(--muted);line-height:1.6}
+  .hint b{color:var(--paper-2);font-weight:400}
+
+  .stub{display:flex;justify-content:space-between;padding:14px 34px;border-top:1px solid var(--line);
+    font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+  .foot{margin-top:22px;text-align:center;font-size:10.5px;color:#5c5952}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="ticket">
+      <div class="head">
+        <img src="../../frontend/src/assets/logo.png" alt="Aruvi" />
+        <h1>Aruvi</h1>
+        <p>Private film library</p>
+      </div>
+      <div class="tear"></div>
+      <div class="body">
+        <label for="code">Login code</label>
+        <input id="code" class="code" value="A7K2Q9" maxlength="6" spellcheck="false" />
+        <button class="enter">Enter</button>
+        <div class="alt"><a href="#">Open Telegram bot</a></div>
+        <p class="hint">Send <b>/login A7K2Q9</b> to the bot,<br />then enter the code above</p>
+      </div>
+      <div class="stub"><span>Admit one</span><span>1 household · Telegram</span></div>
+    </div>
+    <div class="foot">Aruvi · streamed from your own Telegram storage</div>
+  </div>
+</body>
+</html>
