@@ -9,6 +9,7 @@
 import { useMemo } from 'react';
 import { ArrowUpRight, Film, Folder as FolderIcon, Play, Search, Upload } from 'lucide-react';
 import { TelegramFile, Folder, useFiles, useStorageStats, formatDuration, formatFileSize } from '../lib/api';
+import { titleOf } from '../lib/title';
 import AuthImage from './AuthImage';
 
 type SectionId = 'home' | 'files' | 'recent' | 'continue_watching' | 'grab';
@@ -31,18 +32,10 @@ function progressOf(file: TelegramFile): number {
 }
 
 // Release noise that adds nothing to a title on a shelf.
-const NOISE = /\b(1080p|720p|480p|2160p|4k|uhd|hdr|web[- ]?dl|webrip|bluray|blu[- ]?ray|brrip|dvdrip|hdtv|x264|x265|h264|h265|hevc|av1|aac|ac3|dts|ddp?5[. ]1|10bit|8bit|remux|proper|repack|yts|yify)\b/gi;
+// (Title cleaning lives in ../lib/title so every card agrees.)
 
-function titleOf(fileName: string): string {
-    const base = fileName.replace(/\.[^.]+$/, '');
-    const cleaned = base
-        .replace(/[._]+/g, ' ')
-        .replace(NOISE, ' ')
-        .replace(/\s*[-–]\s*$/, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    return cleaned || base;
-}
+/** Two hours of playback counts as "watched", matching the backend. */
+const WATCH_COMPLETE_SECONDS = 2 * 60 * 60;
 
 function isPlayable(file: TelegramFile): boolean {
     return file.file_type === 'video' || file.file_type === 'audio' || file.file_type === 'image';
@@ -68,17 +61,23 @@ export default function HomeView({
     const { data: storage } = useStorageStats();
     const movies = videoList?.files ?? [];
 
+    // A film watched past two hours is treated as finished: the backend drops
+    // it from continue-watching, and this guard keeps the shelf honest while a
+    // cached response is still on screen.
     const watching = useMemo(
-        () => continueWatching.filter((f) => progressOf(f) > 5),
+        () => continueWatching.filter(
+            (f) => progressOf(f) > 5 && (f.last_pos ?? 0) < WATCH_COMPLETE_SECONDS
+        ),
         [continueWatching]
     );
 
+    // The hero leads with a new arrival; continue-watching is the fallback.
     const hero = useMemo(() => {
         const withArt = (list: TelegramFile[]) =>
             list.find((f) => f.file_type === 'video' && f.thumbnail_url);
         return (
-            withArt(watching) ||
             withArt(recentFiles) ||
+            withArt(watching) ||
             recentFiles.find((f) => isPlayable(f)) ||
             watching[0] ||
             movies[0]
@@ -297,20 +296,7 @@ export default function HomeView({
             </section>
 
             {/* ----------------------------------------------------------
-                Recently watched — pick up where you left off
-                ---------------------------------------------------------- */}
-            <Shelf
-                title="Recently watched"
-                count={watching.length ? `${watching.length}` : undefined}
-                action="Continue"
-                onAction={() => onOpenSection('continue_watching')}
-                files={watching}
-                onPlay={onPlay}
-                mode="watched"
-            />
-
-            {/* ----------------------------------------------------------
-                Newly added — the latest arrivals
+                Newly added — the latest arrivals lead the programme
                 ---------------------------------------------------------- */}
             <Shelf
                 title="Newly added"
@@ -320,6 +306,19 @@ export default function HomeView({
                 files={recentFiles}
                 onPlay={onPlay}
                 mode="new"
+            />
+
+            {/* ----------------------------------------------------------
+                Recently watched — pick up where you left off (< 2 hours)
+                ---------------------------------------------------------- */}
+            <Shelf
+                title="Recently watched"
+                count={watching.length ? `${watching.length}` : undefined}
+                action="Continue"
+                onAction={() => onOpenSection('continue_watching')}
+                files={watching}
+                onPlay={onPlay}
+                mode="watched"
             />
 
             {/* ----------------------------------------------------------

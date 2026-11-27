@@ -4,6 +4,7 @@
 import React from 'react';
 import { Play, MoreVertical, Film, Music, FileText, Image } from 'lucide-react';
 import { TelegramFile, formatFileSize, formatDuration } from '../lib/api';
+import { titleOf } from '../lib/title';
 import { useAppStore } from '../lib/store';
 import AuthImage from './AuthImage';
 
@@ -15,19 +16,7 @@ interface FileCardProps {
     onPlay: () => void;
 }
 
-/** A title, not a filename: drop the extension and release noise. */
-const NOISE = /\b(1080p|720p|480p|2160p|4k|uhd|hdr|web[- ]?dl|webrip|bluray|blu[- ]?ray|brrip|dvdrip|hdtv|x264|x265|h264|h265|hevc|av1|aac|ac3|dts|ddp?5[. ]1|10bit|8bit|remux|proper|repack|yts|yify)\b/gi;
-
-function titleOf(fileName: string): string {
-    const base = fileName.replace(/\.[^.]+$/, '');
-    const cleaned = base
-        .replace(/[._]+/g, ' ')
-        .replace(NOISE, ' ')
-        .replace(/\s*[-–]\s*$/, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-    return cleaned || base;
-}
+/** Title cleaning is shared with the shelves and search (../lib/title). */
 
 function addedOf(iso: string): string {
     const normalized = /(Z|[+-]\d{2}:\d{2})$/i.test(iso) ? iso : iso + 'Z';

@@ -5,6 +5,13 @@ import re
 
 _log = logging.getLogger(__name__)
 
+# Telegram usernames are 5–32 characters: @ + 4–31 word characters. The prefix
+# group keeps the match anchored to a separator, so `user@example.com` is not
+# mistaken for a channel handle.
+_CHANNEL_HANDLE = re.compile(
+    r"(^|[\s._\-–—|:(])@[A-Za-z][A-Za-z0-9_]{4,31}"
+)
+
 
 def bearer_token_matches(auth_header: str, expected: str) -> bool:
     """Constant-time check that a Authorization header equals 'Bearer <expected>'.
@@ -36,10 +43,27 @@ def spawn_background(coro) -> asyncio.Task:
     return task
 
 
+def strip_channel_handle(name: str) -> str:
+    """Remove Telegram @channel handles baked into forwarded file names.
+
+    Upstream channels often rename uploads to ``@SomeChannel - Movie.mkv``.
+    The handle is not part of the title, so drop it and the separator that
+    dangled behind it. Handles embedded in an address (``a@b.com``) are left
+    alone because the prefix group requires a separator or start of string.
+    """
+    if not name or "@" not in name:
+        return name
+    cleaned = _CHANNEL_HANDLE.sub(r"\1", name)
+    cleaned = re.sub(r"^[\s._\-–—|:]+", "", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or name
+
+
 def sanitize_filename(name: str) -> str:
     if not name:
         return "unnamed_file"
 
+    name = strip_channel_handle(name)
     name = name.replace("\x00", "").replace("/", "_").replace("\\", "_")
     name = re.sub(r'[<>:"|?*\x00-\x1f]', "_", name)
     name = name.strip(". ")
