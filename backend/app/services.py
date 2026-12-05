@@ -4,17 +4,34 @@ Shared business logic and database queries.
 
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func
 from sqlalchemy.orm import selectinload
 
 from .models import File, WatchProgress
 from sqlalchemy.orm import defer
 from .media_types import classify_file_type
 
-# Two hours of playback counts as "watched", even if the file is longer. This
-# keeps the continue-watching shelf from resurfacing something the viewer has
-# effectively finished.
+# A film is finished once 90% of its runtime is behind the viewer. The fixed
+# two-hour mark is only a fallback for rows with no known runtime (older
+# progress saved before the client sent duration). Using the ratio means a
+# three-hour film stopped at 2h05m still offers "continue", while a 40-minute
+# episode stopped at 37 minutes does not.
+WATCH_COMPLETE_RATIO = 0.90
 WATCH_COMPLETE_SECONDS = 2 * 60 * 60
+
+
+def watch_completed(
+    position: int, duration: int | None, explicit: bool | None
+) -> bool:
+    """Finished when the client says so, or ~90% of the runtime was watched.
+
+    With no known runtime, fall back to the two-hour mark.
+    """
+    if explicit is not None:
+        return explicit
+    if duration and duration > 0:
+        return position >= duration * WATCH_COMPLETE_RATIO
+    return position >= WATCH_COMPLETE_SECONDS
 
 
 def add_urls_to_file(file: File) -> dict:
@@ -68,7 +85,17 @@ async def fetch_recent_files(db: AsyncSession, user_id: int, limit: int) -> List
 async def fetch_continue_watching_files(
     db: AsyncSession, user_id: int, limit: int
 ) -> List[File]:
-    """Get files with watch progress (not completed)."""
+    """Get files with watch progress (not finished).
+
+    A row counts as unfinished while its position is below 90% of the known
+    runtime, or below the two-hour fallback when the runtime is unknown. The
+    client-supplied duration wins over the stored file duration, because it is
+    what the player actually measured.
+    """
+    runtime = func.coalesce(WatchProgress.duration, File.duration)
+    cutoff = func.coalesce(
+        func.nullif(runtime, 0) * WATCH_COMPLETE_RATIO, WATCH_COMPLETE_SECONDS
+    )
     query = (
         select(File)
         .join(WatchProgress, File.id == WatchProgress.file_id)
@@ -76,7 +103,7 @@ async def fetch_continue_watching_files(
             File.user_id == user_id,
             WatchProgress.user_id == user_id,
             WatchProgress.position > 0,
-            WatchProgress.position < WATCH_COMPLETE_SECONDS,
+            WatchProgress.position < cutoff,
             WatchProgress.completed.is_(False),
         )
         .options(selectinload(File.watch_progress), defer(File.thumbnail_data))

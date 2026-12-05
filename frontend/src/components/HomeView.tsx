@@ -34,8 +34,18 @@ function progressOf(file: TelegramFile): number {
 // Release noise that adds nothing to a title on a shelf.
 // (Title cleaning lives in ../lib/title so every card agrees.)
 
-/** Two hours of playback counts as "watched", matching the backend. */
+/** 90% of the runtime counts as watched; two hours is the no-runtime fallback. */
+const WATCH_COMPLETE_RATIO = 0.9;
 const WATCH_COMPLETE_SECONDS = 2 * 60 * 60;
+
+/** True when the backend would treat this film as finished. */
+function isFinished(file: TelegramFile): boolean {
+    const position = file.last_pos ?? 0;
+    if (file.duration && file.duration > 0) {
+        return position >= file.duration * WATCH_COMPLETE_RATIO;
+    }
+    return position >= WATCH_COMPLETE_SECONDS;
+}
 
 function isPlayable(file: TelegramFile): boolean {
     return file.file_type === 'video' || file.file_type === 'audio' || file.file_type === 'image';
@@ -61,13 +71,11 @@ export default function HomeView({
     const { data: storage } = useStorageStats();
     const movies = videoList?.files ?? [];
 
-    // A film watched past two hours is treated as finished: the backend drops
-    // it from continue-watching, and this guard keeps the shelf honest while a
-    // cached response is still on screen.
+    // A film watched past 90% of its runtime is treated as finished: the
+    // backend drops it from continue-watching, and this guard keeps the shelf
+    // honest while a cached response is still on screen.
     const watching = useMemo(
-        () => continueWatching.filter(
-            (f) => progressOf(f) > 5 && (f.last_pos ?? 0) < WATCH_COMPLETE_SECONDS
-        ),
+        () => continueWatching.filter((f) => progressOf(f) > 5 && !isFinished(f)),
         [continueWatching]
     );
 
