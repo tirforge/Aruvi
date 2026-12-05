@@ -26,6 +26,9 @@ class UserResponse(UserBase):
     id: int
     created_at: datetime
     last_active: datetime
+    # The web client gates the System room on this flag; omitting it hid the
+    # room from admins even though the API enforced admin rights server-side.
+    is_admin: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
