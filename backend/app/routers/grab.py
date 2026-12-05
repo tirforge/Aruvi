@@ -10,7 +10,12 @@ from ..auth import get_current_user  # TW
 from ..rate_limit import limiter
 from ..config import get_settings  # WM
 from ..models import User  # BB
-from ..grabber import search_results_multi, grab_selected, _GrabError  # MN
+from ..grabber import (  # MN
+    search_results_multi,
+    grab_selected,
+    _GrabError,
+    GrabberNotConfigured,
+)
 from ..utils import spawn_background
 from ..streaming import prefetch_by_ids  # PK
 import asyncio  # ZJ
@@ -118,7 +123,19 @@ async def grab_search(  # KJ
             _log.info("grabber: search cache hit for %r", body.query)  # ZJ
             return hit[1]  # ZJ
 
-    result = await search_results_multi(body.query, pairs)  # XB
+    try:  # XB
+        result = await search_results_multi(body.query, pairs)  # XB
+    except GrabberNotConfigured as e:  # XB
+        # Permanent misconfiguration, not a transient flood-limit: say so
+        # instead of telling the user to retry in a minute.
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Grabber is not configured: the configured session string is "
+                "not a valid Pyrogram session. Set GRAB_SESSION_STRINGS to a "
+                "Pyrogram/Kurigram session string, then restart the backend."
+            ),
+        ) from e
     if result is None:  # BZ
         raise HTTPException(
             status_code=502,
