@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { Play, MoreVertical, Film, Music, FileText, Image } from 'lucide-react';
-import { TelegramFile, formatFileSize, formatDuration } from '../lib/api';
+import { TelegramFile, formatFileSize, formatDuration, warmFile } from '../lib/api';
 import { titleOf } from '../lib/title';
 import { useAppStore } from '../lib/store';
 import AuthImage from './AuthImage';
@@ -59,6 +59,12 @@ function FileCardImpl({
         onPlay();
     };
 
+    // Opportunistic pre-roll: fire once the pointer rests on a film card so the
+    // head/tail fetch overlaps with the time it takes to click Play.
+    const handleWarm = () => {
+        if (file.file_type === 'video') warmFile(file.id);
+    };
+
     const art = file.file_type === 'image' ? file.stream_url : file.thumbnail_url;
 
     const progress = file.last_pos && file.duration && (file.last_pos / file.duration > 0.05)
@@ -109,6 +115,7 @@ function FileCardImpl({
                 onClick={handleClick}
                 onContextMenu={handleContextMenu}
                 onDoubleClick={handleDoubleClick}
+                onMouseEnter={handleWarm}
                 data-file-id={file.id}
             >
                 {selected && <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-primary-500" />}
@@ -180,6 +187,7 @@ function FileCardImpl({
             onClick={handleClick}
             onContextMenu={handleContextMenu}
             onDoubleClick={handleDoubleClick}
+            onMouseEnter={handleWarm}
             data-file-id={file.id}
         >
             <div className={`relative aspect-video overflow-hidden rounded-[5px] border bg-dark-850 transition-colors duration-200 ${

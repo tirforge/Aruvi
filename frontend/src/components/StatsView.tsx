@@ -655,6 +655,64 @@ export default function StatsView() {
                 </section>
             </div>
 
+            {/* Telegram bot pool health — admin/debug only */}
+            {privileged && stats.bots.length > 0 && (
+                <section className="glass-card mt-3 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <p className="eyebrow">Telegram pool</p>
+                            <h2 className="display mt-1 text-[22px] text-white">Bot health</h2>
+                        </div>
+                        <span className="badge badge-success">
+                            {stats.bots.filter((b) => b.connected).length} online
+                        </span>
+                    </div>
+                    <div className="mt-4 overflow-x-auto">
+                        <table className="w-full min-w-[640px] border-collapse text-left">
+                            <thead>
+                                <tr className="border-b border-white/10 font-mono text-[10.5px] uppercase tracking-[0.12em] text-dark-500">
+                                    <th className="py-2 pr-3 font-normal">Bot</th>
+                                    <th className="py-2 pr-3 font-normal">State</th>
+                                    <th className="py-2 pr-3 font-normal">Active</th>
+                                    <th className="py-2 pr-3 font-normal">Success</th>
+                                    <th className="py-2 pr-3 font-normal">OK / Fail</th>
+                                    <th className="py-2 pr-3 font-normal">DC warm</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {stats.bots.map((bot) => (
+                                    <tr key={bot.index} className="border-b border-white/[0.05] last:border-0">
+                                        <td className="py-2 pr-3 font-mono text-[12.5px] text-dark-200">
+                                            {bot.index === 0 ? 'Main' : `Helper ${bot.index}`}
+                                        </td>
+                                        <td className={`py-2 pr-3 font-mono text-[12px] ${bot.connected ? 'text-emerald-400' : 'text-red-400'}`}>
+                                            {bot.connected ? 'online' : 'offline'}
+                                            {bot.cooldown_s > 0
+                                                ? ` · ${bot.cooldown_s.toFixed(0)}s cooldown`
+                                                : ''}
+                                        </td>
+                                        <td className="py-2 pr-3 font-mono text-[12px] text-dark-300 tnum">
+                                            {bot.active}
+                                        </td>
+                                        <td className="py-2 pr-3 font-mono text-[12px] text-dark-200 tnum">
+                                            {bot.success_rate.toFixed(1)}%
+                                        </td>
+                                        <td className="py-2 pr-3 font-mono text-[12px] text-dark-400 tnum">
+                                            {bot.successes} / {bot.failures}
+                                        </td>
+                                        <td className="py-2 pr-3 font-mono text-[12px] text-dark-400">
+                                            {bot.dc_warm.length > 0
+                                                ? bot.dc_warm.map((dc) => `DC${dc}`).join(', ')
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            )}
+
             {/* Per-video cache — admin/debug only */}
             {privileged ? (
                 <PerVideoTable rows={cache.per_video} />

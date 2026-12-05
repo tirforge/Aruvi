@@ -18,6 +18,7 @@ from .streaming import (
     get_forward_snapshot,
     _forward_streams,
     _dc_disk_size,
+    get_client_pool,
 )
 
 logger = logging.getLogger("streamer")
@@ -558,6 +559,10 @@ async def get_status() -> dict:
         return _dc_disk_size(), disk_free_bytes(), disk_total_bytes()
 
     disk_bytes, disk_free, disk_total = await asyncio.to_thread(_disk_sample)
+    try:
+        bots = get_client_pool().snapshot()
+    except Exception:
+        bots = []
     return {
         "name": "Aruvi",
         "cpu": cpu,
@@ -576,4 +581,5 @@ async def get_status() -> dict:
         "system_uptime_seconds": system_uptime,
         "history": list(_history),
         "logs": logs,
+        "bots": bots,
     }

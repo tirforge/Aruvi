@@ -8,7 +8,7 @@
  */
 import { useMemo } from 'react';
 import { ArrowUpRight, Film, Folder as FolderIcon, Play, Search, Upload } from 'lucide-react';
-import { TelegramFile, Folder, useFiles, useStorageStats, formatDuration, formatFileSize } from '../lib/api';
+import { TelegramFile, Folder, useFiles, useStorageStats, formatDuration, formatFileSize, warmFile } from '../lib/api';
 import { titleOf } from '../lib/title';
 import AuthImage from './AuthImage';
 
@@ -425,6 +425,7 @@ export default function HomeView({
                                 <button
                                     key={file.id}
                                     onClick={() => onPlay(file)}
+                                    onMouseEnter={() => file.file_type === 'video' && warmFile(file.id)}
                                     className="group flex items-center gap-4 border-b border-white/10 py-3 text-left"
                                 >
                                     <span className="w-7 shrink-0 font-mono text-[11.5px] text-dark-600 tnum">
@@ -499,6 +500,7 @@ function Shelf({ title, count, action, onAction, files, onPlay, mode }: {
                         <button
                             key={file.id}
                             onClick={() => onPlay(file)}
+                            onMouseEnter={() => file.file_type === 'video' && warmFile(file.id)}
                             className="group w-[252px] shrink-0 snap-start text-left"
                             title={titleOf(file.file_name)}
                         >

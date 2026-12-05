@@ -78,6 +78,15 @@ STREAM_BATCH_STALL_S = int(os.environ.get("STREAM_BATCH_STALL_S", "15"))
 STREAM_SEM_WAIT_TIMEOUT_S = int(os.environ.get("STREAM_SEM_WAIT_TIMEOUT_S", "10"))
 # Single-chunk emergency fetch budget (s).
 STREAM_CHUNK_TIMEOUT_S = int(os.environ.get("STREAM_CHUNK_TIMEOUT_S", "15"))
+# Pre-roll: how much of each film to keep warm (head + tail) on startup and on
+# hover. MKV/MP4 players read the header at byte 0 and often the cue/moov index
+# at the end, so warming both removes the two hidden cold fetches on open.
+_PREROLL_HEAD_BYTES = int(
+    os.environ.get("STREAM_PREROLL_HEAD_BYTES", str(3 * 1024 * 1024))
+)
+_PREROLL_TAIL_BYTES = int(
+    os.environ.get("STREAM_PREROLL_TAIL_BYTES", str(1024 * 1024))
+)
 
 
 def _get_media(message):
@@ -811,12 +820,22 @@ class ClientPool:
         self._active: dict[int, int] = {}
         self._cooldown: dict[int, float] = {}  # monotonic deadline
         self._success: dict[int, float] = {}  # EMA success rate
+        # Per-bot counters for the System room. The EMA above is for scoring;
+        # these are raw counts so an operator can see a bot that has been
+        # failing for a while instead of only a smoothed percentage.
+        self._successes: dict[int, int] = {}
+        self._failures: dict[int, int] = {}
+        self._last_error: dict[int, str] = {}
+        # (client index, dc id) -> monotonic time the media session was proven
+        # warm. Used both for DC affinity when picking a worker and for the
+        # per-bot health table.
+        self._dc_warm: dict[tuple[int, int], float] = {}
         self._lock = asyncio.Lock()
 
     def _get_active(self, idx: int) -> int:
         return self._active.get(idx, 0)
 
-    def _score(self, idx: int) -> float:
+    def _score(self, idx: int, preferred_dc: int | None = None) -> float:
         client = self._clients[idx]
         if not client.is_connected:
             return 0.0
@@ -825,9 +844,20 @@ class ClientPool:
         remaining = max(0, self._cooldown.get(idx, 0) - time.monotonic())
         score -= remaining * 100.0  # heavy penalty while in cooldown
         score -= (1 - self._success.get(idx, 0.5)) * 50.0
+        # DC affinity: a bot whose media session for this file's DC is already
+        # warm skips the auth/ImportAuthorization round-trip that a cold bot
+        # pays. Reward it, but keep the bonus below one active-worker penalty
+        # so load still wins when several warm bots are available.
+        if preferred_dc is not None and (idx, preferred_dc) in self._dc_warm:
+            score += 15.0
         return max(score, 1.0)  # keep barely-positive so it's available
 
-    async def acquire(self, timeout: float = 30.0):
+    def mark_dc_warm(self, idx: int, dc_id: int | None) -> None:
+        if dc_id is None:
+            return
+        self._dc_warm[(idx, dc_id)] = time.monotonic()
+
+    async def acquire(self, timeout: float = 30.0, preferred_dc: int | None = None):
         """Acquire the best available client. Raises ClientPoolEmpty if none."""
         deadline = time.monotonic() + timeout
         while True:
@@ -835,7 +865,7 @@ class ClientPool:
                 best_idx = -1
                 best_score = -1.0
                 for i in range(len(self._clients)):
-                    s = self._score(i)
+                    s = self._score(i, preferred_dc)
                     if s > best_score:
                         best_score = s
                         best_idx = i
@@ -857,10 +887,14 @@ class ClientPool:
         rate = self._success.get(idx, 0.5)
         # EMA: alpha=0.3
         self._success[idx] = 0.3 * 1.0 + 0.7 * rate
+        self._successes[idx] = self._successes.get(idx, 0) + 1
 
-    def report_failure(self, idx: int, flood_wait: int = 0):
+    def report_failure(self, idx: int, flood_wait: int = 0, error: str | None = None):
         rate = self._success.get(idx, 0.5)
         self._success[idx] = 0.3 * 0.0 + 0.7 * rate
+        self._failures[idx] = self._failures.get(idx, 0) + 1
+        if error:
+            self._last_error[idx] = error[:160]
         if flood_wait > 0:
             deadline = time.monotonic() + min(max(flood_wait * 2, 30), 300)
             existing = self._cooldown.get(idx, 0)
@@ -868,9 +902,33 @@ class ClientPool:
             if existing < deadline:
                 self._cooldown[idx] = deadline
 
+    def snapshot(self) -> list[dict]:
+        """Per-bot health for ``/stats`` and the System room."""
+        now = time.monotonic()
+        rows = []
+        for i, client in enumerate(self._clients):
+            dc_warm = [
+                dc for (idx, dc), ts in self._dc_warm.items()
+                if idx == i and now - ts < 1800
+            ]
+            rows.append(
+                {
+                    "index": i,
+                    "connected": bool(client.is_connected),
+                    "active": self._get_active(i),
+                    "success_rate": round(self._success.get(i, 0.5) * 100, 1),
+                    "successes": self._successes.get(i, 0),
+                    "failures": self._failures.get(i, 0),
+                    "cooldown_s": round(max(0.0, self._cooldown.get(i, 0) - now), 1),
+                    "dc_warm": sorted(dc_warm),
+                    "last_error": self._last_error.get(i),
+                }
+            )
+        return rows
+
     @asynccontextmanager
-    async def use_client(self, timeout: float = 30.0):
-        client, idx = await self.acquire(timeout)
+    async def use_client(self, timeout: float = 30.0, preferred_dc: int | None = None):
+        client, idx = await self.acquire(timeout, preferred_dc)
         try:
             yield client, idx
         finally:
@@ -1221,6 +1279,117 @@ async def prefetch_by_ids(chat_id: int, message_id: int, from_bytes: int = 0):
 # ── Main streaming generator ───────────────────────────────────────────────────
 
 
+async def _warm_one_chunk(cl, msg, chat_id: int, message_id: int, chunk_idx: int) -> bool:
+    """Fetch one 1 MiB chunk straight into the RAM+disk cache (no client)."""
+    sem = get_client_semaphore(getattr(cl, "pool_index", 0))
+    try:
+        await asyncio.wait_for(sem.acquire(), timeout=STREAM_SEM_WAIT_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        return False
+    try:
+        async with _media_session_scope(cl, msg):
+            async with asyncio.timeout(STREAM_CHUNK_TIMEOUT_S):
+                buf = bytearray()
+                async for part in cl.stream_media(msg, limit=1, offset=chunk_idx):
+                    buf.extend(part)
+        data = bytes(buf)
+        if not data:
+            return False
+        _cache_manager.get_cache(chat_id, message_id).put(chunk_idx, data)
+        _schedule_disk_write(chat_id, message_id, chunk_idx, data)
+        return True
+    except Exception:
+        return False
+    finally:
+        sem.release()
+
+
+async def warm_file_cache(
+    chat_id: int,
+    message_id: int,
+    file_size: int,
+    head_bytes: int | None = None,
+    tail_bytes: int | None = None,
+) -> int:
+    """Pre-roll a film's first and last chunks into the disk cache.
+
+    Safe to call without a viewer: it takes one pool client, skips chunks the
+    disk already holds, and never starts the HTTP stream. Returns how many
+    chunks were fetched.
+    """
+    if not file_size or file_size <= 0:
+        return 0
+    chunk = 1024 * 1024
+    head_bytes = _PREROLL_HEAD_BYTES if head_bytes is None else head_bytes
+    tail_bytes = _PREROLL_TAIL_BYTES if tail_bytes is None else tail_bytes
+    total_chunks = (file_size + chunk - 1) // chunk
+    head_n = min(total_chunks, max(1, (int(head_bytes) + chunk - 1) // chunk))
+    tail_n = min(
+        max(0, total_chunks - head_n),
+        max(0, (int(tail_bytes) + chunk - 1) // chunk),
+    )
+    wanted = list(range(0, head_n))
+    if tail_n:
+        wanted.extend(range(total_chunks - tail_n, total_chunks))
+    wanted = list(dict.fromkeys(wanted))  # dedupe when the file is tiny
+
+    touched = 0
+    try:
+        async with get_client_pool().use_client(timeout=5) as (cl, _idx):
+            msg = await _fetch_message(cl, chat_id, message_id)
+            if not msg:
+                return 0
+            for idx_chunk in wanted:
+                try:
+                    present = await asyncio.to_thread(
+                        _disk_cache.contains, chat_id, message_id, idx_chunk
+                    )
+                except Exception:
+                    present = False
+                if present:
+                    continue
+                if await _warm_one_chunk(cl, msg, chat_id, message_id, idx_chunk):
+                    touched += 1
+    except ClientPoolEmpty:
+        return 0
+    except Exception as e:
+        logger.debug("warm_file_cache %s/%s failed: %s", chat_id, message_id, e)
+    if touched:
+        try:
+            _disk_cache.touch(chat_id, message_id)
+        except Exception:
+            pass
+        logger.info(
+            "Pre-roll warmed %d chunk(s) for msg %d (head %.1f MB, tail %.1f MB)",
+            touched,
+            message_id,
+            head_bytes / 1024 / 1024,
+            tail_bytes / 1024 / 1024,
+        )
+    return touched
+
+
+_warm_tasks: dict[tuple[int, int], asyncio.Task] = {}
+
+
+def warm_file_cache_background(chat_id: int, message_id: int, file_size: int) -> None:
+    """Fire-and-forget pre-roll, deduped per (chat, message)."""
+    key = (chat_id, message_id)
+    task = _warm_tasks.get(key)
+    if task is not None and not task.done():
+        return
+
+    async def _run():
+        try:
+            await warm_file_cache(chat_id, message_id, file_size)
+        except Exception:
+            pass
+        finally:
+            _warm_tasks.pop(key, None)
+
+    _warm_tasks[key] = asyncio.create_task(_run())
+
+
 async def parallel_stream_generator(
     initial_message,
     offset: int,
@@ -1542,8 +1711,9 @@ async def parallel_stream_generator(
 
     async def worker(worker_id: int):
         pool = get_client_pool()
+        dc_id = _msg_dc_id(initial_message)
         try:
-            async with pool.use_client() as (client, c_idx):
+            async with pool.use_client(preferred_dc=dc_id) as (client, c_idx):
                 # Fully-cached range? Nothing to fetch — don't even do a
                 # get_messages RPC (they flood-wait under load).
                 if task_queue.empty():
@@ -1676,6 +1846,7 @@ async def parallel_stream_generator(
                         worker_failed = True
 
                     if batch_ok:
+                        pool.mark_dc_warm(c_idx, dc_id)
                         task_queue.task_done()
                         continue
 
@@ -1771,7 +1942,9 @@ async def parallel_stream_generator(
         sweep / LRU eviction). No worker was assigned to it, so without this
         fallback `await results[chunk_idx]` would hang forever."""
         try:
-            async with get_client_pool().use_client() as (fclient, fc_idx):
+            async with get_client_pool().use_client(
+                preferred_dc=_msg_dc_id(message)
+            ) as (fclient, fc_idx):
                 fsem = get_client_semaphore(fc_idx)
                 fmsg = await _fetch_message(fclient, chat_id, message_id)
                 if not fmsg:
