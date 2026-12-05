@@ -1610,7 +1610,11 @@ async def parallel_stream_generator(
                             )
                             break
                         data = bytes(part)
-                        video_cache.put(current, data)
+                        # A download is a forward-only sweep: the backward RAM
+                        # cache would hold every 1 MB chunk for 30 min with no
+                        # reuse, so keep downloads in the disk tier only.
+                        if not disable_prefetch:
+                            video_cache.put(current, data)
                         _schedule_disk_write(chat_id, message_id, current, data)
                         await _resolve_chunk_now(current, data)
                         current += 1
@@ -1663,7 +1667,8 @@ async def parallel_stream_generator(
                     ):
                         d.extend(part)
                 data = bytes(d)
-                video_cache.put(chunk_offset, data)
+                if not disable_prefetch:
+                    video_cache.put(chunk_offset, data)
                 _schedule_disk_write(chat_id, message_id, chunk_offset, data)
                 return data
         except asyncio.TimeoutError:
