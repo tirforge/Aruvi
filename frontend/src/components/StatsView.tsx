@@ -506,7 +506,7 @@ export default function StatsView() {
                     label="Memory"
                     value={ram.percent.toFixed(1)}
                     unit="%"
-                    sub={`${ram.used_gb.toFixed(1)} / ${ram.total_gb.toFixed(1)} GB resident`}
+                    sub={`${ram.used_gb.toFixed(1)} / ${ram.total_gb.toFixed(1)} GB used`}
                 >
                     <Sparkline series={[{ values: ramSeries, className: 'text-primary-400' }]} max={100} />
                 </MetricCard>

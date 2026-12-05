@@ -395,6 +395,16 @@ def get_ram() -> dict:
                 mx = meminfo[0]
             else:
                 mx = _FALLBACK_MEM_BYTES
+            # An unlimited cgroup's memory.current counts the host's
+            # reclaimable page cache as "used" (on this 1 GiB VPS it reported
+            # 82% while ~450 MB was clean cache). MemAvailable is the kernel's
+            # estimate of what a new allocation can actually get, so prefer it
+            # whenever there is no cgroup limit to make memory.current exact.
+            if meminfo:
+                total, available = meminfo
+                if total > 0 and available is not None:
+                    cur = max(0, total - available)
+                    mx = total
         return {
             "total_gb": round(mx / 1024**3, 1),
             "used_gb": round(cur / 1024**3, 1),
