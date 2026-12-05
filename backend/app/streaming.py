@@ -1397,6 +1397,7 @@ async def parallel_stream_generator(
     chunk_size: int = 1024 * 1024,
     concurrency: int = None,
     request=None,
+    disable_prefetch: bool = False,
 ):
     """
     Fetch file chunks in parallel using the client pool.
@@ -1461,7 +1462,11 @@ async def parallel_stream_generator(
     except Exception:
         pass
     _media = _get_media(initial_message)
-    start_ahead_prefetch(chat_id, message_id, _media.file_size if _media else 0)
+    # A download is fetched as many parallel range requests; the 80 MB
+    # read-ahead prefetcher would just compete with those ranges for bots, so
+    # skip it when the caller marked the request as a download.
+    if not disable_prefetch:
+        start_ahead_prefetch(chat_id, message_id, _media.file_size if _media else 0)
 
     # Check backward cache — pre-set futures for already-cached chunks
     video_cache = _cache_manager.get_cache(chat_id, message_id)
@@ -2197,6 +2202,7 @@ async def stream_file(
     from_bytes: int,
     until_bytes: int,
     request=None,
+    disable_prefetch: bool = False,
 ) -> AsyncGenerator[bytes, None]:
     """Stream a file range using the multi-client pool.
     Limits concurrent streams to prevent OOM from prebuffers stacking.
@@ -2221,7 +2227,11 @@ async def stream_file(
         # the async-generator finalizer eventually ran.
         async with aclosing(
             parallel_stream_generator(
-                message, from_bytes, total_bytes_needed, request=request
+                message,
+                from_bytes,
+                total_bytes_needed,
+                request=request,
+                disable_prefetch=disable_prefetch,
             )
         ) as chunks:
             async for chunk in chunks:
