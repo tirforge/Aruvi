@@ -78,6 +78,14 @@ STREAM_BATCH_STALL_S = int(os.environ.get("STREAM_BATCH_STALL_S", "15"))
 STREAM_SEM_WAIT_TIMEOUT_S = int(os.environ.get("STREAM_SEM_WAIT_TIMEOUT_S", "10"))
 # Single-chunk emergency fetch budget (s).
 STREAM_CHUNK_TIMEOUT_S = int(os.environ.get("STREAM_CHUNK_TIMEOUT_S", "15"))
+# Downloads arrive as several parallel 8 MiB HTTP ranges. With the playback
+# BATCH_SIZE an 8 MiB range is a single batch handled by ONE bot, so every
+# range was capped at a single connection's ~1 MB/s and one stalled bot froze
+# its whole range. Splitting a download range into smaller batches spreads it
+# over several bots, so a single slow connection only delays one 4 MiB piece.
+STREAM_DOWNLOAD_BATCH_SIZE = max(
+    1, min(16, int(os.environ.get("STREAM_DOWNLOAD_BATCH_SIZE", "4")))
+)
 # Pre-roll: how much of each film to keep warm (head + tail) on startup and on
 # hover. MKV/MP4 players read the header at byte 0 and often the cue/moov index
 # at the end, so warming both removes the two hidden cold fetches on open.
@@ -1410,6 +1418,12 @@ async def parallel_stream_generator(
     start_chunk = offset // chunk_size
     end_chunk = (offset + length - 1) // chunk_size
     total_chunks = end_chunk - start_chunk + 1
+    if disable_prefetch:
+        # Download ranges are split into STREAM_DOWNLOAD_BATCH_SIZE batches;
+        # spawning one worker per connected bot makes the extras acquire a
+        # client just to find an empty queue.
+        batches = (total_chunks + STREAM_DOWNLOAD_BATCH_SIZE - 1) // STREAM_DOWNLOAD_BATCH_SIZE
+        concurrency = min(concurrency, max(1, batches))
 
     chat_id = initial_message.chat.id
     message_id = initial_message.id
@@ -1535,15 +1549,20 @@ async def parallel_stream_generator(
     # it — the first future resolution wins and the duplicate is discarded
     # (_resolve_chunk_now returns False once the future is done).
     START_HEDGE = max(1, min(3, int(os.environ.get("STREAM_START_HEDGE", "1"))))
+    # A download range should use several bots instead of the playback
+    # batching (one 8 MiB range = one batch = one bot). Keep the head split
+    # and large batches for playback, where a single stream benefits from the
+    # start hedge and fewer RPCs.
+    batch_size = STREAM_DOWNLOAD_BATCH_SIZE if disable_prefetch else BATCH_SIZE
     for rstart, rend in uncached_ranges:
-        if rstart == start_chunk and START_PARALLEL > 1:
+        if not disable_prefetch and rstart == start_chunk and START_PARALLEL > 1:
             head_end = min(rend, rstart + START_PARALLEL - 1)
             for chunk_idx in range(rstart, head_end + 1):
                 for _ in range(START_HEDGE if chunk_idx == rstart else 1):
                     task_queue.put_nowait((chunk_idx, chunk_idx))
             rstart = head_end + 1
-        for batch_start in range(rstart, rend + 1, BATCH_SIZE):
-            batch_end = min(batch_start + BATCH_SIZE - 1, rend)
+        for batch_start in range(rstart, rend + 1, batch_size):
+            batch_end = min(batch_start + batch_size - 1, rend)
             task_queue.put_nowait((batch_start, batch_end))
 
     async def _fetch_batch(
