@@ -1349,7 +1349,18 @@ async def parallel_stream_generator(
 
     # Task queue with batch ranges — only uncached chunks
     task_queue = asyncio.Queue()
+    # Cold starts and seeks used to wait on ONE bot for the whole first batch,
+    # so time-to-first-byte tracked a single connection's throughput (~1 MB
+    # per round-trip). Split the first chunks at the (re)start position into
+    # one-chunk batches so several bots fetch them concurrently; everything
+    # after the head keeps the larger BATCH_SIZE for efficient steady state.
+    START_PARALLEL = max(1, min(8, int(os.environ.get("STREAM_START_PARALLEL", "3"))))
     for rstart, rend in uncached_ranges:
+        if rstart == start_chunk and START_PARALLEL > 1:
+            head_end = min(rend, rstart + START_PARALLEL - 1)
+            for chunk_idx in range(rstart, head_end + 1):
+                task_queue.put_nowait((chunk_idx, chunk_idx))
+            rstart = head_end + 1
         for batch_start in range(rstart, rend + 1, BATCH_SIZE):
             batch_end = min(batch_start + BATCH_SIZE - 1, rend)
             task_queue.put_nowait((batch_start, batch_end))
