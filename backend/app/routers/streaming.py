@@ -413,9 +413,16 @@ async def stream_file(
                 yield chunk
         except asyncio.TimeoutError:
             logger.warning("Stream aborted (chunk unrecoverable) for file %d", file_id)
+            # A download range is chunked and the page resumes from the last
+            # byte it received, so end the body normally. Playback keeps
+            # raising so the player sees a real error and can recover.
+            if download:
+                return
             raise
         except Exception as e:
             logger.error("Stream failed for file %d: %s", file_id, e)
+            if download:
+                return
             raise
 
     # Determine content disposition
@@ -449,6 +456,14 @@ async def stream_file(
     }
     if range_header:
         headers["Content-Range"] = f"bytes {from_bytes}-{until_bytes}/{file_size}"
+
+    # Parallel download ranges are streamed chunked (no Content-Length). If a
+    # Telegram chunk proves unrecoverable the generator ends the body cleanly
+    # and the page resumes from the bytes it received. Promising a length and
+    # then closing early is exactly what Cloudflare reports as an invalid or
+    # incomplete origin response. Direct full-file downloads keep the length.
+    if download and range_header:
+        headers.pop("Content-Length", None)
 
     return StreamingResponse(
         file_streamer(),
@@ -676,15 +691,20 @@ async def stream_public_file(
                 from_bytes,
                 until_bytes,
                 request=request,
+                disable_prefetch=bool(download),
             ):
                 yield chunk
         except asyncio.TimeoutError:
             logger.warning(
                 "Public stream timed out after 300s for hash %s", public_hash
             )
+            if download:
+                return
             raise
         except Exception as e:
             logger.error("Public stream failed for hash %s: %s", public_hash, e)
+            if download:
+                return
             raise
 
     # Determine content disposition
@@ -718,6 +738,12 @@ async def stream_public_file(
     }
     if range_header:
         headers["Content-Range"] = f"bytes {from_bytes}-{until_bytes}/{file_size}"
+
+    # Same contract as the authenticated route: chunked download ranges. A
+    # short body ends cleanly and the page resumes from what it received,
+    # rather than the origin closing a Content-Length-promised response early.
+    if download and range_header:
+        headers.pop("Content-Length", None)
 
     return StreamingResponse(
         file_streamer(),

@@ -72,6 +72,15 @@ class _GrabError(Exception):
     """User-visible grab failure (clear message, not a server bug)."""
 
 
+class GrabberNotConfigured(_GrabError):
+    """The grabber has no usable Telegram user session.
+
+    Distinct from a rate-limit: nothing will succeed until a valid Pyrogram
+    session string is supplied, so the router must not tell the user to retry
+    in a minute.
+    """
+
+
 class _SlowError(Exception):
     """Search aborted because the account is slowmode/flood-limited.
 
@@ -179,7 +188,9 @@ class _IvyPool:
                 return
             sessions = _collect_sessions()
             if not sessions:
-                raise RuntimeError("no Ivy session strings available")
+                raise GrabberNotConfigured(
+                    "no valid Pyrogram session string in GRAB_SESSION_STRINGS"
+                )
             cls._slots = [_IvySlot(session=s) for s in sessions]
             cls._sem = asyncio.Semaphore(3)
             cls._initialized = True
@@ -234,6 +245,12 @@ _ivy_pool = _IvyPool()
 
 _PYROGRAM_SESSION_SIZE = 271  # '>BI?256sQ?' — dc_id, api_id, test, auth_key, user_id, is_bot
 
+# Sessions come from the environment and only change across a restart, so
+# parse them once. Re-parsing on every search also re-emitted the invalid-
+# session error each time, drowning the log in the same warning.
+_sessions_cache: list[str] | None = None
+_warned_invalid_sessions: set[int] = set()
+
 
 def _session_string_size(value: str) -> int | None:
     """Decoded byte length of a base64 session string, or ``None`` if invalid."""
@@ -251,8 +268,12 @@ def _collect_sessions() -> list[str]:
     different length and makes Pyrogram's SQLiteStorage.open() raise
     ``struct.error: unpack requires a buffer of 271 bytes`` on every search —
     which the router then reported as a rate-limit. Drop those up front and
-    say why, instead of failing on each query.
+    say why once, instead of failing on each query.
     """
+    global _sessions_cache
+    if _sessions_cache is not None:
+        return _sessions_cache
+
     sessions: list[str] = []
     try:
         s = get_settings()
@@ -270,19 +291,25 @@ def _collect_sessions() -> list[str]:
 
     valid: list[str] = []
     for session in sessions:
-        if _session_string_size(session) == _PYROGRAM_SESSION_SIZE:
+        size = _session_string_size(session)
+        if size == _PYROGRAM_SESSION_SIZE:
             valid.append(session)
         else:
+            fingerprint = hash(session)
+            if fingerprint in _warned_invalid_sessions:
+                continue
+            _warned_invalid_sessions.add(fingerprint)
             _log.error(
                 "grabber: session string is not in Pyrogram format "
                 "(decoded %s bytes, expected %d) — this looks like a Telethon "
                 "string session, which the grabber cannot use. Regenerate it "
                 "with a Pyrogram/Kurigram client and update GRAB_SESSION_STRINGS.",
-                _session_string_size(session),
+                size,
                 _PYROGRAM_SESSION_SIZE,
             )
     if valid:
         _log.info("grabber: collected %d session string(s)", len(valid))
+    _sessions_cache = valid
     return valid
 
 
@@ -1342,6 +1369,14 @@ async def search_results_multi(
     """
     if not query.strip() or len(query.strip()) < 2 or not group_bot_pairs:
         return None
+
+    # Surface a missing/invalid user session immediately. Letting every group
+    # task fail would mark all of them dead and put them in cooldown, turning
+    # a permanent configuration problem into a misleading "rate limited" error.
+    if not _collect_sessions():
+        raise GrabberNotConfigured(
+            "no valid Pyrogram session string in GRAB_SESSION_STRINGS"
+        )
 
     active = [(g, b) for g, b in group_bot_pairs if not _group_in_cooldown(g)]
     if not active:
