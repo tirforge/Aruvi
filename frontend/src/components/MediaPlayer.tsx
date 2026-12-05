@@ -374,41 +374,15 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
     // keeping a JWT-bearing URL in a render-scope const meant any consumer
     // (VLC link, copy button) could leak the account token outward.
 
-    // If the access token rotates mid-playback (refresh interceptor), the
-    // frozen authorizedStreamUrl would 401 on the next request with no way to
-    // recover. Re-source the element with a fresh token only when it actually
-    // changed, preserving the current playhead and play state.
-    const mountedFileRef = useRef<number | null>(null);
-    const prevTokenRef = useRef<string>(reactiveToken);
-    useEffect(() => {
-        const el = elRef.current;
-        if (!el || isImage || mountedFileRef.current !== file.id) return;
-        if (prevTokenRef.current === reactiveToken || !prevTokenRef.current) {
-            prevTokenRef.current = reactiveToken;
-            return;
-        }
-        prevTokenRef.current = reactiveToken;
-        const wasPlaying = !el.paused;
-        const prevTime = el.currentTime || 0;
-        // Build the URL from the CURRENT token — authorizedStreamUrl is
-        // deliberately frozen at mount (stable src); re-sourcing with it
-        // would replay the stale token the rotation just invalidated.
-        const freshUrl = getAuthorizedUrl(file.stream_url || '', reactiveToken);
-        if (!freshUrl) return;
-        el.source({
-            video: { src: freshUrl, type: 'video/mp4' },
-        });
-        const restore = () => {
-            try {
-                if (prevTime > 0) el.currentTime = prevTime;
-            } catch { /* noop */ }
-            if (wasPlaying) {
-                try { el.play(); } catch { /* noop */ }
-            }
-            el.removeEventListener('loadeddata', restore);
-        };
-        el.addEventListener('loadeddata', restore);
-    }, [reactiveToken, authorizedStreamUrl, isImage, file.id]);
+    // A token refresh used to re-source the player immediately, which is what
+    // made a tab switch look like a reload: returning to the tab triggered an
+    // API 401 (or a background refresh), the access token rotated, and this
+    // effect tore down + recreated the media source at the current playhead —
+    // a fresh buffer and an audio/video resync. The frozen URL is fine for the
+    // ranges already buffered and usually for the rest of the session, so keep
+    // it and recover only if the engine actually reports an error. A ref holds
+    // the recovery hook installed by the mount effect below.
+    const recoverStreamRef = useRef<(() => boolean) | null>(null);
 
     const handleDownload = async () => {
         // Open the target tab synchronously (still inside the click gesture) so
@@ -616,12 +590,57 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         el.style.height = '100%';
         holder.replaceChildren(el);
         elRef.current = el;
-        mountedFileRef.current = file.id;
-        prevTokenRef.current = reactiveToken;
         // The engine's constructor sets the host tabindex on a microtask, so
         // focus is deferred a tick. Without this the player never has focus on
         // open and its hotkeys stay dead until the user clicks the video.
         setTimeout(() => { try { el.focus({ preventScroll: true }); } catch { /* noop */ } }, 0);
+
+        // Recovery is error-driven, not token-driven: the URL keeps the token
+        // it mounted with. If a later range really 401s after a refresh, the
+        // engine reports an error and only then do we re-source at the same
+        // playhead with the new token. Switching tabs therefore never reloads
+        // the film.
+        let recoveryAttempts = 0;
+        const recoverStream = () => {
+            if (recoveryAttempts >= 2) return false;
+            const freshUrl = getAuthorizedUrl(file.stream_url || '', localStorage.getItem('access_token') || '');
+            if (!freshUrl || freshUrl === (el.getAttribute('src') || '')) return false;
+            recoveryAttempts += 1;
+            const wasPlaying = !el.paused;
+            const prevTime = el.currentTime || 0;
+            try {
+                el.source({ video: { src: freshUrl, type: 'video/mp4' } });
+            } catch { return false; }
+            const restore = () => {
+                try { if (prevTime > 0) el.currentTime = prevTime; } catch { /* noop */ }
+                if (wasPlaying) {
+                    try { el.play(); } catch { /* noop */ }
+                }
+                el.removeEventListener('loadeddata', restore);
+            };
+            el.addEventListener('loadeddata', restore);
+            return true;
+        };
+        recoverStreamRef.current = recoverStream;
+
+        // YouTube-like tab switching: backgrounding the tab must not rebuild
+        // the player. If the browser pauses/throttles the element while hidden,
+        // resume from the current playhead on return — never reset the source
+        // or currentTime, which is what caused the fresh buffer plus A/V drift.
+        let playingBeforeHide = false;
+        const onVisibility = () => {
+            if (document.visibilityState === 'hidden') {
+                playingBeforeHide = !el.paused;
+                return;
+            }
+            if (!playingBeforeHide || !el.paused) return;
+            setTimeout(() => {
+                if (el.paused) {
+                    try { el.play().catch(() => { /* noop */ }); } catch { /* noop */ }
+                }
+            }, 0);
+        };
+        document.addEventListener('visibilitychange', onVisibility);
 
         // The engine's hotkeys only fire when a keydown bubbles through the host
         // element, so any focus drift (e.g. focus lingering on the shadow-DOM
@@ -691,9 +710,17 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         const onLoaded = () => { syncDuration(); setIsLoading(false); };
         const onPlay = () => { hasPlayedRef.current = true; setIsPlaying(true); };
         const onPause = () => setIsPlaying(false);
-        const onPlaying = () => { hasPlayedRef.current = true; setIsLoading(false); };
+        const onPlaying = () => { hasPlayedRef.current = true; setIsLoading(false); recoveryAttempts = 0; };
         const onWaiting = () => setIsLoading(true);
         const onEnded = () => { setIsPlaying(false); saveProgress(); };
+        const fail = (msg: string) => {
+            // A rotated token turns later range requests into 401s. Re-source
+            // once at the same playhead with the current token; only surface
+            // the failure when that cannot help (same URL, no token, retried).
+            if (recoverStream()) { setIsLoading(true); return; }
+            setIsLoading(false);
+            setError(msg);
+        };
         const onState = (e: any) => {
             const s = e.detail;
             // A seek that happens after playback has advanced past the resume
@@ -708,13 +735,12 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
             }
             if (s === 'buffering' || s === 'loading' || s === 'seeking') setIsLoading(true);
             else if (s === 'playing' || s === 'ready' || s === 'paused' || s === 'ended') setIsLoading(false);
-            if (s === 'error') setError('Unable to play this media.');
+            if (s === 'error') fail('Unable to play this media.');
             syncDuration();
         };
         const onError = (e?: any) => {
-            setIsLoading(false);
             const msg = (e as any)?.detail?.message || 'Unable to play this media.';
-            setError(msg);
+            fail(msg);
         };
 
         el.addEventListener('timeupdate', onTime);
@@ -731,6 +757,8 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         return () => {
             saveProgress();
             document.removeEventListener('fullscreenchange', onFullscreenChange);
+            document.removeEventListener('visibilitychange', onVisibility);
+            if (recoverStreamRef.current === recoverStream) recoverStreamRef.current = null;
             window.removeEventListener('keydown', onKeyDown, true);
             el.removeEventListener('timeupdate', onTime);
             el.removeEventListener('durationchange', onLoaded);
