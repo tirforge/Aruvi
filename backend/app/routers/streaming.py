@@ -9,7 +9,7 @@ import logging
 
 import filetype
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
-from fastapi.responses import StreamingResponse, HTMLResponse
+from fastapi.responses import StreamingResponse, HTMLResponse, FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
