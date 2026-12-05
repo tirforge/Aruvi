@@ -1355,11 +1355,18 @@ async def parallel_stream_generator(
     # one-chunk batches so several bots fetch them concurrently; everything
     # after the head keeps the larger BATCH_SIZE for efficient steady state.
     START_PARALLEL = max(1, min(8, int(os.environ.get("STREAM_START_PARALLEL", "3"))))
+    # Telegram RPCs occasionally hang for 20-30 s on ONE bot while every other
+    # bot is fine; that single slow chunk used to set the whole cold-start
+    # latency. Queue the very first chunk more than once so two bots race for
+    # it — the first future resolution wins and the duplicate is discarded
+    # (_resolve_chunk_now returns False once the future is done).
+    START_HEDGE = max(1, min(3, int(os.environ.get("STREAM_START_HEDGE", "1"))))
     for rstart, rend in uncached_ranges:
         if rstart == start_chunk and START_PARALLEL > 1:
             head_end = min(rend, rstart + START_PARALLEL - 1)
             for chunk_idx in range(rstart, head_end + 1):
-                task_queue.put_nowait((chunk_idx, chunk_idx))
+                for _ in range(START_HEDGE if chunk_idx == rstart else 1):
+                    task_queue.put_nowait((chunk_idx, chunk_idx))
             rstart = head_end + 1
         for batch_start in range(rstart, rend + 1, BATCH_SIZE):
             batch_end = min(batch_start + BATCH_SIZE - 1, rend)
