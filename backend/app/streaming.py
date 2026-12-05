@@ -1772,7 +1772,11 @@ async def parallel_stream_generator(
     # rebuffering. Raised from 2 → 10 so the player starts with ~10s of
     # video instead of ~2s; media sessions are pre-warmed at boot so the
     # first-batch TTFB stays low (~1-3s healthy, ~5-7s on a slow DC).
-    MIN_PREBUFFER = 10
+    # Tunable so low-bandwidth boxes can trade a little start-of-play
+    # smoothness for a much lower time-to-first-byte. Default stays 10 chunks
+    # (~10 s of video) for the original hosts; 3 is a good fit when bot fetches
+    # are slow and viewers would rather see the spinner end sooner.
+    MIN_PREBUFFER = max(1, int(os.environ.get("STREAM_MIN_PREBUFFER", "10")))
     prebuffer_n = min(MIN_PREBUFFER, total_chunks)
 
     # Resolve disk-resident prebuffer chunks directly (lazy, no RAM burst).
