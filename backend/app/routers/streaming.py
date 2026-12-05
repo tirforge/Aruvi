@@ -30,6 +30,7 @@ from ..streaming import (
     stream_file as stream_file_chunks,
     prefetch_first_batch_safe,
     prefetch_by_ids,
+    warm_file_cache_background,
     _cache_manager,
     _forward_streams,
     _dc_disk_size,
@@ -282,6 +283,38 @@ async def stream_file_head(
         "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length, Content-Type",
     }
     return Response(status_code=200, content=b"", headers=headers)
+
+
+@router.post("/{file_id}/warm")
+async def warm_file(
+    file_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user_opt),
+):
+    """Best-effort pre-roll of a film's first/last chunks.
+
+    Called on hover/click so the ~1 s Telegram fetch happens before play.
+    Returns immediately; the fetch runs in the background and is deduped.
+    """
+    if not current_user:
+        current_user = await _user_from_download_token(request, file_id, db)
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    result = await db.execute(
+        select(File).where(File.id == file_id, File.user_id == current_user.id)
+    )
+    file = result.scalar_one_or_none()
+    if not file:
+        raise HTTPException(status_code=404, detail="File not found")
+    warming = bool(file.file_type == "video" and file.channel_message_id)
+    if warming:
+        warm_file_cache_background(
+            settings.telegram_storage_channel_id,
+            file.channel_message_id,
+            file.file_size,
+        )
+    return {"file_id": file_id, "warming": warming}
 
 
 @router.get("/{file_id}")

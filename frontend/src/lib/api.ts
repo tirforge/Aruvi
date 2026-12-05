@@ -383,6 +383,18 @@ staleTime: Infinity, // Bot info doesn't change during session
 });
 };
 
+// Pre-roll on hover/click: the backend fetches the first/last chunks into the
+// disk cache, so pressing play is a disk read instead of a cold Telegram fetch.
+// One request per file per session; a failure re-arms the next hover.
+const warmedFileIds = new Set<number>();
+export const warmFile = (fileId: number): void => {
+if (warmedFileIds.has(fileId)) return;
+warmedFileIds.add(fileId);
+void api.post(`/stream/${fileId}/warm`).catch(() => {
+warmedFileIds.delete(fileId);
+});
+};
+
 export const useGenerateLoginCode = () => {
 return useMutation({
 mutationFn: async () => {
@@ -590,6 +602,18 @@ rx: number;
 tx: number;
 }
 
+export interface StatsBot {
+index: number;
+connected: boolean;
+active: number;
+success_rate: number;
+successes: number;
+failures: number;
+cooldown_s: number;
+dc_warm: number[];
+last_error: string | null;
+}
+
 export interface StatsCacheVideo {
 message_id: number;
 chat_id: number;
@@ -637,6 +661,7 @@ uptime_seconds: number;
 system_uptime_seconds: number | null;
 history: StatsHistoryPoint[];
 logs: string[];
+bots: StatsBot[];
 privileged: boolean;
 }
 

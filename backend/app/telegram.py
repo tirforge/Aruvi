@@ -64,6 +64,12 @@ def get_diag_logs():
 
 # Build pool at module level
 tokens = settings.all_bot_tokens
+# Cap the pool from the environment so a 2-viewer deployment can drop helper
+# bots that only add per-IP flood pressure. 0 (default) keeps every token.
+_max_clients = int(os.environ.get("TELEGRAM_MAX_CLIENTS", "0") or 0)
+if _max_clients > 0 and len(tokens) > _max_clients:
+    diag_log(f"Capping clients {len(tokens)} -> {_max_clients} (TELEGRAM_MAX_CLIENTS)")
+    tokens = tokens[:_max_clients]
 clients = []
 
 _proxy_kwargs = {}
@@ -527,43 +533,63 @@ async def _warm_media_sessions():
             return
 
         dc_order = list(dc_mids)  # order reflects DB recency (primary DC first)
+        jobs = []
+        for dc in dc_order:
+            mid = dc_mids[dc]
+            limit = (
+                len(connected)
+                if dc == dc_order[0]
+                else min(_WARM_BOTS_PER_DC, len(connected))
+            )
+            for bot in connected[:limit]:
+                jobs.append((dc, mid, bot))
         diag_log(
-            f"Warming media sessions serially for DCs {dc_order} "
-            f"({len(connected)} bots)..."
+            f"Warming media sessions for DCs {dc_order} "
+            f"({len(connected)} bots, {len(jobs)} jobs)..."
         )
         warmed = 0
+        # Run the per-(dc, bot) probes concurrently instead of serializing 14
+        # cold ~1 s round-trips. The global _media_session_lock still serializes
+        # the actual auth.ImportAuthorization, and a small semaphore caps how
+        # many get_messages RPCs hit Telegram at once.
+        _warm_parallel = max(
+            1, min(8, int(os.environ.get("TELEGRAM_WARM_PARALLEL", "4")))
+        )
+        warm_sem = asyncio.Semaphore(_warm_parallel)
+
+        async def _warm_one(dc, mid, bot):
+            nonlocal warmed
+            async with warm_sem:
+                try:
+                    fm = await asyncio.wait_for(
+                        bot.get_messages(channel_id, mid), timeout=15
+                    )
+                    if not fm or not (fm.video or fm.document or fm.audio):
+                        return
+                    async with (
+                        _media_session_lock
+                    ):  # never race a user stream's cold auth
+                        async with asyncio.timeout(_WARM_STREAM_TIMEOUT):
+                            async for _part in bot.stream_media(fm, limit=1, offset=0):
+                                break  # first chunk proves the media session works
+                    warmed += 1
+                    try:
+                        from .streaming import get_client_pool
+
+                        get_client_pool().mark_dc_warm(getattr(bot, "pool_index", 0), dc)
+                    except Exception:
+                        pass
+                    diag_log(
+                        f"  Media-session warm-up: dc {dc}, bot {getattr(bot, 'pool_index', '?')} warm"
+                    )
+                except Exception as e:
+                    diag_log(
+                        f"  Media-session warm-up: dc {dc}, bot skip ({e})"
+                    )
+
         try:
             async with asyncio.timeout(_WARM_TOTAL_TIMEOUT):
-                for dc in dc_order:
-                    mid = dc_mids[dc]
-                    limit = (
-                        len(connected)
-                        if dc == dc_order[0]
-                        else min(_WARM_BOTS_PER_DC, len(connected))
-                    )
-                    for bot in connected[:limit]:  # one auth at a time
-                        try:
-                            fm = await asyncio.wait_for(
-                                bot.get_messages(channel_id, mid), timeout=15
-                            )
-                            if not fm or not (fm.video or fm.document or fm.audio):
-                                continue
-                            async with (
-                                _media_session_lock
-                            ):  # never race a user stream's cold auth
-                                async with asyncio.timeout(_WARM_STREAM_TIMEOUT):
-                                    async for _part in bot.stream_media(
-                                        fm, limit=1, offset=0
-                                    ):
-                                        break  # first chunk proves the media session works
-                            warmed += 1
-                            diag_log(
-                                f"  Media-session warm-up: dc {dc}, bot {getattr(bot, 'pool_index', '?')} warm"
-                            )
-                        except Exception as e:
-                            diag_log(
-                                f"  Media-session warm-up: dc {dc}, bot skip ({e})"
-                            )
+                await asyncio.gather(*(_warm_one(dc, mid, bot) for dc, mid, bot in jobs))
         except asyncio.TimeoutError:
             diag_log(
                 f"Media-session warm-up: hit {_WARM_TOTAL_TIMEOUT}s deadline, releasing"
@@ -577,6 +603,37 @@ async def _warm_media_sessions():
         # Always release cold fetches waiting on us — whether warm-up succeeded,
         # was skipped, or failed. They proceed best-effort under the lock.
         _media_sessions_warmed.set()
+        # Pre-roll the newest films' head+tail into the disk cache in the
+        # background, so the first open of each is a disk hit rather than a
+        # cold Telegram fetch.
+        try:
+            count = int(os.environ.get("STREAM_PREROLL_STARTUP_COUNT", "6") or 0)
+            if count > 0 and settings.telegram_storage_channel_id:
+                from sqlalchemy import text as _sql_text
+                from .database import async_session
+                from .streaming import warm_file_cache_background
+
+                async def _preroll_recent():
+                    try:
+                        async with async_session() as session:
+                            rows = await session.execute(
+                                _sql_text(
+                                    "SELECT channel_message_id, file_size FROM files "
+                                    "WHERE file_type = 'video' AND file_size > 0 "
+                                    "ORDER BY id DESC LIMIT :n"
+                                ),
+                                {"n": count},
+                            )
+                            for mid, size in rows:
+                                warm_file_cache_background(
+                                    settings.telegram_storage_channel_id, mid, size
+                                )
+                    except Exception as e:
+                        diag_log(f"Startup pre-roll skipped: {e}")
+
+                _spawn(_preroll_recent())
+        except Exception:
+            pass
 
 
 async def _retry_bot_0():
