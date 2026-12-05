@@ -676,7 +676,8 @@ return failureCount < 2;
 });
 };
 
-/** A film watched past two hours counts as finished, matching the backend. */
+/** 90% of the runtime counts as finished; two hours is the no-runtime fallback. */
+const WATCH_COMPLETE_RATIO = 0.9;
 const WATCH_COMPLETE_SECONDS = 2 * 60 * 60;
 
 export const useUpdateProgress = () => {
@@ -691,13 +692,15 @@ onSuccess: (_data, { fileId, position, duration }) => {
 // each beat would hammer the backend. Mutate the cached resume point and
 // reorder the continue-watching list (backend sorts by updated_at DESC) so
 // percentages move live while the user watches. A finished movie
-// (position >= duration → backend flips completed=True) is removed from
+// (past 90% of its runtime → backend flips completed=True) is removed from
 // continue-watching exactly as the query filter would.
 queryClient.setQueryData<TelegramFile>(['file', fileId], (old) => {
 if (!old) return old;
 return { ...old, last_pos: position, ...(duration ? { duration } : {}) };
 });
-const finished = position >= WATCH_COMPLETE_SECONDS || (!!duration && position >= duration);
+const finished = duration && duration > 0
+? position >= duration * WATCH_COMPLETE_RATIO
+: position >= WATCH_COMPLETE_SECONDS;
 const updated = { last_pos: position, ...(duration ? { duration } : {}) } as const;
 queryClient.setQueriesData<FileListResponse>({ queryKey: ['files', 'continue-watching'] }, (old) => {
 if (!old) return old;

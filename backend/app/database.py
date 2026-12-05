@@ -21,9 +21,11 @@ if not logger.handlers:
     logger.propagate = False
 settings = get_settings()
 
-# Mirrors services.WATCH_COMPLETE_SECONDS. Kept local because the model layer
-# imports Base from this module, so importing services here would be circular.
+# Mirrors services.WATCH_COMPLETE_SECONDS / WATCH_COMPLETE_RATIO. Kept local
+# because the model layer imports Base from this module, so importing services
+# here would be circular.
 _WATCH_COMPLETE_SECONDS = 2 * 60 * 60
+_WATCH_COMPLETE_RATIO = 0.90
 
 # Convert database URL for async drivers and handle query params
 url = make_url(settings.database_url)
@@ -318,6 +320,62 @@ async def init_db():
             if marked:
                 logger.info(
                     "Marked %d watch-progress row(s) complete at the 2h mark",
+                    marked,
+                )
+
+    # One-time: replace the fixed two-hour completion mark with 90% of the
+    # known runtime. The old rule retired long films stopped mid-way; un-mark
+    # those, then complete anything genuinely past 90%.
+    async with engine.begin() as conn:
+        done = (
+            await conn.execute(
+                text(
+                    "SELECT value FROM app_meta "
+                    "WHERE key = 'watch_complete_ratio_v2'"
+                )
+            )
+        ).scalar()
+        if not done:
+            unmarked = (
+                await conn.execute(
+                    text(
+                        "UPDATE watch_progress SET completed = FALSE "
+                        "WHERE completed = TRUE "
+                        "AND position >= :fallback "
+                        "AND duration IS NOT NULL AND duration > :fallback "
+                        "AND position < duration * :ratio"
+                    ),
+                    {
+                        "fallback": _WATCH_COMPLETE_SECONDS,
+                        "ratio": _WATCH_COMPLETE_RATIO,
+                    },
+                )
+            ).rowcount
+            marked = (
+                await conn.execute(
+                    text(
+                        "UPDATE watch_progress SET completed = TRUE "
+                        "WHERE completed = FALSE "
+                        "AND duration IS NOT NULL AND duration > 0 "
+                        "AND position >= duration * :ratio"
+                    ),
+                    {"ratio": _WATCH_COMPLETE_RATIO},
+                )
+            ).rowcount
+            await conn.execute(
+                text(
+                    "INSERT INTO app_meta (key, value) "
+                    "VALUES ('watch_complete_ratio_v2', '1')"
+                )
+            )
+            if unmarked:
+                logger.info(
+                    "Un-marked %d long film(s) wrongly retired at the 2h mark",
+                    unmarked,
+                )
+            if marked:
+                logger.info(
+                    "Marked %d watch-progress row(s) complete at 90%% runtime",
                     marked,
                 )
 

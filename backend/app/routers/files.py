@@ -32,23 +32,12 @@ from ..services import (
     add_urls_to_file,
     fetch_recent_files,
     fetch_continue_watching_files,
-    WATCH_COMPLETE_SECONDS,
+    watch_completed,
 )
 from ..utils import sanitize_filename
 
 router = APIRouter(prefix="/files", tags=["Files"])
 settings = get_settings()
-
-
-def _watch_completed(
-    position: int, duration: int | None, explicit: bool | None
-) -> bool:
-    """Finished when the client says so, the file ended, or 2h was watched."""
-    if explicit is not None:
-        return explicit
-    if duration and position >= duration:
-        return True
-    return position >= WATCH_COMPLETE_SECONDS
 
 
 @router.get("", response_model=FileListResponse)
@@ -347,8 +336,10 @@ async def update_progress(
         raise HTTPException(status_code=404, detail="File not found")
 
     # ponytail: upsert -- SELECT first, INSERT on miss, catch race-condition IntegrityError on commit
-    duration_val = int(progress.duration) if progress.duration else None
-    is_completed = _watch_completed(
+    # The player's measured duration wins; fall back to the file's stored
+    # runtime so the 90% rule still works for clients that omit it.
+    duration_val = int(progress.duration) if progress.duration else file.duration
+    is_completed = watch_completed(
         progress.position, duration_val, progress.completed
     )
     result = await db.execute(
@@ -361,8 +352,10 @@ async def update_progress(
         watch_progress.position = progress.position
         if progress.duration:
             watch_progress.duration = int(progress.duration)
-        watch_progress.completed = _watch_completed(
-            progress.position, watch_progress.duration, progress.completed
+        watch_progress.completed = watch_completed(
+            progress.position,
+            watch_progress.duration or file.duration,
+            progress.completed,
         )
         await db.commit()
     else:
@@ -389,8 +382,10 @@ async def update_progress(
                 watch_progress.position = progress.position
                 if progress.duration:
                     watch_progress.duration = int(progress.duration)
-                watch_progress.completed = _watch_completed(
-                    progress.position, watch_progress.duration, progress.completed
+                watch_progress.completed = watch_completed(
+                    progress.position,
+                    watch_progress.duration or file.duration,
+                    progress.completed,
                 )
                 await db.commit()
             else:
