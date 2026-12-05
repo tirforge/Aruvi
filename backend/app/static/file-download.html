@@ -158,8 +158,8 @@ footer{max-width:1000px;margin:0 auto;padding:0 24px 48px;display:flex;flex-wrap
 <script>
 (function () {
   'use strict';
-  var CONCURRENCY = 4;
-  var CHUNK = 8 * 1024 * 1024;
+  var CONCURRENCY = 2;
+  var CHUNK = 24 * 1024 * 1024;
   var RETRIES = 8;
   var STALL_MS = 15000;       // no bytes for this long -> abort and resume
   var SMOOTH_MS = 3000;       // rolling window for the speed readout
