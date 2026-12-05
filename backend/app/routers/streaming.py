@@ -228,7 +228,10 @@ async def parallel_download_page(
     """Serve parallel chunk-download HTML page.
     Use ?id=FILE_ID&token=TOKEN for auth, or ?hash=PUBLIC_HASH for public files.
     """
-    return HTMLResponse(PARALLEL_DOWNLOAD_HTML)
+    return FileResponse(
+        "app/static/file-download.html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
 
 
 @router.head("/{file_id}")
@@ -405,6 +408,7 @@ async def stream_file(
                 from_bytes,
                 until_bytes,
                 request=request,
+                disable_prefetch=bool(download),
             ):
                 yield chunk
         except asyncio.TimeoutError:
