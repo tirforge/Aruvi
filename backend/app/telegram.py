@@ -424,7 +424,12 @@ async def _finish_startup():
 
 _WARM_PROBE_N = 40  # recent channel messages probed to discover DCs
 _WARM_BOTS_PER_DC = 3  # bots warmed per secondary DC (primary DC: capped below)
-_WARM_PRIMARY_BOTS = 4  # bots warmed for the primary DC at boot
+# Bots warmed for the primary DC at boot. This should be >= STREAM_START_PARALLEL:
+# cold bots are score-penalised, so the first 8 MiB can only fan out across the
+# bots whose media session is already warm.
+_WARM_PRIMARY_BOTS = max(
+    1, min(10, int(os.environ.get("TELEGRAM_WARM_PRIMARY_BOTS", "4")))
+)
 _WARM_STREAM_TIMEOUT = 10  # per (bot, DC) first-chunk timeout (auth included)
 _WARM_TOTAL_TIMEOUT = 60  # primary-DC warm-up deadline; viewers wait only 5 s
 
