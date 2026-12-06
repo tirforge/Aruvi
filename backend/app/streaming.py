@@ -1558,6 +1558,8 @@ def warm_file_cache_background(chat_id: int, message_id: int, file_size: int) ->
 #   * disk-only (the RAM hot layer stays for playback).
 _whole_warm_tasks: dict[tuple[int, int], asyncio.Task] = {}
 _whole_warm_last_activity: dict[tuple[int, int], float] = {}
+_whole_warm_done: dict[tuple[int, int], float] = {}
+_WHOLE_WARM_DONE_TTL = 3600
 _tail_index_tasks: dict[tuple[int, int], asyncio.Task] = {}
 
 
@@ -1571,6 +1573,8 @@ def start_whole_file_warm(
     task = _whole_warm_tasks.get(key)
     if task is not None and not task.done():
         return
+    if time.monotonic() - _whole_warm_done.get(key, 0) < _WHOLE_WARM_DONE_TTL:
+        return  # already fully warmed recently
     _whole_warm_last_activity[key] = time.monotonic()
     _whole_warm_tasks[key] = asyncio.create_task(
         _whole_file_warm_loop(key, file_size, max(0, start_chunk))
@@ -1592,6 +1596,7 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
     if first_start > 0:
         passes.append(range(0, first_start))
     warmed = 0
+    completed = False
     try:
         for pass_range in passes:
             for cur in pass_range:
@@ -1666,6 +1671,7 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
                     except Exception:
                         pass
                 await asyncio.sleep(STREAM_WHOLE_WARM_DELAY_S)
+        completed = True
     except asyncio.CancelledError:
         raise
     except Exception as e:
@@ -1674,6 +1680,8 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
         if _whole_warm_tasks.get(key) is this_task:
             _whole_warm_tasks.pop(key, None)
             _whole_warm_last_activity.pop(key, None)
+        if completed:
+            _whole_warm_done[key] = time.monotonic()
         if warmed:
             logger.info(
                 "Whole-file warm: msg %d, %d chunk(s) written to disk",
@@ -2395,7 +2403,7 @@ async def parallel_stream_generator(
         """
         try:
             async with get_client_pool().use_client(
-                preferred_dc=_msg_dc_id(message), exclude=exclude
+                preferred_dc=_msg_dc_id(initial_message), exclude=exclude
             ) as (fclient, fc_idx):
                 fsem = get_client_semaphore(fc_idx)
                 fmsg = await _fetch_message(fclient, chat_id, message_id)
