@@ -424,8 +424,8 @@ async def _finish_startup():
 
 _WARM_PROBE_N = 40  # recent channel messages probed to discover DCs
 _WARM_BOTS_PER_DC = 3  # bots warmed per secondary DC (primary DC: all)
-_WARM_STREAM_TIMEOUT = 15  # per (bot, DC) first-chunk timeout (auth included)
-_WARM_TOTAL_TIMEOUT = 120  # whole warm-up deadline — never hold boot >2 min
+_WARM_STREAM_TIMEOUT = 10  # per (bot, DC) first-chunk timeout (auth included)
+_WARM_TOTAL_TIMEOUT = 45  # whole warm-up deadline — never hold boot >45 s
 
 
 async def _warm_media_sessions():
@@ -569,9 +569,20 @@ async def _warm_media_sessions():
                     async with (
                         _media_session_lock
                     ):  # never race a user stream's cold auth
-                        async with asyncio.timeout(_WARM_STREAM_TIMEOUT):
-                            async for _part in bot.stream_media(fm, limit=1, offset=0):
-                                break  # first chunk proves the media session works
+                        # Probe with ONE bounded GetFile (same path live streams
+                        # use). The old stream_media() probe opened up to eight
+                        # parallel requests per job, which is what made the boot
+                        # warm-up take the full 120 s deadline while it held the
+                        # media-session lock the whole time — and any viewer who
+                        # opened a film in that window got 0-byte batches until
+                        # warm-up finished.
+                        from .streaming import _raw_get_chunk
+
+                        part = await _raw_get_chunk(
+                            bot, fm, 0, timeout=_WARM_STREAM_TIMEOUT
+                        )
+                        if not part:
+                            raise RuntimeError("empty warm-up chunk")
                     warmed += 1
                     try:
                         from .streaming import get_client_pool
