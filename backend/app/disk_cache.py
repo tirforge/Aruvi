@@ -93,6 +93,11 @@ _TIMESTAMP = struct.Struct("<d")
 
 _CHUNK_PREFIX = "chunk:"
 _ACTIVITY_PREFIX = "@act:"
+# Persisted aggregates live in the same ``meta`` DB as the chunk sizes, so a
+# restart can restore used_bytes/per-video totals in O(videos) instead of
+# walking every chunk. Keys never collide with ``chunk:`` ranges.
+_STATS_TOTAL_KEY = b"stats:total"
+_VSIZE_PREFIX = "vsize:"
 
 # diskcache left its SQLite index next to two levels of hex payload dirs
 # (<dir>/ab/cd/<name>.val). Detect the index first so an unrelated hex-named
@@ -125,6 +130,23 @@ def _video_key(chat_id: int, message_id: int) -> str:
 
 def _activity_key(chat_id: int, message_id: int) -> str:
     return f"{_ACTIVITY_PREFIX}{chat_id}:{message_id}"
+
+
+def _vsize_key(chat_id: int, message_id: int) -> str:
+    return f"{_VSIZE_PREFIX}{chat_id}:{message_id}"
+
+
+def _split_vsize_key(key: str) -> tuple[int, int] | None:
+    """``vsize:{chat}:{msg}`` → ``(chat, msg)``."""
+    if not key.startswith(_VSIZE_PREFIX):
+        return None
+    parts = key[len(_VSIZE_PREFIX) :].split(":")
+    if len(parts) != 2:
+        return None
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        return None
 
 
 def _split_chunk_key(key: str) -> tuple[int, int, int] | None:
@@ -238,7 +260,7 @@ class DiskChunkCache:
         except OSError:
             pass
 
-        self._rebuild_index()
+        self._load_index()
 
     # ── LMDB plumbing ───────────────────────────────────────────────────────
     def _open_env(self) -> None:
@@ -305,6 +327,119 @@ class DiskChunkCache:
                     shutil.rmtree(path, ignore_errors=True)
         raise lmdb.Error(f"cannot open {path}: {last_error}")
 
+    def _load_index(self) -> None:
+        """Restore counters from persisted stats, falling back to a full scan.
+
+        The old path walked every chunk on every boot. With ``stats:total`` and
+        ``vsize:*`` written in the same transaction as each chunk, a normal
+        restart reads one key plus one row per video. A cache written before
+        this change (or one whose stats look invalid) falls back to the scan
+        once and writes the aggregates back.
+        """
+        fast = False
+        with self._lock:
+            try:
+                with self._env.begin(db=self._meta) as txn:
+                    raw = txn.get(_STATS_TOTAL_KEY)
+                    if raw is not None and len(raw) == _SIZE.size:
+                        total = _SIZE.unpack(raw)[0]
+                        prefix = _VSIZE_PREFIX.encode()
+                        cursor = txn.cursor()
+                        rows = 0
+                        if cursor.set_range(prefix):
+                            while cursor.key().startswith(prefix):
+                                parsed = _split_vsize_key(
+                                    cursor.key().decode("ascii", "ignore")
+                                )
+                                value = cursor.value()
+                                if (
+                                    parsed is not None
+                                    and len(value) == _SIZE.size
+                                ):
+                                    self._video_bytes[parsed] = _SIZE.unpack(value)[0]
+                                    rows += 1
+                                if not cursor.next():
+                                    break
+                        self._total_bytes = total
+                        fast = True
+            except Exception:  # noqa: BLE001 - fall back to the safe scan
+                fast = False
+                self._video_bytes.clear()
+                self._total_bytes = 0
+
+            if fast:
+                try:
+                    with self._env.begin(db=self._activity) as txn:
+                        for raw_key, raw_value in txn.cursor():
+                            key = raw_key.decode("ascii", "ignore")
+                            parsed = _split_activity_key(key)
+                            if parsed is None or len(raw_value) != _TIMESTAMP.size:
+                                continue
+                            self._last_active[parsed] = _TIMESTAMP.unpack(raw_value)[0]
+                except Exception:  # noqa: BLE001
+                    pass
+
+        if fast:
+            now = time.time()
+            for video in self._video_bytes:
+                self._last_active.setdefault(video, now)
+            logger.info(
+                "Disk cache: restored %d video(s), %.1f MB from persisted totals",
+                len(self._video_bytes),
+                self._total_bytes / 1024 / 1024,
+            )
+        else:
+            self._rebuild_index()
+            self._persist_stats()
+
+    def _persist_stats(self) -> None:
+        """Rewrite ``stats:total`` + every ``vsize:*`` row in one transaction."""
+        if self._env is None:
+            return
+        with self._lock:
+            try:
+                with self._env.begin(write=True) as txn:
+                    txn.put(
+                        _STATS_TOTAL_KEY, _SIZE.pack(self._total_bytes), db=self._meta
+                    )
+                    prefix = _VSIZE_PREFIX.encode()
+                    stale: list[bytes] = []
+                    cursor = txn.cursor(db=self._meta)
+                    if cursor.set_range(prefix):
+                        while cursor.key().startswith(prefix):
+                            stale.append(cursor.key())
+                            if not cursor.next():
+                                break
+                    for raw_key in stale:
+                        txn.delete(raw_key, db=self._meta)
+                    for (chat_id, message_id), nbytes in self._video_bytes.items():
+                        txn.put(
+                            _vsize_key(chat_id, message_id).encode(),
+                            _SIZE.pack(nbytes),
+                            db=self._meta,
+                        )
+            except lmdb.Error:
+                pass
+
+    def _load_video_chunks(self, chat_id: int, message_id: int) -> None:
+        """Fill ``_chunk_sizes`` for one video from LMDB (fast-open path)."""
+        prefix = _chunk_prefix(chat_id, message_id).encode()
+        with self._lock:
+            try:
+                with self._env.begin(db=self._meta) as txn:
+                    cursor = txn.cursor()
+                    if not cursor.set_range(prefix):
+                        return
+                    while cursor.key().startswith(prefix):
+                        key = cursor.key().decode("ascii", "ignore")
+                        value = cursor.value()
+                        if key not in self._chunk_sizes and len(value) == _SIZE.size:
+                            self._chunk_sizes[key] = _SIZE.unpack(value)[0]
+                        if not cursor.next():
+                            break
+            except lmdb.Error:
+                pass
+
     def _rebuild_index(self) -> None:
         """Load sizes and activity from LMDB so TTL/used_bytes survive a restart."""
         chunks = 0
@@ -367,11 +502,15 @@ class DiskChunkCache:
             return True
         return False
 
-    def _write_chunk(self, key: str, data: bytes) -> bool:
+    def _write_chunk(
+        self, key: str, data: bytes, chat_id: int, message_id: int
+    ) -> bool:
         """Atomic first-writer-wins put. Caller holds ``_lock``.
 
         ``overwrite=False`` makes the existence check and the insert one
         transaction, so two threads racing on the same chunk cannot tear it.
+        The aggregate counters are updated in that same transaction, keeping
+        restarts O(1) without a scan.
         """
         raw_key = key.encode()
         needed = len(data) + 4096
@@ -385,6 +524,23 @@ class DiskChunkCache:
                     if not txn.put(raw_key, data, db=self._chunks, overwrite=False):
                         return False
                     txn.put(raw_key, _SIZE.pack(len(data)), db=self._meta)
+                    total_raw = txn.get(_STATS_TOTAL_KEY, db=self._meta)
+                    total = (
+                        _SIZE.unpack(total_raw)[0]
+                        if total_raw is not None and len(total_raw) == _SIZE.size
+                        else self._total_bytes
+                    )
+                    txn.put(
+                        _STATS_TOTAL_KEY, _SIZE.pack(total + len(data)), db=self._meta
+                    )
+                    vkey = _vsize_key(chat_id, message_id).encode()
+                    vsize_raw = txn.get(vkey, db=self._meta)
+                    vsize = (
+                        _SIZE.unpack(vsize_raw)[0]
+                        if vsize_raw is not None and len(vsize_raw) == _SIZE.size
+                        else self._video_bytes.get((chat_id, message_id), 0)
+                    )
+                    txn.put(vkey, _SIZE.pack(vsize + len(data)), db=self._meta)
                     return True
             except lmdb.MapFullError:
                 if not self._grow_map(needed):
@@ -399,12 +555,44 @@ class DiskChunkCache:
         if not victims:
             return 0
         with self._lock:
+            freed_by_video: dict[tuple[int, int], int] = {}
+            for key, fallback in victims:
+                size = self._chunk_sizes.get(key, fallback)
+                parsed = _split_chunk_key(key)
+                if parsed is not None:
+                    video = (parsed[0], parsed[1])
+                    freed_by_video[video] = freed_by_video.get(video, 0) + size
             try:
                 with self._env.begin(write=True) as txn:
                     for key, _ in victims:
                         raw_key = key.encode()
                         txn.delete(raw_key, db=self._chunks)
                         txn.delete(raw_key, db=self._meta)
+                    # Keep the persisted aggregates in step with the delete.
+                    removed = sum(freed_by_video.values())
+                    total_raw = txn.get(_STATS_TOTAL_KEY, db=self._meta)
+                    total = (
+                        _SIZE.unpack(total_raw)[0]
+                        if total_raw is not None and len(total_raw) == _SIZE.size
+                        else self._total_bytes
+                    )
+                    txn.put(
+                        _STATS_TOTAL_KEY,
+                        _SIZE.pack(max(0, total - removed)),
+                        db=self._meta,
+                    )
+                    for video, dropped in freed_by_video.items():
+                        vkey = _vsize_key(*video).encode()
+                        vraw = txn.get(vkey, db=self._meta)
+                        remaining = (
+                            _SIZE.unpack(vraw)[0]
+                            if vraw is not None and len(vraw) == _SIZE.size
+                            else self._video_bytes.get(video, 0)
+                        ) - dropped
+                        if remaining > 0:
+                            txn.put(vkey, _SIZE.pack(remaining), db=self._meta)
+                        else:
+                            txn.delete(vkey, db=self._meta)
             except lmdb.Error:
                 return 0
             freed = 0
@@ -469,6 +657,9 @@ class DiskChunkCache:
             over = self._video_bytes.get(key, 0) - DISK_CACHE_PER_VIDEO_BYTES
             if over <= 0:
                 return 0
+            # A fast open restores totals without per-chunk rows; load this
+            # video's sizes lazily so cap eviction still works after restart.
+            self._load_video_chunks(chat_id, message_id)
             prefix = _chunk_prefix(chat_id, message_id)
             cached = []
             for ck in self._chunk_sizes:
@@ -509,6 +700,7 @@ class DiskChunkCache:
                 else:
                     # A single video larger than the whole cache: drop its oldest
                     # chunks, never the newest one that was just written.
+                    self._load_video_chunks(*oldest)
                     prefix = _chunk_prefix(*oldest)
                     over = self._total_bytes - DISK_CACHE_MAX_BYTES
                     cached = sorted(
@@ -558,6 +750,25 @@ class DiskChunkCache:
                     for raw_key, _ in victims:
                         txn.delete(raw_key, db=self._chunks)
                         txn.delete(raw_key, db=self._meta)
+                    # Persisted aggregates: drop this video's total and its row.
+                    removed = self._video_bytes.get(
+                        (chat_id, message_id),
+                        sum(size for _, size in victims),
+                    )
+                    total_raw = txn.get(_STATS_TOTAL_KEY, db=self._meta)
+                    total = (
+                        _SIZE.unpack(total_raw)[0]
+                        if total_raw is not None and len(total_raw) == _SIZE.size
+                        else self._total_bytes
+                    )
+                    txn.put(
+                        _STATS_TOTAL_KEY,
+                        _SIZE.pack(max(0, total - removed)),
+                        db=self._meta,
+                    )
+                    txn.delete(
+                        _vsize_key(chat_id, message_id).encode(), db=self._meta
+                    )
                     txn.delete(
                         _activity_key(chat_id, message_id).encode(),
                         db=self._activity,
@@ -653,7 +864,7 @@ class DiskChunkCache:
             return
         key = _chunk_key(chat_id, message_id, chunk_idx)
         with self._lock:
-            if self._write_chunk(key, data):
+            if self._write_chunk(key, data, chat_id, message_id):
                 self._record(chat_id, message_id, chunk_idx, len(data))
             self._note_activity(chat_id, message_id)
             self._enforce_per_video_cap(chat_id, message_id)

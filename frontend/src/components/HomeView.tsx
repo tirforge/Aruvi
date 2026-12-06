@@ -425,7 +425,7 @@ export default function HomeView({
                                 <button
                                     key={file.id}
                                     onClick={() => onPlay(file)}
-                                    onMouseEnter={() => file.file_type === 'video' && warmFile(file.id)}
+                                    onMouseEnter={() => file.file_type === 'video' && warmFile(file.id)} onTouchStart={() => file.file_type === 'video' && warmFile(file.id)} onFocus={() => file.file_type === 'video' && warmFile(file.id)}
                                     className="group flex items-center gap-4 border-b border-white/10 py-3 text-left"
                                 >
                                     <span className="w-7 shrink-0 font-mono text-[11.5px] text-dark-600 tnum">
@@ -500,7 +500,7 @@ function Shelf({ title, count, action, onAction, files, onPlay, mode }: {
                         <button
                             key={file.id}
                             onClick={() => onPlay(file)}
-                            onMouseEnter={() => file.file_type === 'video' && warmFile(file.id)}
+                            onMouseEnter={() => file.file_type === 'video' && warmFile(file.id)} onTouchStart={() => file.file_type === 'video' && warmFile(file.id)} onFocus={() => file.file_type === 'video' && warmFile(file.id)}
                             className="group w-[252px] shrink-0 snap-start text-left"
                             title={titleOf(file.file_name)}
                         >

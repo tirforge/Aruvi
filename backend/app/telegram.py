@@ -648,17 +648,38 @@ async def _warm_media_sessions():
                 async def _preroll_recent():
                     try:
                         async with async_session() as session:
+                            # Prefer the film the viewer is actually resuming
+                            # (latest watch_progress) over the newest upload.
                             rows = await session.execute(
                                 _sql_text(
-                                    "SELECT channel_message_id, file_size FROM files "
-                                    "WHERE file_type = 'video' AND file_size > 0 "
-                                    "ORDER BY id DESC LIMIT :n"
+                                    "SELECT f.channel_message_id, f.file_size, "
+                                    "MAX(w.position) AS position, "
+                                    "MAX(w.duration) AS duration "
+                                    "FROM files f "
+                                    "LEFT JOIN watch_progress w ON w.file_id = f.id "
+                                    "WHERE f.file_type = 'video' AND f.file_size > 0 "
+                                    "GROUP BY f.id, f.channel_message_id, f.file_size, "
+                                    "f.created_at "
+                                    "ORDER BY COALESCE(MAX(w.updated_at), f.created_at) DESC, "
+                                    "f.id DESC LIMIT :n"
                                 ),
                                 {"n": count},
                             )
-                            for mid, size in rows:
+                            for mid, size, position, duration in rows:
+                                resume = None
+                                if (
+                                    position
+                                    and duration
+                                    and duration > 0
+                                    and position > 5
+                                    and position < duration - 30
+                                ):
+                                    resume = int(size * (position / duration))
                                 warm_file_cache_background(
-                                    settings.telegram_storage_channel_id, mid, size
+                                    settings.telegram_storage_channel_id,
+                                    mid,
+                                    size,
+                                    resume_start=resume,
                                 )
                     except Exception as e:
                         diag_log(f"Startup pre-roll skipped: {e}")

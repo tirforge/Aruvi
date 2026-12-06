@@ -163,6 +163,19 @@ _PREROLL_HEAD_BYTES = int(
 _PREROLL_TAIL_BYTES = int(
     os.environ.get("STREAM_PREROLL_TAIL_BYTES", str(1024 * 1024))
 )
+# "Continue watching" starts mid-file, so warming byte 0 does nothing for it.
+# Warm this many chunks (MiB) from the saved position instead.
+STREAM_RESUME_WARM_CHUNKS = max(
+    1, min(64, int(os.environ.get("STREAM_RESUME_WARM_CHUNKS", "8")))
+)
+STREAM_RESUME_WARM_MAX_CHUNKS = max(
+    2, min(64, int(os.environ.get("STREAM_RESUME_WARM_MAX_CHUNKS", "12")))
+)
+# Speculative pre-roll was serial on one bot (3-6 s). Fetch its chunks on this
+# many bots in parallel (each takes its own pool client).
+STREAM_WARM_PARALLEL = max(
+    1, min(8, int(os.environ.get("STREAM_WARM_PARALLEL", "4")))
+)
 
 
 def _get_media(message):
@@ -1542,6 +1555,28 @@ class ClientPool:
             elapsed if prev_rtt is None else 0.7 * prev_rtt + 0.3 * elapsed
         )
 
+    def should_hedge(self, idx: int | None) -> bool:
+        """True when the primary bot is a known tail-latency risk.
+
+        Hedging every chunk duplicated ~40% of fetches for no latency gain.
+        Race another bot only when this primary is below the pool median
+        throughput or above the p75 RTT; unknown/cold bots keep hedging so a
+        new bot still gets raced until it has a sample.
+        """
+        if idx is None:
+            return True
+        my_mbps = self._mbps.get(idx)
+        my_rtt = self._rtt.get(idx)
+        if my_mbps is None or my_rtt is None:
+            return True
+        mbps = sorted(v for v in self._mbps.values() if v > 0)
+        rtt = sorted(v for v in self._rtt.values() if v > 0)
+        if len(mbps) >= 3 and my_mbps < mbps[len(mbps) // 2]:
+            return True
+        if len(rtt) >= 4 and my_rtt > rtt[min(len(rtt) - 1, int(len(rtt) * 0.75))]:
+            return True
+        return False
+
     def snapshot(self) -> list[dict]:
         """Per-bot health for ``/stats`` and the System room."""
         now = time.monotonic()
@@ -1956,12 +1991,19 @@ async def warm_file_cache(
     file_size: int,
     head_bytes: int | None = None,
     tail_bytes: int | None = None,
+    resume_start: int | None = None,
 ) -> int:
-    """Pre-roll a film's first and last chunks into the disk cache.
+    """Pre-roll a film's chunks into the disk cache.
 
-    Safe to call without a viewer: it takes one pool client, skips chunks the
+    Safe to call without a viewer: it takes pool clients, skips chunks the
     disk already holds, and never starts the HTTP stream. Returns how many
     chunks were fetched.
+
+    ``resume_start`` (byte offset of the saved watch position) makes the warm
+    useful for "Continue watching": a mid-file window is fetched instead of a
+    header the player may never ask for. Chunks are pulled in parallel across
+    ``STREAM_WARM_PARALLEL`` bots and the whole warm aborts the moment a real
+    playback stream appears.
     """
     if not file_size or file_size <= 0:
         return 0
@@ -1979,45 +2021,96 @@ async def warm_file_cache(
         max(0, total_chunks - head_n),
         max(0, (int(tail_bytes) + chunk - 1) // chunk),
     )
-    wanted = list(range(0, head_n))
-    if tail_n:
-        wanted.extend(range(total_chunks - tail_n, total_chunks))
+
+    if resume_start is not None and file_size > 0:
+        # Warm an ~8 MiB window starting where the viewer stopped. Add the
+        # container header and the tail index when there is budget left, so
+        # both the resume range and the player's metadata reads are covered.
+        first = min(total_chunks - 1, max(0, int(resume_start) // chunk))
+        wanted = list(
+            range(first, min(total_chunks, first + STREAM_RESUME_WARM_CHUNKS))
+        )
+        cap = STREAM_RESUME_WARM_MAX_CHUNKS
+        if 0 not in wanted and len(wanted) < cap:
+            wanted.insert(0, 0)
+        if (total_chunks - 1) not in wanted and len(wanted) < cap:
+            wanted.append(total_chunks - 1)
+    else:
+        wanted = list(range(0, head_n))
+        if tail_n:
+            wanted.extend(range(total_chunks - tail_n, total_chunks))
     wanted = list(dict.fromkeys(wanted))  # dedupe when the file is tiny
 
     touched = 0
     try:
         async with get_client_pool().use_client(timeout=5) as (cl, _idx):
             msg = await _fetch_message(cl, chat_id, message_id)
-            if not msg:
-                return 0
-            for idx_chunk in wanted:
-                if _forward_streams and len(_forward_streams) >= 2:
-                    break
-                try:
-                    present = await asyncio.to_thread(
-                        _disk_cache.contains, chat_id, message_id, idx_chunk
-                    )
-                except Exception:
-                    present = False
-                if present:
-                    continue
-                if await _warm_one_chunk(cl, msg, chat_id, message_id, idx_chunk):
-                    touched += 1
     except ClientPoolEmpty:
         return 0
     except Exception as e:
         logger.debug("warm_file_cache %s/%s failed: %s", chat_id, message_id, e)
+        return 0
+    if not msg:
+        return 0
+
+    queue: asyncio.Queue[int] = asyncio.Queue()
+    for idx_chunk in wanted:
+        queue.put_nowait(idx_chunk)
+    lock = asyncio.Lock()
+
+    async def _worker():
+        nonlocal touched
+        while True:
+            # A real stream always outranks speculative warm.
+            if _forward_streams:
+                return
+            try:
+                idx_chunk = queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return
+            try:
+                present = await asyncio.to_thread(
+                    _disk_cache.contains, chat_id, message_id, idx_chunk
+                )
+            except Exception:
+                present = False
+            if present:
+                continue
+            try:
+                async with get_client_pool().use_client(timeout=5) as (wcl, _):
+                    if await _warm_one_chunk(wcl, msg, chat_id, message_id, idx_chunk):
+                        async with lock:
+                            touched += 1
+            except ClientPoolEmpty:
+                return
+            except Exception as e:
+                logger.debug(
+                    "warm_file_cache chunk %s/%s/%d failed: %s",
+                    chat_id,
+                    message_id,
+                    idx_chunk,
+                    e,
+                )
+
+    workers = [
+        asyncio.create_task(_worker())
+        for _ in range(min(STREAM_WARM_PARALLEL, max(1, len(wanted))))
+    ]
+    if workers:
+        await asyncio.gather(*workers, return_exceptions=True)
+
     if touched:
         try:
             _disk_cache.touch(chat_id, message_id)
         except Exception:
             pass
         logger.info(
-            "Pre-roll warmed %d chunk(s) for msg %d (head %.1f MB, tail %.1f MB)",
+            "Pre-roll warmed %d chunk(s) for msg %d (head %.1f MB, tail %.1f MB, resume %s)",
             touched,
             message_id,
             head_bytes / 1024 / 1024,
             tail_bytes / 1024 / 1024,
+            f"{resume_start / 1024 / 1024:.0f} MB" if resume_start else "-",
         )
     return touched
 
@@ -2025,7 +2118,12 @@ async def warm_file_cache(
 _warm_tasks: dict[tuple[int, int], asyncio.Task] = {}
 
 
-def warm_file_cache_background(chat_id: int, message_id: int, file_size: int) -> None:
+def warm_file_cache_background(
+    chat_id: int,
+    message_id: int,
+    file_size: int,
+    resume_start: int | None = None,
+) -> None:
     """Fire-and-forget pre-roll, deduped per (chat, message)."""
     key = (chat_id, message_id)
     task = _warm_tasks.get(key)
@@ -2034,7 +2132,9 @@ def warm_file_cache_background(chat_id: int, message_id: int, file_size: int) ->
 
     async def _run():
         try:
-            await warm_file_cache(chat_id, message_id, file_size)
+            await warm_file_cache(
+                chat_id, message_id, file_size, resume_start=resume_start
+            )
         except Exception:
             pass
         finally:
@@ -2520,6 +2620,7 @@ async def parallel_stream_generator(
             not STREAM_HEDGE
             or dc_id is None
             or not _session_ready(cl, dc_id)
+            or not get_client_pool().should_hedge(getattr(cl, "pool_index", None))
         ):
             return await _raw_get_chunk(cl, msg, chunk_idx, timeout=timeout)
         primary = asyncio.create_task(

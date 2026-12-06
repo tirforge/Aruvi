@@ -6,6 +6,8 @@ import asyncio
 import json
 import shutil
 import logging
+import time
+from types import SimpleNamespace
 
 import filetype
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
@@ -14,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from ..database import get_db
-from ..models import File, User
+from ..models import File, User, WatchProgress
 from ..http_headers import content_disposition
 from ..http_headers import parse_byte_range as parse_range_header
 from ..telegram_errors import is_auth_bytes_invalid
@@ -48,6 +50,35 @@ router = APIRouter(prefix="/stream", tags=["Streaming"])
 
 _THUMB_NOT_FOUND_IN_MESSAGE = "Thumbnail not found in message"
 _DEFAULT_IMAGE_MIME = "image/jpeg"
+
+# Every 8 MiB playback range used to pay a JWT decode + remote Postgres SELECT
+# before the first byte moved. A short TTL cache of the few immutable fields
+# the stream path needs removes that round-trip from seeks and multi-range
+# playback. Ownership is checked before caching, and entries expire quickly.
+_FILE_ROW_TTL_S = 60.0
+_FILE_ROW_MAX = 256
+_file_row_cache: dict[tuple[int, int], tuple[float, object]] = {}
+
+
+def _file_row_get(user_id: int, file_id: int):
+    entry = _file_row_cache.get((user_id, file_id))
+    if entry is None:
+        return None
+    cached_at, row = entry
+    if time.monotonic() - cached_at > _FILE_ROW_TTL_S:
+        _file_row_cache.pop((user_id, file_id), None)
+        return None
+    return row
+
+
+def _file_row_put(user_id: int, file_id: int, row) -> None:
+    if len(_file_row_cache) >= _FILE_ROW_MAX:
+        # Drop the oldest ~10% in one pass; no need for a perfect LRU here.
+        for key, _ in sorted(_file_row_cache.items(), key=lambda kv: kv[1][0])[
+            : max(1, _FILE_ROW_MAX // 10)
+        ]:
+            _file_row_cache.pop(key, None)
+    _file_row_cache[(user_id, file_id)] = (time.monotonic(), row)
 
 
 async def _user_from_download_token(request: Request, file_id: int, db: AsyncSession):
@@ -326,10 +357,35 @@ async def warm_file(
         raise HTTPException(status_code=404, detail="File not found")
     warming = bool(file.file_type == "video" and file.channel_message_id)
     if warming:
+        # "Continue watching" opens mid-file, so warm the saved position
+        # instead of byte 0. Only trust a real, non-trivial position.
+        resume_start = None
+        if file.file_size and file.file_size > 0:
+            try:
+                wp = (
+                    await db.execute(
+                        select(WatchProgress).where(
+                            WatchProgress.user_id == current_user.id,
+                            WatchProgress.file_id == file.id,
+                        )
+                    )
+                ).scalar_one_or_none()
+            except Exception:
+                wp = None
+            if (
+                wp
+                and wp.position
+                and wp.duration
+                and wp.duration > 0
+                and wp.position > 5
+                and wp.position < wp.duration - 30
+            ):
+                resume_start = int(file.file_size * (wp.position / wp.duration))
         warm_file_cache_background(
             settings.telegram_storage_channel_id,
             file.channel_message_id,
             file.file_size,
+            resume_start=resume_start,
         )
     return {"file_id": file_id, "warming": warming}
 
@@ -348,14 +404,23 @@ async def stream_file(
         current_user = await _user_from_download_token(request, file_id, db)
     if not current_user:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    # Get file from database
-    result = await db.execute(
-        select(File).where(File.id == file_id, File.user_id == current_user.id)
-    )
-    file = result.scalar_one_or_none()
+    # Get file from database (memoised: every range hits this path)
+    file = _file_row_get(current_user.id, file_id)
+    if file is None:
+        result = await db.execute(
+            select(File).where(File.id == file_id, File.user_id == current_user.id)
+        )
+        row = result.scalar_one_or_none()
 
-    if not file:
-        raise HTTPException(status_code=404, detail="File not found")
+        if not row:
+            raise HTTPException(status_code=404, detail="File not found")
+        file = SimpleNamespace(
+            file_size=row.file_size,
+            mime_type=row.mime_type,
+            channel_message_id=row.channel_message_id,
+            file_name=row.file_name,
+        )
+        _file_row_put(current_user.id, file_id, file)
 
     file_size = file.file_size
 
