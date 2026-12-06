@@ -1218,13 +1218,12 @@ async def _raw_get_chunk_direct(
                 )
                 elapsed = time.perf_counter() - t0
         except asyncio.TimeoutError:
-            # A GetFile that never returns is usually a wedged media session,
-            # not a slow DC. Evict it so the next attempt re-creates it;
-            # otherwise the same bot keeps timing out (seen twice as 0/4
-            # batches on one bot minutes apart) and wastes a full budget.
-            # Only TimeoutError — a hedge loser is cancelled, which must NOT
-            # tear down a healthy session.
-            _drop_media_session(cl, fid.dc_id)
+            # Do NOT stop the media session here. It is shared by every chunk
+            # on this bot, and Kurigram runs the RPC in a shielded future, so
+            # stopping it cancels OTHER workers' in-flight requests too
+            # ("Session stopped before an answer arrived") and cascaded into
+            # 60-100 s batches. Let the waiter fail and the worker retry on a
+            # different bot; the shielded request completes on its own.
             raise
     if isinstance(r, raw.types.upload.File):
         data = bytes(r.bytes or b"")
