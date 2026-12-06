@@ -470,22 +470,32 @@ async def _warm_media_sessions():
             if dc not in dc_mids:
                 dc_mids[dc] = mid
 
-        try:
-            from sqlalchemy import text
-            from .database import async_session
+        async def _load_dcs_from_db() -> bool:
+            """Load representative DCs from the files table. True if >=2 found."""
+            try:
+                from sqlalchemy import text
+                from .database import async_session
 
-            async with async_session() as session:
-                rows = await session.execute(
-                    text(
-                        "SELECT channel_message_id, file_id FROM files ORDER BY id DESC LIMIT 80"
+                async with async_session() as session:
+                    rows = await session.execute(
+                        text(
+                            "SELECT channel_message_id, file_id FROM files "
+                            "ORDER BY id DESC LIMIT 80"
+                        )
                     )
-                )
-                for r in rows:
-                    if len(dc_mids) >= 4:
-                        break
-                    _add_dc(r[0], r[1])
-        except Exception:
-            pass  # DB unavailable at boot — fall back to channel probes
+                    for r in rows:
+                        if len(dc_mids) >= 4:
+                            break
+                        _add_dc(r[0], r[1])
+            except Exception:
+                return False  # DB unavailable at boot — fall back below
+            return len(dc_mids) >= 2
+
+        # Neon can still be waking on a hard restart; retry once before paying
+        # for the slower channel-probe fallback.
+        if not await _load_dcs_from_db():
+            await asyncio.sleep(1.5)
+            await _load_dcs_from_db()
 
         # Fallback: decode DCs from messages already cached / probed.
         if len(dc_mids) < 2:
@@ -502,7 +512,7 @@ async def _warm_media_sessions():
                     if media:
                         _add_dc(m.id, media.file_id)
 
-            await _add_candidates([msg for _t, msg in list(_msg_cache.values())[:200]])
+            await _add_candidates([msg for msg in list(_msg_cache.values())[:200]])
             try:
                 last = await asyncio.wait_for(
                     clients[0].get_messages(channel_id, 0), timeout=15
