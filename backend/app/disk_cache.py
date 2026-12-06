@@ -60,6 +60,13 @@ except ImportError:  # pragma: no cover - dependency is in requirements.txt
 from .byte_sizes import parse_byte_size
 
 logger = logging.getLogger("disk_cache")
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    _h = logging.StreamHandler()
+    _h.setLevel(logging.DEBUG)
+    _h.setFormatter(logging.Formatter("disk_cache %(levelname)s: %(message)s"))
+    logger.addHandler(_h)
+    logger.propagate = False
 
 CACHE_DIR = Path(os.environ.get("DISK_CACHE_DIR", "./data/vcache"))
 DISK_CACHE_TTL = int(os.environ.get("DISK_CACHE_TTL", "1800"))  # 30 minutes
