@@ -1043,10 +1043,13 @@ async def _raw_get_chunk_direct(
         timeout = STREAM_MEDIA_REQUEST_TIMEOUT_S
     fid, location = _input_location(message)
     gate = _media_bg_inflight if background else _media_inflight
-    t0 = time.perf_counter()
     async with gate:
         async with asyncio.timeout(timeout):
             session = await cl.get_session(fid.dc_id, is_media=True)
+            # Time ONLY the GetFile transfer, not cold auth/get_session — the
+            # latter is a one-off per (bot, DC) and would otherwise poison the
+            # throughput scoreboard with 8-9 s "slow" samples.
+            t0 = time.perf_counter()
             r = await session.invoke(
                 raw.functions.upload.GetFile(
                     location=location,
@@ -1055,7 +1058,7 @@ async def _raw_get_chunk_direct(
                 ),
                 sleep_threshold=60,
             )
-    elapsed = time.perf_counter() - t0
+            elapsed = time.perf_counter() - t0
     if isinstance(r, raw.types.upload.File):
         data = bytes(r.bytes or b"")
         if data:
