@@ -96,6 +96,39 @@ STREAM_MEDIA_INFLIGHT = max(1, int(os.environ.get("STREAM_MEDIA_INFLIGHT", "8"))
 STREAM_MEDIA_REQUEST_TIMEOUT_S = max(
     2, int(os.environ.get("STREAM_MEDIA_REQUEST_TIMEOUT_S", "8"))
 )
+# Priority split for the in-flight budget. Live playback/seek traffic acquires
+# ``_media_inflight``; every background warmer (whole-file, tail index) draws
+# from this separate, small pool so it can NEVER take the last slot from a
+# viewer. This is the "priority class" half of the NoBuf design: background work
+# is best-effort, live work is protected.
+STREAM_MEDIA_BG_INFLIGHT = max(
+    1, min(8, int(os.environ.get("STREAM_MEDIA_BG_INFLIGHT", "2")))
+)
+# Whole-file warmer (NoBuf-style): after playback starts, keep pulling the rest
+# of the film into the disk tier in order so seeks and the next open are disk
+# reads, not Telegram fetches. Background-only and pausable.
+STREAM_WHOLE_WARM = os.environ.get("STREAM_WHOLE_WARM", "1").strip().lower() not in (
+    "0",
+    "false",
+    "no",
+    "off",
+)
+STREAM_WHOLE_WARM_DELAY_S = float(
+    os.environ.get("STREAM_WHOLE_WARM_DELAY_S", "0.15")
+)
+# Pause warming while this many live streams are active (2 viewers is the box's
+# design point, so the warmer yields as soon as a second viewer arrives).
+STREAM_WHOLE_WARM_MAX_STREAMS = max(
+    1, int(os.environ.get("STREAM_WHOLE_WARM_MAX_STREAMS", "1"))
+)
+# Stop warming a film once nobody has reported a playhead for this long.
+STREAM_WHOLE_WARM_IDLE_S = int(os.environ.get("STREAM_WHOLE_WARM_IDLE_S", "900"))
+# Tail index window: MKV cue tables and MP4 ``moov`` boxes live at the end of the
+# file. Warming a few MB of tail makes the player's initial seek metadata read a
+# disk hit instead of a cold Telegram round-trip.
+STREAM_TAIL_INDEX_BYTES = int(
+    os.environ.get("STREAM_TAIL_INDEX_BYTES", str(4 * 1024 * 1024))
+)
 # Downloads arrive as several parallel 8 MiB HTTP ranges. With the playback
 # BATCH_SIZE an 8 MiB range is a single batch handled by ONE bot, so every
 # range was capped at a single connection's ~1 MB/s and one stalled bot froze
@@ -523,6 +556,7 @@ def _report_playhead(chat_id: int, message_id: int, chunk_idx: int):
     by the idle timeout (e.g. the player paused and resumed)."""
     key = (chat_id, message_id)
     _prefetch_last_activity[key] = time.monotonic()
+    _whole_warm_last_activity[key] = time.monotonic()
     prev = _prefetch_hwm.get(key, -1)
     if chunk_idx > prev:
         _prefetch_hwm[key] = chunk_idx
@@ -545,6 +579,9 @@ async def _collect_ahead_batch(cl, msg, start_chunk: int, count: int) -> bytes:
     """
     d = bytearray()
     async with _media_session_scope(cl, msg):
+        # Ahead-prefetch is playback-critical (it is the next ~80 MB the viewer
+        # will need), so it uses the live pool. Only the whole-file/tail/hover
+        # warmers are demoted to the background pool.
         for i in range(count):
             part = await _raw_get_chunk(cl, msg, start_chunk + i)
             if not part:
@@ -586,7 +623,7 @@ async def _prefetch_fetch_batch(
             continue
         if not msg:
             continue
-        count = min(batch_end - start_chunk + 1, PREFETCH_BATCH_LIMIT)
+        count = batch_end - start_chunk + 1  # caller bounds the batch size
         try:
             await asyncio.wait_for(sem.acquire(), timeout=PREFETCH_ACQUIRE_TIMEOUT)
         except asyncio.TimeoutError:
@@ -669,7 +706,13 @@ async def _ahead_prefetch_loop(key: tuple[int, int], file_size: int):
                 if cache.get(cur) is not None or on_disk:
                     _prefetch_cursor[key] = cur + 1
                     continue
-                batch_end = min(cur + PREFETCH_BATCH_LIMIT - 1, total_chunks - 1)
+                # Adaptive batch size (priority-aware): a single viewer can
+                # afford a slightly wider prefetch batch; with two viewers take
+                # the minimum so live chunks win every bot slot race.
+                batch_limit = PREFETCH_BATCH_LIMIT
+                if len(_forward_streams) <= 1:
+                    batch_limit = min(PREFETCH_BATCH_LIMIT + 1, 4)
+                batch_end = min(cur + batch_limit - 1, total_chunks - 1)
                 try:
                     await asyncio.wait_for(_prefetch_semaphore.acquire(), timeout=2.0)
                 except asyncio.TimeoutError:
@@ -755,7 +798,7 @@ _media_session_lock = asyncio.Lock()
 # warm-up is still serializing auth does not race it and stall. Disk-resident
 # chunks never wait: they don't touch a media session at all.
 _media_sessions_warmed = asyncio.Event()
-_WARMUP_WAIT = 60  # max seconds a cold fetch waits for the boot warm-up
+_WARMUP_WAIT = 5  # max seconds a cold fetch waits for the boot warm-up
 
 # Circuit breaker: after a (client, dc) media session dies with
 # AUTH_BYTES_INVALID / AUTH_KEY_UNREGISTERED, Telegram rate-limits fresh
@@ -829,6 +872,8 @@ async def _media_session_scope(cl, msg):
 # issue exactly ONE GetFile per 1 MiB chunk through a process-wide semaphore, and
 # callers rotate to a different bot when one times out.
 _media_inflight = asyncio.Semaphore(STREAM_MEDIA_INFLIGHT)
+# Background priority pool — see STREAM_MEDIA_BG_INFLIGHT above.
+_media_bg_inflight = asyncio.Semaphore(STREAM_MEDIA_BG_INFLIGHT)
 
 
 def _input_location(message):
@@ -842,7 +887,9 @@ def _input_location(message):
     )
 
 
-async def _raw_get_chunk(cl, message, chunk_idx: int, timeout: float | None = None) -> bytes:
+async def _raw_get_chunk(
+    cl, message, chunk_idx: int, timeout: float | None = None, background: bool = False
+) -> bytes:
     """Fetch one 1 MiB chunk with a single upload.GetFile RPC.
 
     One request per call (never Kurigram's internal 8-deep prefetch), and the
@@ -850,11 +897,15 @@ async def _raw_get_chunk(cl, message, chunk_idx: int, timeout: float | None = No
     errors (FileReference*, AuthBytesInvalid, AuthKeyUnregistered) unchanged so
     the existing recovery paths still trigger. CDN files fall back to
     stream_media, which performs the redirect + decryption dance.
+
+    ``background`` draws from the reserved background pool instead of the live
+    pool, so warming can never starve playback.
     """
     if timeout is None:
         timeout = STREAM_MEDIA_REQUEST_TIMEOUT_S
     fid, location = _input_location(message)
-    async with _media_inflight:
+    gate = _media_bg_inflight if background else _media_inflight
+    async with gate:
         async with asyncio.timeout(timeout):
             session = await cl.get_session(fid.dc_id, is_media=True)
             r = await session.invoke(
@@ -1396,7 +1447,7 @@ async def _warm_one_chunk(cl, msg, chat_id: int, message_id: int, chunk_idx: int
     try:
         async with _media_session_scope(cl, msg):
             data = await _raw_get_chunk(
-                cl, msg, chunk_idx, timeout=STREAM_CHUNK_TIMEOUT_S
+                cl, msg, chunk_idx, timeout=STREAM_CHUNK_TIMEOUT_S, background=True
             )
         if not data:
             return False
@@ -1495,6 +1546,234 @@ def warm_file_cache_background(chat_id: int, message_id: int, file_size: int) ->
     _warm_tasks[key] = asyncio.create_task(_run())
 
 
+# ── NoBuf-style whole-file warmer + tail index ───────────────────────────────
+# Playback already warms a ~PREFETCH_AHEAD window ahead of the playhead. The
+# whole-file warmer keeps pulling the REST of the film, sequentially, into the
+# disk tier. Once it finishes, any seek in the film and the next open are pure
+# disk reads. It is:
+#   * deduped per file (one task),
+#   * background-priority (own GetFile budget, never the live pool),
+#   * paused while a second live stream exists (2 viewers is the design point),
+#   * stopped when the film has been idle for STREAM_WHOLE_WARM_IDLE_S,
+#   * disk-only (the RAM hot layer stays for playback).
+_whole_warm_tasks: dict[tuple[int, int], asyncio.Task] = {}
+_whole_warm_last_activity: dict[tuple[int, int], float] = {}
+_tail_index_tasks: dict[tuple[int, int], asyncio.Task] = {}
+
+
+def start_whole_file_warm(
+    chat_id: int, message_id: int, file_size: int, start_chunk: int = 0
+) -> None:
+    """Start (or keep) the whole-file disk warmer. Idempotent."""
+    if not STREAM_WHOLE_WARM or not file_size or file_size <= 0:
+        return
+    key = (chat_id, message_id)
+    task = _whole_warm_tasks.get(key)
+    if task is not None and not task.done():
+        return
+    _whole_warm_last_activity[key] = time.monotonic()
+    _whole_warm_tasks[key] = asyncio.create_task(
+        _whole_file_warm_loop(key, file_size, max(0, start_chunk))
+    )
+
+
+async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chunk: int):
+    chat_id, message_id = key
+    total = (file_size + CHUNK_SIZE - 1) // CHUNK_SIZE
+    this_task = asyncio.current_task()
+    pool = get_client_pool()
+    # Leave the window ahead of the playhead to the ahead-prefetcher, which is
+    # playhead-aware. The whole-file pass starts beyond it, then wraps to the
+    # part of the film before the playhead so a later open from the start is
+    # also a disk read.
+    skip = max(1, (STREAM_PREFETCH_AHEAD_MB * 1024 * 1024) // CHUNK_SIZE)
+    first_start = min(start_chunk + skip, total)
+    passes = [range(first_start, total)]
+    if first_start > 0:
+        passes.append(range(0, first_start))
+    warmed = 0
+    try:
+        for pass_range in passes:
+            for cur in pass_range:
+                if _whole_warm_tasks.get(key) is not this_task:
+                    return
+                # Load / memory / idle gates.
+                while True:
+                    if (
+                        time.monotonic() - _whole_warm_last_activity.get(key, 0)
+                        > STREAM_WHOLE_WARM_IDLE_S
+                    ):
+                        logger.info(
+                            "Whole-file warm paused idle: msg %d at %d/%d",
+                            message_id,
+                            cur,
+                            total,
+                        )
+                        return
+                    if len(_forward_streams) > STREAM_WHOLE_WARM_MAX_STREAMS:
+                        await asyncio.sleep(2.0)
+                        continue
+                    if _memory_pressure():
+                        await asyncio.sleep(2.0)
+                        continue
+                    break
+                try:
+                    if await asyncio.to_thread(
+                        _disk_cache.contains, chat_id, message_id, cur
+                    ):
+                        continue
+                except Exception:
+                    pass
+                data = None
+                for _attempt in range(2):
+                    try:
+                        async with pool.use_client(timeout=5.0) as (wcl, widx):
+                            wmsg = await _fetch_message(wcl, chat_id, message_id)
+                            if not wmsg:
+                                return
+                            async with _media_session_scope(wcl, wmsg):
+                                data = await _raw_get_chunk(
+                                    wcl,
+                                    wmsg,
+                                    cur,
+                                    timeout=STREAM_CHUNK_TIMEOUT_S,
+                                    background=True,
+                                )
+                            if data:
+                                pool.report_success(widx)
+                    except asyncio.CancelledError:
+                        raise
+                    except ClientPoolEmpty:
+                        await asyncio.sleep(2.0)
+                        break
+                    except Exception as e:
+                        logger.debug(
+                            "whole-warm msg %d chunk %d attempt %d: %s",
+                            message_id,
+                            cur,
+                            _attempt + 1,
+                            e,
+                        )
+                    if data:
+                        break
+                    await asyncio.sleep(0.5)
+                if data:
+                    try:
+                        await asyncio.to_thread(
+                            _disk_cache.put, chat_id, message_id, cur, data
+                        )
+                        warmed += 1
+                    except Exception:
+                        pass
+                await asyncio.sleep(STREAM_WHOLE_WARM_DELAY_S)
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        logger.debug("whole-warm msg %d stopped: %s", message_id, e)
+    finally:
+        if _whole_warm_tasks.get(key) is this_task:
+            _whole_warm_tasks.pop(key, None)
+            _whole_warm_last_activity.pop(key, None)
+        if warmed:
+            logger.info(
+                "Whole-file warm: msg %d, %d chunk(s) written to disk",
+                message_id,
+                warmed,
+            )
+
+
+async def _warm_index_tail(chat_id: int, message_id: int, file_size: int) -> None:
+    """Warm the file's tail (MP4 moov / MKV cues) and report what it found."""
+    if not file_size or file_size <= 0:
+        return
+    first = max(0, (file_size - STREAM_TAIL_INDEX_BYTES) // CHUNK_SIZE)
+    last = (file_size - 1) // CHUNK_SIZE
+    pool = get_client_pool()
+    wrote = 0
+    for cur in range(first, last + 1):
+        try:
+            if await asyncio.to_thread(
+                _disk_cache.contains, chat_id, message_id, cur
+            ):
+                continue
+        except Exception:
+            pass
+        for _attempt in range(2):
+            try:
+                async with pool.use_client(timeout=5.0) as (cl, idx):
+                    msg = await _fetch_message(cl, chat_id, message_id)
+                    if not msg:
+                        return
+                    async with _media_session_scope(cl, msg):
+                        data = await _raw_get_chunk(
+                            cl,
+                            msg,
+                            cur,
+                            timeout=STREAM_CHUNK_TIMEOUT_S,
+                            background=True,
+                        )
+                if data:
+                    await asyncio.to_thread(
+                        _disk_cache.put, chat_id, message_id, cur, data
+                    )
+                    wrote += 1
+                    break
+            except asyncio.CancelledError:
+                raise
+            except ClientPoolEmpty:
+                return
+            except Exception:
+                await asyncio.sleep(0.5)
+    if wrote:
+        try:
+            tail = bytearray()
+            for cur in range(max(first, last - 1), last + 1):
+                part = await asyncio.to_thread(
+                    _disk_cache.get, chat_id, message_id, cur
+                )
+                if part:
+                    tail.extend(part)
+            found = [
+                name
+                for name, marker in (
+                    ("moov", b"moov"),
+                    ("cues", b"Cues"),
+                    ("seekhead", b"SeekHead"),
+                )
+                if marker in tail
+            ]
+            logger.info(
+                "Tail index warmed %d chunk(s) for msg %d (%s)",
+                wrote,
+                message_id,
+                ", ".join(found) if found else "no index marker",
+            )
+        except Exception:
+            logger.info("Tail index warmed %d chunk(s) for msg %d", wrote, message_id)
+
+
+def _spawn_tail_index_warm(chat_id: int, message_id: int, file_size: int) -> None:
+    """Fire-and-forget, deduped tail-index warm."""
+    if not STREAM_TAIL_INDEX_BYTES or file_size <= 0:
+        return
+    key = (chat_id, message_id)
+    task = _tail_index_tasks.get(key)
+    if task is not None and not task.done():
+        return
+
+    async def _run():
+        try:
+            await _warm_index_tail(chat_id, message_id, file_size)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        finally:
+            _tail_index_tasks.pop(key, None)
+
+    _tail_index_tasks[key] = asyncio.create_task(_run())
+
+
 async def parallel_stream_generator(
     initial_message,
     offset: int,
@@ -1578,6 +1857,21 @@ async def parallel_stream_generator(
     # skip it when the caller marked the request as a download.
     if not disable_prefetch:
         start_ahead_prefetch(chat_id, message_id, _media.file_size if _media else 0)
+        # NoBuf-style: continue pulling the whole film into the disk tier in the
+        # background and make sure the tail index is local, so later seeks and
+        # the next open are disk reads. Both are background-priority and paused
+        # by load; they never delay this stream's own fetches.
+        start_whole_file_warm(
+            chat_id,
+            message_id,
+            _media.file_size if _media else 0,
+            start_chunk,
+        )
+        _spawn_tail_index_warm(
+            chat_id,
+            message_id,
+            _media.file_size if _media else 0,
+        )
 
     # Check backward cache — pre-set futures for already-cached chunks
     video_cache = _cache_manager.get_cache(chat_id, message_id)
