@@ -74,6 +74,11 @@ STREAM_PREFETCH_MAX_STREAMS = int(os.environ.get("STREAM_PREFETCH_MAX_STREAMS", 
 # given STREAM_BATCH_TIMEOUT_S total instead of being killed mid-progress.
 STREAM_BATCH_TIMEOUT_S = int(os.environ.get("STREAM_BATCH_TIMEOUT_S", "30"))
 STREAM_BATCH_STALL_S = int(os.environ.get("STREAM_BATCH_STALL_S", "15"))
+# With a first-chunk watchdog, a batch is reassigned if its worker has not
+# produced even one chunk in this many seconds (wedged bot / stuck session).
+STREAM_BATCH_FIRST_CHUNK_S = max(
+    3, int(os.environ.get("STREAM_BATCH_FIRST_CHUNK_S", "8"))
+)
 # Separate short cap for waiting on a busy bot's transmission slot, so queueing
 # behind a slow fetch never eats into the actual fetch budget.
 STREAM_SEM_WAIT_TIMEOUT_S = int(os.environ.get("STREAM_SEM_WAIT_TIMEOUT_S", "10"))
@@ -2589,9 +2594,30 @@ async def parallel_stream_generator(
                 # first-time cross-DC auth can legitimately take >10 s and
                 # must not make the batch look like an immediate timeout.
                 deadline = time.perf_counter() + timeout
+                # First-chunk deadline (head-of-line protection). A wedged bot
+                # can accept a batch and return nothing for the full 40 s
+                # budget while every later chunk waits behind it. Abort fast
+                # when a worker has produced ZERO chunks, so the batch is
+                # reassigned instead of stalling playback.
+                first_deadline = time.perf_counter() + min(
+                    timeout, STREAM_BATCH_FIRST_CHUNK_S
+                )
                 for chunk_idx in range(batch_start, batch_end + 1):
                     remaining = deadline - time.perf_counter()
                     if remaining <= 0:
+                        raise asyncio.TimeoutError
+                    if (
+                        current == batch_start
+                        and time.perf_counter() > first_deadline
+                    ):
+                        logger.warning(
+                            "Batch %d-%d first chunk not ready after %.0fs "
+                            "(bot %d) — reassigning",
+                            batch_start,
+                            batch_end,
+                            STREAM_BATCH_FIRST_CHUNK_S,
+                            getattr(cl, "pool_index", "?"),
+                        )
                         raise asyncio.TimeoutError
                     part = await _get_chunk_hedged(
                         chunk_idx,
@@ -2879,9 +2905,16 @@ async def parallel_stream_generator(
                         task_queue.task_done()
                         continue
 
-                    # Fallback: fetch each chunk individually
+                    # Fallback: fetch each missing chunk individually. Try a
+                    # DIFFERENT bot first — a failed/zero-progress batch usually
+                    # means this bot's session is wedged, and re-trying here
+                    # just burns another per-chunk timeout per chunk.
                     for chunk_offset in range(batch_start, batch_end + 1):
                         if chunk_offset not in results or results[chunk_offset].done():
+                            continue
+                        alt = await _fetch_chunk_now(chunk_offset, exclude=c_idx)
+                        if alt is not None:
+                            await _resolve_chunk_now(chunk_offset, alt)
                             continue
                         try:
                             chunk_data = await _fetch_one(
@@ -2890,19 +2923,12 @@ async def parallel_stream_generator(
                             if chunk_data is not None:
                                 await _resolve_chunk_now(chunk_offset, chunk_data)
                                 continue
-                            # Timed out on this bot. Retry the same chunk right
-                            # away on the best other bot instead of waiting for
-                            # the yield loop's 30 s emergency refetch — that
-                            # wait is what users feel as a buffer stall. If the
-                            # file has been returning empties repeatedly, pause
-                            # briefly first (NoBuf refill breaker) so we don't
-                            # stampede Telegram while a session is degraded.
+                            # Timed out on this bot as well. Pause briefly if the
+                            # file keeps returning empties (NoBuf refill breaker)
+                            # so we don't stampede Telegram while a session is
+                            # degraded.
                             pool.report_failure(c_idx)
                             await _refill_backoff(chat_id, message_id)
-                            alt = await _fetch_chunk_now(chunk_offset, exclude=c_idx)
-                            if alt is not None:
-                                await _resolve_chunk_now(chunk_offset, alt)
-                                continue
                         except (FileReferenceInvalid, FileReferenceExpired):
                             logger.warning(
                                 "Bot %d: file reference expired for chunk %d",
