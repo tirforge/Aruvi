@@ -121,8 +121,10 @@ STREAM_WHOLE_WARM_DELAY_S = float(
 STREAM_WHOLE_WARM_MAX_STREAMS = max(
     1, int(os.environ.get("STREAM_WHOLE_WARM_MAX_STREAMS", "1"))
 )
-# Stop warming a film once nobody has reported a playhead for this long.
-STREAM_WHOLE_WARM_IDLE_S = int(os.environ.get("STREAM_WHOLE_WARM_IDLE_S", "900"))
+# Stop warming a film once nobody has reported a playhead for this long. Long
+# by default: once a viewer starts a film, the warmer finishes the disk copy
+# even after they stop watching (it still yields to any other viewer).
+STREAM_WHOLE_WARM_IDLE_S = int(os.environ.get("STREAM_WHOLE_WARM_IDLE_S", "21600"))
 # Tail index window: MKV cue tables and MP4 ``moov`` boxes live at the end of the
 # file. Warming a few MB of tail makes the player's initial seek metadata read a
 # disk hit instead of a cold Telegram round-trip.
@@ -1635,6 +1637,13 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
                     if len(_forward_streams) > STREAM_WHOLE_WARM_MAX_STREAMS:
                         await asyncio.sleep(2.0)
                         continue
+                    # Yield to any viewer of a DIFFERENT film, and to a second
+                    # concurrent viewer. The warmer only runs when this film is
+                    # the sole thing being watched, or when nobody is watching.
+                    active = set(_forward_streams.keys())
+                    if active and (len(active) > 1 or key not in active):
+                        await asyncio.sleep(2.0)
+                        continue
                     if _memory_pressure():
                         await asyncio.sleep(2.0)
                         continue
@@ -1704,7 +1713,10 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
                             )
                     except Exception:
                         pass
-                await asyncio.sleep(STREAM_WHOLE_WARM_DELAY_S)
+                # Aggressive when the box is idle, gentle while someone watches.
+                await asyncio.sleep(
+                    0.05 if not _forward_streams else STREAM_WHOLE_WARM_DELAY_S
+                )
         completed = True
     except asyncio.CancelledError:
         raise
