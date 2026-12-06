@@ -214,14 +214,46 @@ def _migration_column_default(col) -> str:
     return "NULL"
 
 
+_SCHEMA_FP_KEY = "schema_fingerprint_v1"
+
+
+def _schema_fingerprint() -> str:
+    """Stable hash of the model schema (tables, columns, indexes).
+
+    The auto-migrator used to re-inspect every table on every boot: ~14
+    catalog round-trips plus the per-table RLS ALTERs, which cost 3-4 s per
+    restart against a remote Postgres. The schema only changes when the code
+    does, so store this fingerprint in app_meta and skip the whole block when
+    it matches — a new column/index changes the hash and re-runs the migration.
+    """
+    import hashlib
+
+    parts: list[str] = []
+    for name, table in sorted(Base.metadata.tables.items()):
+        for col in sorted(table.columns, key=lambda c: c.name):
+            parts.append(f"c:{name}.{col.name}:{col.type}:{col.nullable}")
+        for idx in sorted(table.indexes, key=lambda i: i.name or ""):
+            cols = ",".join(sorted(c.name for c in idx.columns))
+            parts.append(f"i:{name}.{idx.name}:{cols}:{idx.unique}")
+    return hashlib.sha1("\n".join(parts).encode()).hexdigest()
+
+
 async def init_db():
     """Create all tables and auto-migrate missing columns."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    # Auto-migrate: add columns that exist in models but not in the actual DB
+    fingerprint = _schema_fingerprint()
     async with engine.begin() as conn:
+        stored = (
+            await conn.execute(
+                text("SELECT value FROM app_meta WHERE key = :k"),
+                {"k": _SCHEMA_FP_KEY},
+            )
+        ).scalar()
 
+    if stored != fingerprint:
+        # Auto-migrate: add columns that exist in models but not in the actual DB
         def _migrate(sync_conn):
             inspector = sa_inspect(sync_conn)
             for table_name, table in Base.metadata.tables.items():
@@ -268,8 +300,21 @@ async def init_db():
             # Keep every table (including newly added models) locked down.
             _apply_rls_lockdown(sync_conn)
 
-    async with engine.begin() as conn:
-        await conn.run_sync(_migrate)
+        async with engine.begin() as conn:
+            await conn.run_sync(_migrate)
+
+        # Record the fingerprint only after the migration succeeded, so a
+        # failure mid-way re-runs on the next boot instead of being masked.
+        async with engine.begin() as conn:
+            updated = await conn.execute(
+                text("UPDATE app_meta SET value = :v WHERE key = :k"),
+                {"v": fingerprint, "k": _SCHEMA_FP_KEY},
+            )
+            if updated.rowcount == 0:
+                await conn.execute(
+                    text("INSERT INTO app_meta (key, value) VALUES (:k, :v)"),
+                    {"k": _SCHEMA_FP_KEY, "v": fingerprint},
+                )
 
     # One-time: strip Telegram @channel handles that upstreams bake into
     # forwarded filenames ("@SomeChannel - Movie.mkv"). Guarded by app_meta so
