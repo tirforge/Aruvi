@@ -446,7 +446,11 @@ async def _warm_media_sessions():
     # Imported BEFORE the try: the finally block below always runs, and when
     # these names lived inside the try a failed streaming import raised
     # NameError in the finally instead of reporting the real import error.
-    from .streaming import _media_session_lock, _media_sessions_warmed
+    from .streaming import (
+        _media_session_lock,
+        _media_sessions_warmed,
+        _forward_streams,
+    )
     from pyrogram.file_id import FileId
 
     try:
@@ -572,6 +576,11 @@ async def _warm_media_sessions():
         async def _warm_one(dc, mid, bot):
             nonlocal warmed
             async with warm_sem:
+                # A viewer outranks boot warm-up: if a stream is already active,
+                # skip this job entirely rather than hold the media-session lock
+                # it may need. Remaining jobs pick up on the next boot.
+                if _forward_streams:
+                    return
                 try:
                     fm = await asyncio.wait_for(
                         bot.get_messages(channel_id, mid), timeout=6
