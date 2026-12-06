@@ -155,6 +155,11 @@ def _split_activity_key(key: str) -> tuple[int, int] | None:
 class DiskChunkCache:
     """LMDB-backed cold tier with a per-video TTL and size caps."""
 
+    # Absolute paths of LMDB environments open in *this* process. LMDB cannot
+    # open the same environment twice here, and that failure must never be
+    # mistaken for corruption (which triggers a destructive rebuild).
+    _OPENED_PATHS: set[str] = set()
+
     def __init__(self, cache_dir: Path | None = None):
         self.cache_dir = Path(cache_dir or CACHE_DIR)
         self._lock = threading.RLock()
@@ -238,6 +243,14 @@ class DiskChunkCache:
     # ── LMDB plumbing ───────────────────────────────────────────────────────
     def _open_env(self) -> None:
         path = self.cache_dir / _LMDB_SUBDIR
+        path_key = str(path.resolve())
+        if path_key in DiskChunkCache._OPENED_PATHS:
+            # lmdb refuses to open the same environment twice inside one
+            # process, and the old code treated that error as corruption and
+            # rmtree'd a perfectly good (multi-GB) cache. Never destructive.
+            raise lmdb.Error(
+                f"environment {path_key} is already open in this process"
+            )
         last_error = None
         for attempt in (0, 1):
             env = None
@@ -258,6 +271,7 @@ class DiskChunkCache:
                 self._activity = env.open_db(b"activity", create=True)
                 self._env = env
                 self._map_size = _MIN_MAP_BYTES
+                DiskChunkCache._OPENED_PATHS.add(path_key)
                 return
             except lmdb.Error as exc:  # crash left a torn meta page
                 last_error = exc
@@ -266,7 +280,23 @@ class DiskChunkCache:
                         env.close()
                     except Exception:  # noqa: BLE001
                         pass
-                if attempt == 0:
+                text = str(exc).lower()
+                # Only wipe on genuine on-disk corruption. Transient/benign
+                # failures (already open in this process, permissions, no
+                # address space, a second handle racing) must never delete a
+                # valid cache: it is the difference between a 7 GB warm tier
+                # and an empty one.
+                corrupt = any(
+                    needle in text
+                    for needle in (
+                        "corrupt",
+                        "not an lmdb file",
+                        "invalid parameter",
+                        "version mismatch",
+                        "unsupported",
+                    )
+                )
+                if attempt == 0 and corrupt:
                     logger.warning(
                         "Disk cache at %s is unreadable (%s) - rebuilding it",
                         path,
@@ -668,6 +698,12 @@ class DiskChunkCache:
             try:
                 env.close()
             except Exception:  # noqa: BLE001
+                pass
+            try:
+                DiskChunkCache._OPENED_PATHS.discard(
+                    str((self.cache_dir / _LMDB_SUBDIR).resolve())
+                )
+            except OSError:
                 pass
 
     # ── legacy layout cleanup ───────────────────────────────────────────────
