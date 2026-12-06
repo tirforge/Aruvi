@@ -10,6 +10,7 @@ import os
 import sys
 import time
 import logging
+from collections import deque
 
 from .telegram_errors import is_auth_bytes_invalid, is_stale_session
 from concurrent.futures import ThreadPoolExecutor
@@ -354,6 +355,7 @@ def _do_restart():
     _prefetch_size.clear()
     _prefetch_hwm.clear()
     _prefetch_cursor.clear()
+    _refill_fail_streak.clear()
     freed = _cache_manager.clear_all()
     logger.warning(
         "No active streams — cleared %.1f MB from cache", freed / 1024 / 1024
@@ -565,6 +567,18 @@ def _report_playhead(chat_id: int, message_id: int, chunk_idx: int):
     cur = _prefetch_cursor.get(key, chunk_idx + 1)
     if chunk_idx >= cur:  # playhead passed the cursor — advance it
         _prefetch_cursor[key] = chunk_idx + 1
+    elif cur - chunk_idx > STREAM_PREFETCH_RETARGET_CHUNKS:
+        # Rewind / backward seek: abandon stale forward prefetch work at once
+        # (NoBuf zombie-download cancellation) and refill around the new
+        # playhead. Re-basing hwm keeps the read-ahead window honest.
+        _prefetch_cursor[key] = chunk_idx + 1
+        _prefetch_hwm[key] = chunk_idx
+        logger.info(
+            "Prefetch retarget: msg %d rewind %d -> %d",
+            message_id,
+            cur,
+            chunk_idx + 1,
+        )
     task = _prefetch_tasks.get(key)
     if task is None or task.done():
         size = _prefetch_size.get(key, 0)
@@ -899,7 +913,119 @@ def _input_location(message):
     )
 
 
+# ── Single-flight chunk fetch (NoBuf download coordinator) ──────────────────
+# Keyed by (chat_id, message_id, chunk_idx). When two callers want the SAME
+# chunk — a live worker and the ahead-prefetcher, a seek overlapping an
+# in-flight range, or the whole-file warmer catching up behind playback — the
+# second caller joins the first GetFile instead of spending another bot slot.
+# This is the per-chunk equivalent of NoBuf's ActiveDownload registry: duplicate
+# Telegram calls for overlapping ranges are a major source of wasted bandwidth
+# and FLOOD_WAITs on a seek-heavy player.
+_chunk_flights: dict[tuple[int, int, int], asyncio.Future] = {}
+# Refill breaker: a run of empty/short chunks from the same file means the
+# media session or DC is degraded. Count it and let the retry path back off
+# briefly instead of hammering Telegram with instant duplicate requests.
+_refill_fail_streak: dict[tuple[int, int], int] = {}
+
+
+def _chunk_flight_key(message, chunk_idx: int):
+    try:
+        chat_id = message.chat.id
+        message_id = message.id
+    except Exception:
+        return None
+    if chat_id is None or message_id is None:
+        return None
+    return (chat_id, message_id, chunk_idx)
+
+
+def _note_refill(chat_id: int, message_id: int, ok: bool) -> None:
+    key = (chat_id, message_id)
+    if ok:
+        _refill_fail_streak.pop(key, None)
+    else:
+        _refill_fail_streak[key] = _refill_fail_streak.get(key, 0) + 1
+
+
+async def _refill_backoff(chat_id: int, message_id: int) -> None:
+    """Brief exponential pause after repeated empty chunks for one file."""
+    n = _refill_fail_streak.get((chat_id, message_id), 0)
+    if n >= 3:
+        await asyncio.sleep(min(0.4 * (2 ** (n - 3)), 3.0))
+
+
 async def _raw_get_chunk(
+    cl,
+    message,
+    chunk_idx: int,
+    timeout: float | None = None,
+    background: bool = False,
+    dedupe: bool = True,
+) -> bytes:
+    """Single-flight wrapper around one bounded GetFile call.
+
+    Concurrent requests for the same (file, chunk) share one Telegram RPC.
+    A joining caller is bounded by the same timeout and falls back to fetching
+    itself if the leader is cancelled or fails, so a dead leader never wedges
+    playback. See ``_chunk_flights`` above.
+
+    ``dedupe=False`` forces an independent fetch. Recovery paths (alt-bot retry,
+    emergency refetch) use it so they genuinely race a *different* bot instead
+    of joining the stuck request they are trying to replace.
+    """
+    if timeout is None:
+        timeout = STREAM_MEDIA_REQUEST_TIMEOUT_S
+    if not dedupe:
+        return await _raw_get_chunk_direct(
+            cl, message, chunk_idx, timeout=timeout, background=background
+        )
+    key = _chunk_flight_key(message, chunk_idx)
+    if key is None:
+        return await _raw_get_chunk_direct(
+            cl, message, chunk_idx, timeout=timeout, background=background
+        )
+    existing = _chunk_flights.get(key)
+    if existing is not None and not existing.done():
+        task = asyncio.current_task()
+        try:
+            return await asyncio.wait_for(
+                asyncio.shield(existing), timeout=timeout
+            )
+        except asyncio.CancelledError:
+            # Only propagate a cancellation aimed at THIS waiter. A cancelled
+            # leader should not cancel us — fall through and fetch ourselves.
+            if task is not None and getattr(task, "cancelling", lambda: 0)() > 0:
+                raise
+        except Exception:
+            pass  # leader failed/timed out — fetch on our own client
+    loop = asyncio.get_running_loop()
+    fut = loop.create_future()
+    _chunk_flights[key] = fut
+    try:
+        data = await _raw_get_chunk_direct(
+            cl, message, chunk_idx, timeout=timeout, background=background
+        )
+        if not fut.done():
+            fut.set_result(data)
+        return data
+    except asyncio.CancelledError:
+        if not fut.done():
+            fut.cancel()
+        raise
+    except BaseException as e:
+        if not fut.done():
+            fut.set_exception(e)
+            try:
+                fut.exception()  # avoid "exception was never retrieved" noise
+            except Exception:
+                pass
+        raise
+    finally:
+        if _chunk_flights.get(key) is fut:
+            _chunk_flights.pop(key, None)
+
+
+async def _raw_get_chunk_direct(
     cl, message, chunk_idx: int, timeout: float | None = None, background: bool = False
 ) -> bytes:
     """Fetch one 1 MiB chunk with a single upload.GetFile RPC.
@@ -917,6 +1043,7 @@ async def _raw_get_chunk(
         timeout = STREAM_MEDIA_REQUEST_TIMEOUT_S
     fid, location = _input_location(message)
     gate = _media_bg_inflight if background else _media_inflight
+    t0 = time.perf_counter()
     async with gate:
         async with asyncio.timeout(timeout):
             session = await cl.get_session(fid.dc_id, is_media=True)
@@ -928,15 +1055,144 @@ async def _raw_get_chunk(
                 ),
                 sleep_threshold=60,
             )
+    elapsed = time.perf_counter() - t0
     if isinstance(r, raw.types.upload.File):
-        return bytes(r.bytes or b"")
+        data = bytes(r.bytes or b"")
+        if data:
+            _record_chunk_timing(cl, elapsed, len(data))
+        try:
+            _note_refill(message.chat.id, message.id, bool(data))
+        except Exception:
+            pass
+        return data
     if isinstance(r, raw.types.upload.FileCdnRedirect):
         # Rare for channel files; let Kurigram handle CDN auth + AES-CTR.
         buf = bytearray()
         async for part in cl.stream_media(message, limit=1, offset=chunk_idx):
             buf.extend(part)
         return bytes(buf)
+    try:
+        _note_refill(message.chat.id, message.id, False)
+    except Exception:
+        pass
     return b""
+
+
+# ── Adaptive scheduler: per-bot throughput + latency hedging ────────────────
+# Cold starts and mid-play stalls are almost always TAIL latency: one bot/DC
+# peering is slow while the other nine are fine. The original design only
+# reacted after the full 10 s request timeout. This layer measures per-bot
+# throughput, prefers the fastest bots for a file's DC, and — for playback
+# critical chunks — races a duplicate request on a second warm bot if the
+# first has not answered within an adaptive deadline (Google "tail at scale"
+# hedged requests). The loser is abandoned; the winner is cached normally.
+def _env_flag(name: str, default: str = "1") -> bool:
+    return os.environ.get(name, default).strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+        "",
+    )
+
+
+STREAM_HEDGE = _env_flag("STREAM_HEDGE", "1")
+STREAM_HEDGE_DELAY_S = max(
+    0.5, float(os.environ.get("STREAM_HEDGE_DELAY_S", "1.5"))
+)
+STREAM_HEDGE_MAX_DELAY_S = max(
+    STREAM_HEDGE_DELAY_S,
+    float(os.environ.get("STREAM_HEDGE_MAX_DELAY_S", "2.5")),
+)
+STREAM_HEDGE_MAX = max(1, int(os.environ.get("STREAM_HEDGE_MAX", "4")))
+# Seeks further than this from the prefetch cursor retarget immediately instead
+# of finishing stale forward work (NoBuf zombie-download cancellation).
+STREAM_PREFETCH_RETARGET_CHUNKS = max(
+    8, int(os.environ.get("STREAM_PREFETCH_RETARGET_CHUNKS", "48"))
+)
+_hedge_sem = asyncio.Semaphore(STREAM_HEDGE_MAX)
+_recent_chunk_latencies: deque[float] = deque(maxlen=32)
+# Simple counters for /debug so hedging can be verified in production without
+# log spam. ``attempts`` counts hedges that actually reached Telegram,
+# ``wins`` counts those that beat the primary request.
+_hedge_stats = {"attempts": 0, "wins": 0}
+
+
+def _record_chunk_timing(cl, elapsed: float, nbytes: int) -> None:
+    _recent_chunk_latencies.append(elapsed)
+    try:
+        get_client_pool().report_timing(
+            getattr(cl, "pool_index", None), elapsed, nbytes
+        )
+    except Exception:
+        pass
+
+
+def _hedge_delay() -> float:
+    """Adaptive hedge deadline: 2x the recent p90 chunk latency, clamped."""
+    if not _recent_chunk_latencies:
+        return STREAM_HEDGE_DELAY_S
+    ordered = sorted(_recent_chunk_latencies)
+    p90 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.9))]
+    return max(
+        STREAM_HEDGE_DELAY_S, min(STREAM_HEDGE_MAX_DELAY_S, p90 * 2.0)
+    )
+
+
+async def _hedge_fetch(
+    chat_id: int,
+    message_id: int,
+    dc_id: int | None,
+    chunk_idx: int,
+    exclude: int | None,
+    timeout: float,
+):
+    """Fetch one chunk on a DIFFERENT warm bot, racing the primary request.
+
+    Returns bytes on success, ``None`` if no alternate warm bot is free. Bounded
+    by a tiny acquire timeout and the global hedge budget, so a burst of seeks
+    can never recreate the old request storm.
+    """
+    if dc_id is None:
+        return None
+    try:
+        await asyncio.wait_for(_hedge_sem.acquire(), timeout=0.05)
+    except asyncio.TimeoutError:
+        return None
+    try:
+        pool = get_client_pool()
+        async with pool.use_client(
+            timeout=0.5, preferred_dc=dc_id, exclude=exclude
+        ) as (alt_cl, alt_idx):
+            # Only hedge onto a bot already warm for this DC: a cold auth would
+            # queue behind the primary's session lock and gain nothing.
+            if alt_cl.media_sessions.get(dc_id) is None:
+                return None
+            try:
+                alt_msg = await asyncio.wait_for(
+                    _fetch_message(alt_cl, chat_id, message_id), timeout=2.0
+                )
+            except asyncio.TimeoutError:
+                return None
+            if not alt_msg:
+                return None
+            _hedge_stats["attempts"] += 1
+            data = await _raw_get_chunk(
+                alt_cl, alt_msg, chunk_idx, timeout=timeout, dedupe=False
+            )
+            if data:
+                try:
+                    pool.report_success(alt_idx)
+                except Exception:
+                    pass
+            return data
+    except Exception:
+        return None
+    finally:
+        try:
+            _hedge_sem.release()
+        except Exception:
+            pass
 
 
 # Limit total concurrent streams. Each stream holds up to STREAM_INFLIGHT_MB of
@@ -983,6 +1239,11 @@ class ClientPool:
         # warm. Used both for DC affinity when picking a worker and for the
         # per-bot health table.
         self._dc_warm: dict[tuple[int, int], float] = {}
+        # Per-bot throughput scoreboard (EWMA MB/s and seconds/chunk). Feeds the
+        # scheduler so chunks go to the bots that are actually fast for this
+        # file's DC right now, not merely the least loaded.
+        self._mbps: dict[int, float] = {}
+        self._rtt: dict[int, float] = {}
         self._lock = asyncio.Lock()
 
     def _get_active(self, idx: int) -> int:
@@ -1003,6 +1264,17 @@ class ClientPool:
         # so load still wins when several warm bots are available.
         if preferred_dc is not None and (idx, preferred_dc) in self._dc_warm:
             score += 15.0
+        # Throughput affinity: reward bots that have recently returned chunks
+        # fast, and mildly penalise high per-chunk latency. The bonus is kept
+        # BELOW one active-worker penalty (10) so the scheduler still spreads
+        # load across bots — it only breaks ties toward the fastest one instead
+        # of concentrating every chunk on a single "best" bot.
+        mbps = self._mbps.get(idx)
+        if mbps is not None:
+            score += min(mbps, 20.0) * 0.4
+        rtt = self._rtt.get(idx)
+        if rtt is not None:
+            score -= min(rtt, 4.0) * 1.0
         return max(score, 1.0)  # keep barely-positive so it's available
 
     def mark_dc_warm(self, idx: int, dc_id: int | None) -> None:
@@ -1066,6 +1338,18 @@ class ClientPool:
             if existing < deadline:
                 self._cooldown[idx] = deadline
 
+    def report_timing(self, idx: int | None, elapsed: float, nbytes: int) -> None:
+        """Record one successful chunk fetch for the throughput scoreboard."""
+        if idx is None or elapsed <= 0 or nbytes <= 0:
+            return
+        mbps = (nbytes / 1048576.0) / elapsed
+        prev_mbps = self._mbps.get(idx)
+        self._mbps[idx] = mbps if prev_mbps is None else 0.7 * prev_mbps + 0.3 * mbps
+        prev_rtt = self._rtt.get(idx)
+        self._rtt[idx] = (
+            elapsed if prev_rtt is None else 0.7 * prev_rtt + 0.3 * elapsed
+        )
+
     def snapshot(self) -> list[dict]:
         """Per-bot health for ``/stats`` and the System room."""
         now = time.monotonic()
@@ -1085,6 +1369,8 @@ class ClientPool:
                     "failures": self._failures.get(i, 0),
                     "cooldown_s": round(max(0.0, self._cooldown.get(i, 0) - now), 1),
                     "dc_warm": sorted(dc_warm),
+                    "mbps": round(self._mbps.get(i, 0.0), 1),
+                    "rtt_ms": round(self._rtt.get(i, 0.0) * 1000, 0),
                     "last_error": self._last_error.get(i),
                 }
             )
@@ -2010,6 +2296,57 @@ async def parallel_stream_generator(
             batch_end = min(batch_start + batch_size - 1, rend)
             task_queue.put_nowait((batch_start, batch_end))
 
+    async def _get_chunk_hedged(chunk_idx, cl, msg, dc_id, timeout):
+        """Playback-critical chunk fetch with adaptive tail-latency hedging.
+
+        Runs the normal bounded fetch; if it has not answered within the
+        adaptive deadline (2x recent p90, clamped) and the DC session is warm,
+        races a duplicate on another warm bot and returns whichever lands first.
+        Only used by the playback/batch path — never by background warmers.
+        """
+        if (
+            not STREAM_HEDGE
+            or dc_id is None
+            or cl.media_sessions.get(dc_id) is None
+        ):
+            return await _raw_get_chunk(cl, msg, chunk_idx, timeout=timeout)
+        primary = asyncio.create_task(
+            _raw_get_chunk(cl, msg, chunk_idx, timeout=timeout)
+        )
+        hedge = None
+        try:
+            done, _ = await asyncio.wait({primary}, timeout=_hedge_delay())
+            if primary in done:
+                return primary.result()
+            hedge = asyncio.create_task(
+                _hedge_fetch(
+                    chat_id,
+                    message_id,
+                    dc_id,
+                    chunk_idx,
+                    getattr(cl, "pool_index", None),
+                    timeout,
+                )
+            )
+            done, _ = await asyncio.wait(
+                {primary, hedge}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if hedge in done:
+                try:
+                    hdata = hedge.result()
+                except Exception:
+                    hdata = None
+                if hdata:
+                    _hedge_stats["wins"] += 1
+                    return hdata
+            # Hedge produced nothing first — the primary is the real answer.
+            return await primary
+        finally:
+            if not primary.done():
+                primary.cancel()
+            if hedge is not None and not hedge.done():
+                hedge.cancel()
+
     async def _fetch_batch(
         batch_start, batch_end, cl, msg, sem, timeout=None, stall=None
     ):
@@ -2062,11 +2399,12 @@ async def parallel_stream_generator(
                     remaining = deadline - time.perf_counter()
                     if remaining <= 0:
                         raise asyncio.TimeoutError
-                    part = await _raw_get_chunk(
+                    part = await _get_chunk_hedged(
+                        chunk_idx,
                         cl,
                         msg,
-                        chunk_idx,
-                        timeout=min(remaining, STREAM_MEDIA_REQUEST_TIMEOUT_S),
+                        dc_id,
+                        min(remaining, STREAM_MEDIA_REQUEST_TIMEOUT_S),
                     )
                     if not part:
                         logger.warning(
@@ -2129,7 +2467,7 @@ async def parallel_stream_generator(
             )
         return current - 1 == batch_end
 
-    async def _fetch_one(chunk_offset, cl, msg, sem, timeout=None):
+    async def _fetch_one(chunk_offset, cl, msg, sem, timeout=None, dedupe=True):
         """Fetch a single chunk, forward-caching it on success. Stops after timeout."""
         if timeout is None:
             timeout = STREAM_CHUNK_TIMEOUT_S
@@ -2147,7 +2485,9 @@ async def parallel_stream_generator(
                 # One bounded GetFile per chunk (see _raw_get_chunk). The cap
                 # keeps a stuck media session from holding this chunk forever;
                 # callers rotate to another bot when it returns None.
-                data = await _raw_get_chunk(cl, msg, chunk_offset, timeout=timeout)
+                data = await _raw_get_chunk(
+                    cl, msg, chunk_offset, timeout=timeout, dedupe=dedupe
+                )
                 if not data:
                     return None
                 if not disable_prefetch:
@@ -2193,9 +2533,11 @@ async def parallel_stream_generator(
                         )
                         return None, msg
                     msg = await _fetch_message(cl, chat_id, message_id, force=True)
-                    return await _fetch_one(chunk_offset, cl, msg, sem), msg
+                    return await _fetch_one(
+                        chunk_offset, cl, msg, sem, dedupe=False
+                    ), msg
             msg = await _fetch_message(cl, chat_id, message_id, force=True)
-            return await _fetch_one(chunk_offset, cl, msg, sem), msg
+            return await _fetch_one(chunk_offset, cl, msg, sem, dedupe=False), msg
         except Exception as e:
             logger.error(
                 "Bot %s failed chunk %d after retry: %s", who, chunk_offset, e
@@ -2357,8 +2699,12 @@ async def parallel_stream_generator(
                             # Timed out on this bot. Retry the same chunk right
                             # away on the best other bot instead of waiting for
                             # the yield loop's 30 s emergency refetch — that
-                            # wait is what users feel as a buffer stall.
+                            # wait is what users feel as a buffer stall. If the
+                            # file has been returning empties repeatedly, pause
+                            # briefly first (NoBuf refill breaker) so we don't
+                            # stampede Telegram while a session is degraded.
                             pool.report_failure(c_idx)
+                            await _refill_backoff(chat_id, message_id)
                             alt = await _fetch_chunk_now(chunk_offset, exclude=c_idx)
                             if alt is not None:
                                 await _resolve_chunk_now(chunk_offset, alt)
@@ -2455,7 +2801,9 @@ async def parallel_stream_generator(
                 fmsg = await _fetch_message(fclient, chat_id, message_id)
                 if not fmsg:
                     return None
-                return await _fetch_one(chunk_idx, fclient, fmsg, fsem)
+                return await _fetch_one(
+                    chunk_idx, fclient, fmsg, fsem, dedupe=False
+                )
         except ClientPoolEmpty:
             return None
         except Exception as e:
@@ -2623,6 +2971,19 @@ async def parallel_stream_generator(
                 fwd_key = (chat_id, message_id)
                 if fwd_key in _forward_streams:
                     _forward_streams[fwd_key]["updated_at"] = time.monotonic()
+
+        # Range continuation (NoBuf): when a playback range finishes, keep the
+        # prefetcher running just past the last chunk so the player's NEXT range
+        # is already partially cached instead of a cold Telegram fetch.
+        if not disable_prefetch:
+            k = (chat_id, message_id)
+            if _prefetch_cursor.get(k, 0) <= end_chunk:
+                _prefetch_cursor[k] = end_chunk + 1
+            if _prefetch_hwm.get(k, -1) < end_chunk:
+                _prefetch_hwm[k] = end_chunk
+            start_ahead_prefetch(
+                chat_id, message_id, _media.file_size if _media else 0
+            )
     finally:
         # Diagnose WHY a stream ended short: log the pending exception type so a
         # mid-stream abort is never silent (normally an asyncio.TimeoutError from

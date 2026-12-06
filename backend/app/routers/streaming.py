@@ -34,6 +34,8 @@ from ..streaming import (
     _cache_manager,
     _forward_streams,
     _dc_disk_size,
+    get_client_pool,
+    _hedge_stats,
 )
 from ..config import get_settings
 from ..rate_limit import limiter
@@ -114,14 +116,25 @@ async def streaming_debug(request: Request):
         disk_mb = round(disk_bytes / 1024 / 1024, 1)
 
         bots = []
+        pool_rows = {}
+        try:
+            pool_rows = {r["index"]: r for r in get_client_pool().snapshot()}
+        except Exception:
+            pool_rows = {}
         for i, c in enumerate(clients):
-            bots.append(
-                {
-                    "index": i,
-                    "label": "Main" if i == 0 else f"Helper {i}",
-                    "connected": c.is_connected,
-                }
-            )
+            row = {
+                "index": i,
+                "label": "Main" if i == 0 else f"Helper {i}",
+                "connected": c.is_connected,
+            }
+            pr = pool_rows.get(i)
+            if pr:
+                row["mbps"] = pr.get("mbps", 0.0)
+                row["rtt_ms"] = pr.get("rtt_ms", 0.0)
+                row["success_rate"] = pr.get("success_rate", 50.0)
+                row["active"] = pr.get("active", 0)
+                row["dc_warm"] = pr.get("dc_warm", [])
+            bots.append(row)
 
         forward_info = []
         for key in list(_forward_streams.keys()):
@@ -159,6 +172,7 @@ async def streaming_debug(request: Request):
             },
             "disk_cache_mb": disk_mb,
             "bots": bots,
+            "hedge": dict(_hedge_stats),
             "active_streams": forward_info,
             "active_stream_count": len(forward_info),
         }
