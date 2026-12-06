@@ -97,6 +97,15 @@ STREAM_MEDIA_INFLIGHT = max(1, int(os.environ.get("STREAM_MEDIA_INFLIGHT", "8"))
 STREAM_MEDIA_REQUEST_TIMEOUT_S = max(
     2, int(os.environ.get("STREAM_MEDIA_REQUEST_TIMEOUT_S", "8"))
 )
+# Cross-DC media-session creation is a one-off per (bot, DC) and includes
+# ExportAuthorization/ImportAuthorization, which Telegram rate-limits and can
+# legitimately take tens of seconds. It must NOT be cancelled by the short
+# per-chunk timeout: Kurigram registers the session in client.media_sessions
+# BEFORE start() completes, so cancelling it leaves a dead entry that every
+# later request waits on forever.
+STREAM_SESSION_START_TIMEOUT_S = max(
+    10, int(os.environ.get("STREAM_SESSION_START_TIMEOUT_S", "25"))
+)
 # Priority split for the in-flight budget. Live playback/seek traffic acquires
 # ``_media_inflight``; every background warmer (whole-file, tail index) draws
 # from this separate, small pool so it can NEVER take the last slot from a
@@ -852,6 +861,79 @@ def _msg_dc_id(msg):
         return None
 
 
+def _session_ready(cl, dc_id) -> bool:
+    """True only when the cached media session has actually finished starting.
+
+    Kurigram puts the Session into ``client.media_sessions`` BEFORE awaiting
+    ``start()``. A timeout/cancel during that window leaves a dead entry that
+    :meth:`Session.invoke` will wait on forever, so presence alone is NOT
+    readiness.
+    """
+    if dc_id is None:
+        return False
+    try:
+        sess = cl.media_sessions.get(dc_id)
+    except Exception:
+        return False
+    if sess is None:
+        return False
+    ev = getattr(sess, "is_started", None)
+    if ev is None:
+        return True  # older Kurigram without the event: assume usable
+    try:
+        return bool(ev.is_set())
+    except Exception:
+        return True
+
+
+def _drop_media_session(cl, dc_id) -> None:
+    """Evict a (possibly half-started) media session and stop it in the
+    background. Never blocks, so it is safe even on a cancellation path."""
+    try:
+        sess = cl.media_sessions.pop(dc_id, None)
+    except Exception:
+        return
+    if sess is None:
+        return
+
+    async def _stop():
+        try:
+            await sess.stop()
+        except Exception:
+            pass
+
+    try:
+        asyncio.create_task(_stop())
+    except Exception:
+        pass
+
+
+async def _get_started_session(cl, dc_id, start_timeout: float):
+    """Return a fully-started media session, recreating a dead cached entry.
+
+    Session creation/auth gets its own (generous) budget, separate from the
+    short per-chunk timeout, and a timeout/cancel evicts the half-started entry
+    so the next attempt can succeed instead of waiting on a dead session.
+    """
+    sess = None
+    try:
+        sess = cl.media_sessions.get(dc_id)
+    except Exception:
+        sess = None
+    if sess is not None:
+        ev = getattr(sess, "is_started", None)
+        if ev is not None and ev.is_set():
+            return sess
+        _drop_media_session(cl, dc_id)
+    try:
+        return await asyncio.wait_for(
+            cl.get_session(dc_id, is_media=True), timeout=start_timeout
+        )
+    except (asyncio.TimeoutError, asyncio.CancelledError):
+        _drop_media_session(cl, dc_id)
+        raise
+
+
 @asynccontextmanager
 async def _media_session_scope(cl, msg):
     """Context that serializes the creation of a (client, dc) media session.
@@ -864,30 +946,39 @@ async def _media_session_scope(cl, msg):
     so concurrent streams resume together instead of tripping the breaker again.
     """
     dc_id = _msg_dc_id(msg)
-    if dc_id is not None and cl.media_sessions.get(dc_id) is None:
-        await _wait_dc_cooldown(dc_id)
-        if not _media_sessions_warmed.is_set():
-            try:
-                await asyncio.wait_for(
-                    _media_sessions_warmed.wait(), timeout=_WARMUP_WAIT
-                )
-            except asyncio.TimeoutError:
-                pass  # warm-up stuck on a bad DC — proceed anyway, lock still serializes
+    if dc_id is None or _session_ready(cl, dc_id):
+        yield
+        return
+    await _wait_dc_cooldown(dc_id)
+    if not _media_sessions_warmed.is_set():
+        try:
+            await asyncio.wait_for(
+                _media_sessions_warmed.wait(), timeout=_WARMUP_WAIT
+            )
+        except asyncio.TimeoutError:
+            pass  # warm-up stuck on a bad DC — proceed anyway, lock still serializes
+    acquired = False
+    try:
         # Live outranks boot warm-up: don't queue behind a warm-up job (which can
         # hold the lock for its full per-probe timeout) longer than a few
         # seconds. If the lock is still busy, proceed anyway — a cold auth race
-        # is far cheaper than a 15 s batch stall for a viewer.
+        # is cheaper than a 15 s batch stall for a viewer.
         try:
             await asyncio.wait_for(_media_session_lock.acquire(), timeout=6.0)
+            acquired = True
         except asyncio.TimeoutError:
-            yield
-            return
-        try:
-            yield
-        finally:
-            _media_session_lock.release()
-    else:
-        yield
+            pass
+        # Establish the session INSIDE the lock, then RELEASE it before the
+        # caller's chunk loop. The old code held the lock for the whole batch,
+        # so one cold bot serialized every other bot's fetch behind its auth.
+        await _get_started_session(cl, dc_id, STREAM_SESSION_START_TIMEOUT_S)
+    finally:
+        if acquired:
+            try:
+                _media_session_lock.release()
+            except Exception:
+                pass
+    yield
 
 # ── Bounded raw media fetch ──────────────────────────────────────────────────
 # Telegram recommends a small pool of parallel connections per DC. Kurigram's
@@ -1044,8 +1135,13 @@ async def _raw_get_chunk_direct(
     fid, location = _input_location(message)
     gate = _media_bg_inflight if background else _media_inflight
     async with gate:
+        # Session creation/auth is deliberately OUTSIDE the short per-chunk
+        # timeout and evicts a half-started entry on failure (see
+        # _get_started_session). Only the actual GetFile RPC is capped.
+        session = await _get_started_session(
+            cl, fid.dc_id, max(timeout, STREAM_SESSION_START_TIMEOUT_S)
+        )
         async with asyncio.timeout(timeout):
-            session = await cl.get_session(fid.dc_id, is_media=True)
             # Time ONLY the GetFile transfer, not cold auth/get_session — the
             # latter is a one-off per (bot, DC) and would otherwise poison the
             # throughput scoreboard with 8-9 s "slow" samples.
@@ -1169,7 +1265,7 @@ async def _hedge_fetch(
         ) as (alt_cl, alt_idx):
             # Only hedge onto a bot already warm for this DC: a cold auth would
             # queue behind the primary's session lock and gain nothing.
-            if alt_cl.media_sessions.get(dc_id) is None:
+            if not _session_ready(alt_cl, dc_id):
                 return None
             try:
                 alt_msg = await asyncio.wait_for(
@@ -2144,6 +2240,20 @@ async def parallel_stream_generator(
         batches = (total_chunks + STREAM_DOWNLOAD_BATCH_SIZE - 1) // STREAM_DOWNLOAD_BATCH_SIZE
         concurrency = min(concurrency, max(1, batches))
 
+    # Cold-DC fan-out cap: every bot must independently auth to a DC it has no
+    # warm media session on, and Telegram rate-limits that auth. Spawning one
+    # worker per connected bot meant N serialized auths before any chunk
+    # arrived. Until at least one session is warm, use a small fan-out; once
+    # warm, the pool's DC affinity spreads chunks across the warm bots.
+    _start_dc = _msg_dc_id(initial_message)
+    if _start_dc is not None:
+        warm_count = sum(1 for c in clients if _session_ready(c, _start_dc))
+        if warm_count == 0:
+            cold_cap = max(
+                1, int(os.environ.get("STREAM_COLD_DC_CONCURRENCY", "3"))
+            )
+            concurrency = min(concurrency, cold_cap)
+
     chat_id = initial_message.chat.id
     message_id = initial_message.id
 
@@ -2310,7 +2420,7 @@ async def parallel_stream_generator(
         if (
             not STREAM_HEDGE
             or dc_id is None
-            or cl.media_sessions.get(dc_id) is None
+            or not _session_ready(cl, dc_id)
         ):
             return await _raw_get_chunk(cl, msg, chunk_idx, timeout=timeout)
         primary = asyncio.create_task(
@@ -2376,7 +2486,7 @@ async def parallel_stream_generator(
         # STREAM_SEM_WAIT_TIMEOUT_S, stalling every OTHER bot's cold-session
         # establishment behind an unrelated, saturated bot.
         dc_id = _msg_dc_id(msg)
-        if dc_id is not None and cl.media_sessions.get(dc_id) is None:
+        if dc_id is not None and not _session_ready(cl, dc_id):
             await _wait_dc_cooldown(dc_id)
         # Acquire the transmission slot with a short, separate timeout so
         # queueing behind a busy bot never eats the fetch budget.
@@ -2397,7 +2507,10 @@ async def parallel_stream_generator(
                 # budget, but each individual request gets a short cap so a
                 # single dead request fails fast and the worker can retry the
                 # chunk on another bot instead of holding the whole batch.
-                deadline = t0 + timeout
+                # The budget starts AFTER cold session establishment: a
+                # first-time cross-DC auth can legitimately take >10 s and
+                # must not make the batch look like an immediate timeout.
+                deadline = time.perf_counter() + timeout
                 for chunk_idx in range(batch_start, batch_end + 1):
                     remaining = deadline - time.perf_counter()
                     if remaining <= 0:
@@ -2477,7 +2590,7 @@ async def parallel_stream_generator(
         # Same ordering as _fetch_batch: cooldown → transmission slot → session
         # lock, so a busy bot's semaphore never stalls the global lock.
         dc_id = _msg_dc_id(msg)
-        if dc_id is not None and cl.media_sessions.get(dc_id) is None:
+        if dc_id is not None and not _session_ready(cl, dc_id):
             await _wait_dc_cooldown(dc_id)
         try:
             await asyncio.wait_for(sem.acquire(), timeout=STREAM_SEM_WAIT_TIMEOUT_S)
