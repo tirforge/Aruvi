@@ -26,6 +26,8 @@ File: `/home/ubuntu/Aruvi/backend/.env`
 | `STREAM_START_HEDGE` | 1 | **2** | Race the very first chunk on 2 bots; only at stream start, ~1 extra RPC per play. |
 | `STREAM_PREROLL_HEAD_BYTES` | 3 MiB | **8388608** (8 MiB) | Hover/boot warm covers the whole first range → press-play is a disk read. |
 | `STREAM_BATCH_SIZE` | 4 | **6** | More chunks in flight while bots are idle. Revert to 4 if "Slow batch" warnings climb. |
+| `STREAM_MEDIA_BG_INFLIGHT` | 2 | **4** | Lets the parallel pre-roll actually use 4 bots at once (background only; playback has its own budget). |
+| `TELEGRAM_WARM_PRIMARY_BOTS` | 4 | **8** | Cold bots are score-penalised, so `STREAM_START_PARALLEL=8` can only fan out across warm bots. Warming up to 8 at boot (background, 60 s deadline) makes the start parallelism real. |
 
 Unchanged on purpose: `STREAM_MEDIA_INFLIGHT=16` (8 start chunks + prefetch already use it).
 Rollback: restore the four values, `sudo systemctl restart aruvi`.
@@ -37,6 +39,7 @@ Rollback: restore the four values, `sudo systemctl restart aruvi`.
 ### A. Parallel hover/boot warm — `streaming.py::warm_file_cache`
 - Today: one client, chunks fetched serially (`for idx_chunk in wanted`), 3–6 s.
 - New: fetch the message once, then `STREAM_WARM_PARALLEL` (default 4) workers each acquire their **own** pool client and pull from an `asyncio.Queue`; skip chunks already on disk; **abort immediately when `_forward_streams` is non-empty** (playback always outranks speculative warm).
+- Important: each worker fetches its **own** `Message`. Telegram file references are account-bound, so reusing one bot's message on another bot fails with `FILE_REFERENCE_INVALID` (this was caught in testing: initially only 1 chunk warmed).
 - Safe because warm only runs with zero live streams.
 - Verify: `POST /api/stream/{id}/warm` → `Pre-roll warmed N chunk(s)` appears faster.
 
@@ -126,3 +129,19 @@ Not touched: `~/.hermes` (3.5 G, separate agent tooling), `opencode-proxy`.
 ## 7. Execution order
 
 `PLAN.md` → VPS cleanup → `.env` tuning → B (resume) → A (parallel warm) → C (hedge) → F (mobile) → D (LMDB totals) → E (file-row cache) → compile/tests → deploy → verify.
+
+---
+
+## 8. Measured results (2026-12-06, live `movie.aaruvi.space`)
+
+| Check | Result |
+|---|---|
+| Boot to `/health` 200 | ~21 s (imports dominate; disk-cache restore logged at ~5 s, `init_db` fast path) |
+| Disk-cache restore | `restored 5 video(s), 214 MB from persisted totals` — no full LMDB scan |
+| Warm resume window (msg 489, resume 408 MB) | 9 chunks fetched in parallel; indices `[0, 407, 409–414, 1505]` |
+| Hedge after trim | `attempts=0` during normal playback (was 44 attempts / 26 wins) |
+| 2 concurrent 25 MB ranges | ~21–33 Mbps each |
+| Sequential cold-ish 25 MB | ~19–26 Mbps |
+| Health window | 0 tracebacks, 0 errors, 0 warnings, 0 request/batch timeouts, 0 watchdog trips |
+| Bots warm at boot | 6 (up from 4; 8 jobs start, 60 s background deadline) |
+| Host cleanup | ~2 GB vcache + orphan cache, pip cache, tmp, stale SQLite/logs/pycache removed |
