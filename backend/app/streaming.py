@@ -2042,17 +2042,6 @@ async def warm_file_cache(
     wanted = list(dict.fromkeys(wanted))  # dedupe when the file is tiny
 
     touched = 0
-    try:
-        async with get_client_pool().use_client(timeout=5) as (cl, _idx):
-            msg = await _fetch_message(cl, chat_id, message_id)
-    except ClientPoolEmpty:
-        return 0
-    except Exception as e:
-        logger.debug("warm_file_cache %s/%s failed: %s", chat_id, message_id, e)
-        return 0
-    if not msg:
-        return 0
-
     queue: asyncio.Queue[int] = asyncio.Queue()
     for idx_chunk in wanted:
         queue.put_nowait(idx_chunk)
@@ -2078,7 +2067,16 @@ async def warm_file_cache(
                 continue
             try:
                 async with get_client_pool().use_client(timeout=5) as (wcl, _):
-                    if await _warm_one_chunk(wcl, msg, chat_id, message_id, idx_chunk):
+                    # File references are account-bound: each bot must fetch
+                    # its own Message or Telegram rejects the chunk with
+                    # FILE_REFERENCE_INVALID (which used to leave only the
+                    # first bot's chunk warm).
+                    wmsg = await _fetch_message(wcl, chat_id, message_id)
+                    if not wmsg:
+                        return
+                    if await _warm_one_chunk(
+                        wcl, wmsg, chat_id, message_id, idx_chunk
+                    ):
                         async with lock:
                             touched += 1
             except ClientPoolEmpty:
