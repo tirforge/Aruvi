@@ -115,7 +115,7 @@ function FileCardImpl({
                 onClick={handleClick}
                 onContextMenu={handleContextMenu}
                 onDoubleClick={handleDoubleClick}
-                onMouseEnter={handleWarm}
+                onMouseEnter={handleWarm} onTouchStart={handleWarm} onFocus={handleWarm}
                 data-file-id={file.id}
             >
                 {selected && <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-primary-500" />}
@@ -187,7 +187,7 @@ function FileCardImpl({
             onClick={handleClick}
             onContextMenu={handleContextMenu}
             onDoubleClick={handleDoubleClick}
-            onMouseEnter={handleWarm}
+            onMouseEnter={handleWarm} onTouchStart={handleWarm} onFocus={handleWarm}
             data-file-id={file.id}
         >
             <div className={`relative aspect-video overflow-hidden rounded-[5px] border bg-dark-850 transition-colors duration-200 ${
