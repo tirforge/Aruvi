@@ -79,13 +79,18 @@ object PlayerModule {
         @ApplicationContext context: Context,
         renderersFactory: DefaultRenderersFactory
     ): ExoPlayer {
-        // Increase buffer sizes for smoother streaming
+        // Buffer tuning: keep a healthy reserve for smooth streaming, but do
+        // NOT make the user wait for 10s of video before playback can start.
+        // The old 10_000ms bufferForPlayback made every movie sit on the
+        // "Preparing video..." overlay long after the backend had responded.
+        // 1.5s is enough to guarantee smooth start; ExoPlayer keeps buffering
+        // the larger reserve (min/max) in the background.
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                32_000, // min buffer
-                64_000, // max buffer
-                10_000, // buffer for playback
-                10_000  // buffer for rebuffering
+                15_000, // min buffer
+                50_000, // max buffer
+                1_500,  // buffer for playback (start fast)
+                3_000   // buffer for rebuffering
             )
             .build()
 
