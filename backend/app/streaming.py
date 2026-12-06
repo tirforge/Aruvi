@@ -1498,11 +1498,18 @@ class ClientPool:
                 raise ClientPoolEmpty("No connected client available")
             await asyncio.sleep(min(0.5, remaining))
 
-    async def release(self, idx: int):
-        async with self._lock:
-            current = self._get_active(idx)
-            if current > 0:
-                self._active[idx] = current - 1
+    def release(self, idx: int):
+        # Deliberately synchronous and lock-free: acquire() is the only writer
+        # that can race, and it never yields between reading and incrementing,
+        # so a plain decrement is atomic on the event loop. More importantly,
+        # a cancelled worker (client disconnect, worker drain) can have its
+        # ``finally`` interrupted at an ``await`` — which used to skip the
+        # decrement and leak ``active`` on that bot forever (seen as a stuck
+        # active=1 after a mobile seek). No await means the release cannot be
+        # cancelled halfway.
+        current = self._get_active(idx)
+        if current > 0:
+            self._active[idx] = current - 1
 
     def report_success(self, idx: int):
         rate = self._success.get(idx, 0.5)
@@ -1572,7 +1579,7 @@ class ClientPool:
         try:
             yield client, idx
         finally:
-            await self.release(idx)
+            self.release(idx)
 
 
 # Lazy module-level pool instance
