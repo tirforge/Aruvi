@@ -426,7 +426,7 @@ _WARM_PROBE_N = 40  # recent channel messages probed to discover DCs
 _WARM_BOTS_PER_DC = 3  # bots warmed per secondary DC (primary DC: capped below)
 _WARM_PRIMARY_BOTS = 4  # bots warmed for the primary DC at boot
 _WARM_STREAM_TIMEOUT = 10  # per (bot, DC) first-chunk timeout (auth included)
-_WARM_TOTAL_TIMEOUT = 30  # primary-DC warm-up deadline — boot is never held longer
+_WARM_TOTAL_TIMEOUT = 60  # primary-DC warm-up deadline; viewers wait only 5 s
 
 
 async def _warm_media_sessions():
@@ -574,7 +574,7 @@ async def _warm_media_sessions():
             async with warm_sem:
                 try:
                     fm = await asyncio.wait_for(
-                        bot.get_messages(channel_id, mid), timeout=15
+                        bot.get_messages(channel_id, mid), timeout=6
                     )
                     if not fm or not (fm.video or fm.document or fm.audio):
                         return

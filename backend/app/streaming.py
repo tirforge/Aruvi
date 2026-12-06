@@ -114,7 +114,7 @@ STREAM_WHOLE_WARM = os.environ.get("STREAM_WHOLE_WARM", "1").strip().lower() not
     "off",
 )
 STREAM_WHOLE_WARM_DELAY_S = float(
-    os.environ.get("STREAM_WHOLE_WARM_DELAY_S", "0.15")
+    os.environ.get("STREAM_WHOLE_WARM_DELAY_S", "0.3")
 )
 # Pause warming while this many live streams are active (2 viewers is the box's
 # design point, so the warmer yields as soon as a second viewer arrives).
@@ -1621,6 +1621,17 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
                     if _memory_pressure():
                         await asyncio.sleep(2.0)
                         continue
+                    # Only fetch far-ahead chunks once the playhead's own
+                    # read-ahead window is comfortably full. Otherwise the
+                    # warmer competes with the buffer the viewer is about to
+                    # need — the exact stall this whole design must avoid.
+                    if (
+                        _prefetch_hwm.get(key, -1) >= 0
+                        and _prefetch_cursor.get(key, 0)
+                        < _prefetch_hwm.get(key, 0) + 32
+                    ):
+                        await asyncio.sleep(1.0)
+                        continue
                     break
                 try:
                     if await asyncio.to_thread(
@@ -1735,7 +1746,7 @@ async def _warm_index_tail(chat_id: int, message_id: int, file_size: int) -> Non
     if wrote:
         try:
             tail = bytearray()
-            for cur in range(max(first, last - 1), last + 1):
+            for cur in range(first, last + 1):
                 part = await asyncio.to_thread(
                     _disk_cache.get, chat_id, message_id, cur
                 )
