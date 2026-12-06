@@ -423,9 +423,10 @@ async def _finish_startup():
 
 
 _WARM_PROBE_N = 40  # recent channel messages probed to discover DCs
-_WARM_BOTS_PER_DC = 3  # bots warmed per secondary DC (primary DC: all)
+_WARM_BOTS_PER_DC = 3  # bots warmed per secondary DC (primary DC: capped below)
+_WARM_PRIMARY_BOTS = 4  # bots warmed for the primary DC at boot
 _WARM_STREAM_TIMEOUT = 10  # per (bot, DC) first-chunk timeout (auth included)
-_WARM_TOTAL_TIMEOUT = 45  # whole warm-up deadline — never hold boot >45 s
+_WARM_TOTAL_TIMEOUT = 30  # primary-DC warm-up deadline — boot is never held longer
 
 
 async def _warm_media_sessions():
@@ -534,17 +535,18 @@ async def _warm_media_sessions():
 
         dc_order = list(dc_mids)  # order reflects DB recency (primary DC first)
         jobs = []
-        for dc in dc_order:
-            mid = dc_mids[dc]
-            limit = (
-                len(connected)
-                if dc == dc_order[0]
-                else min(_WARM_BOTS_PER_DC, len(connected))
-            )
-            for bot in connected[:limit]:
-                jobs.append((dc, mid, bot))
+        # Boot only warms the PRIMARY DC (the one most files live on), and only
+        # on a few bots. Warming all ten bots plus every secondary DC is what
+        # made boot take 45-120 s and starve the first viewer. Secondary DCs
+        # now cold-start lazily under the runtime lock, which is a couple of
+        # seconds per (bot, DC) with no viewport blocked (live fetches wait at
+        # most _WARMUP_WAIT=5 s for this task, then proceed).
+        primary = dc_order[0]
+        mid = dc_mids[primary]
+        for bot in connected[: min(_WARM_PRIMARY_BOTS, len(connected))]:
+            jobs.append((primary, mid, bot))
         diag_log(
-            f"Warming media sessions for DCs {dc_order} "
+            f"Warming media sessions for primary DC {primary} "
             f"({len(connected)} bots, {len(jobs)} jobs)..."
         )
         warmed = 0
