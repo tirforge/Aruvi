@@ -78,6 +78,24 @@ STREAM_BATCH_STALL_S = int(os.environ.get("STREAM_BATCH_STALL_S", "15"))
 STREAM_SEM_WAIT_TIMEOUT_S = int(os.environ.get("STREAM_SEM_WAIT_TIMEOUT_S", "10"))
 # Single-chunk emergency fetch budget (s).
 STREAM_CHUNK_TIMEOUT_S = int(os.environ.get("STREAM_CHUNK_TIMEOUT_S", "15"))
+
+# Process-wide budget for in-flight Telegram `upload.GetFile` calls.
+#
+# Kurigram's Client.stream_media() opens up to EIGHT GetFile requests per call.
+# Aruvi runs one worker per connected bot (14 on the live box), so a single
+# 8-chunk batch per worker turned into 14 x 8 = 112 concurrent GetFile calls.
+# Telegram's own guidance is a small pool of parallel connections per DC; past
+# that the DC simply stops answering and every batch dies with "Request timed
+# out" (exactly what the live log showed). Every media fetch now goes through
+# this semaphore, one GetFile per chunk, so total concurrency stays bounded no
+# matter how many bots/workers/streams are active.
+STREAM_MEDIA_INFLIGHT = max(1, int(os.environ.get("STREAM_MEDIA_INFLIGHT", "8")))
+# Wall-clock cap for ONE GetFile call. A single 1 MiB chunk should return in
+# well under a second; 8 s is already generous. When it expires the caller
+# rotates to another bot instead of waiting out the 15-30 s batch timeout.
+STREAM_MEDIA_REQUEST_TIMEOUT_S = max(
+    2, int(os.environ.get("STREAM_MEDIA_REQUEST_TIMEOUT_S", "8"))
+)
 # Downloads arrive as several parallel 8 MiB HTTP ranges. With the playback
 # BATCH_SIZE an 8 MiB range is a single batch handled by ONE bot, so every
 # range was capped at a single connection's ~1 MB/s and one stalled bot froze
@@ -362,7 +380,7 @@ def get_forward_snapshot() -> list[dict]:
     return result
 
 
-from pyrogram import Client
+from pyrogram import Client, raw
 from pyrogram.file_id import FileId
 from pyrogram.errors import (
     FileReferenceExpired,
@@ -520,12 +538,20 @@ def _report_playhead(chat_id: int, message_id: int, chunk_idx: int):
 
 
 async def _collect_ahead_batch(cl, msg, start_chunk: int, count: int) -> bytes:
-    """Fetch up to ``count`` 1MB chunks starting at start_chunk (whole chunks)."""
+    """Fetch up to ``count`` 1MB chunks starting at start_chunk (whole chunks).
+
+    Uses one bounded GetFile per chunk instead of stream_media(limit=count),
+    which would open `count` parallel requests and blow the global budget.
+    """
     d = bytearray()
-    async for part in cl.stream_media(msg, limit=count, offset=start_chunk):
-        d.extend(part)
-        if len(d) >= count * CHUNK_SIZE:
-            break
+    async with _media_session_scope(cl, msg):
+        for i in range(count):
+            part = await _raw_get_chunk(cl, msg, start_chunk + i)
+            if not part:
+                break
+            d.extend(part)
+            if len(part) < CHUNK_SIZE:
+                break
     return bytes(d)
 
 
@@ -794,6 +820,62 @@ async def _media_session_scope(cl, msg):
         yield
 
 
+# ── Bounded raw media fetch ──────────────────────────────────────────────────
+# Telegram recommends a small pool of parallel connections per DC. Kurigram's
+# stream_media()/get_file() already uses a media session, but fires up to eight
+# GetFile requests per call and lets each client run `max_concurrent_transmissions`
+# of those calls at once. With 14 bots that is >100 in-flight requests, which is
+# what produced the "Request timed out" storm in production. The helpers below
+# issue exactly ONE GetFile per 1 MiB chunk through a process-wide semaphore, and
+# callers rotate to a different bot when one times out.
+_media_inflight = asyncio.Semaphore(STREAM_MEDIA_INFLIGHT)
+
+
+def _input_location(message):
+    """Return (FileId, InputDocumentFileLocation) for a streamed message."""
+    fid = FileId.decode(_get_media(message).file_id)
+    return fid, raw.types.InputDocumentFileLocation(
+        id=fid.media_id,
+        access_hash=fid.access_hash,
+        file_reference=fid.file_reference,
+        thumb_size=fid.thumbnail_size,
+    )
+
+
+async def _raw_get_chunk(cl, message, chunk_idx: int, timeout: float | None = None) -> bytes:
+    """Fetch one 1 MiB chunk with a single upload.GetFile RPC.
+
+    One request per call (never Kurigram's internal 8-deep prefetch), and the
+    request holds the process-wide in-flight budget. Raises the typed Pyrogram
+    errors (FileReference*, AuthBytesInvalid, AuthKeyUnregistered) unchanged so
+    the existing recovery paths still trigger. CDN files fall back to
+    stream_media, which performs the redirect + decryption dance.
+    """
+    if timeout is None:
+        timeout = STREAM_MEDIA_REQUEST_TIMEOUT_S
+    fid, location = _input_location(message)
+    async with _media_inflight:
+        async with asyncio.timeout(timeout):
+            session = await cl.get_session(fid.dc_id, is_media=True)
+            r = await session.invoke(
+                raw.functions.upload.GetFile(
+                    location=location,
+                    offset=chunk_idx * CHUNK_SIZE,
+                    limit=CHUNK_SIZE,
+                ),
+                sleep_threshold=60,
+            )
+    if isinstance(r, raw.types.upload.File):
+        return bytes(r.bytes or b"")
+    if isinstance(r, raw.types.upload.FileCdnRedirect):
+        # Rare for channel files; let Kurigram handle CDN auth + AES-CTR.
+        buf = bytearray()
+        async for part in cl.stream_media(message, limit=1, offset=chunk_idx):
+            buf.extend(part)
+        return bytes(buf)
+    return b""
+
+
 # Limit total concurrent streams. Each stream holds up to STREAM_INFLIGHT_MB of
 # resolved 1 MB chunks awaiting yield plus a small RAM backward cache; the bulk
 # of data lives on the disk tier. With STREAM_MAX_CONCURRENT=4 and the default
@@ -865,14 +947,25 @@ class ClientPool:
             return
         self._dc_warm[(idx, dc_id)] = time.monotonic()
 
-    async def acquire(self, timeout: float = 30.0, preferred_dc: int | None = None):
-        """Acquire the best available client. Raises ClientPoolEmpty if none."""
+    async def acquire(
+        self,
+        timeout: float = 30.0,
+        preferred_dc: int | None = None,
+        exclude: int | None = None,
+    ):
+        """Acquire the best available client. Raises ClientPoolEmpty if none.
+
+        ``exclude`` skips one client index. Used when a chunk just timed out on
+        that bot: the retry must land on a different bot, not the same one.
+        """
         deadline = time.monotonic() + timeout
         while True:
             async with self._lock:
                 best_idx = -1
                 best_score = -1.0
                 for i in range(len(self._clients)):
+                    if exclude is not None and i == exclude:
+                        continue
                     s = self._score(i, preferred_dc)
                     if s > best_score:
                         best_score = s
@@ -935,8 +1028,13 @@ class ClientPool:
         return rows
 
     @asynccontextmanager
-    async def use_client(self, timeout: float = 30.0, preferred_dc: int | None = None):
-        client, idx = await self.acquire(timeout, preferred_dc)
+    async def use_client(
+        self,
+        timeout: float = 30.0,
+        preferred_dc: int | None = None,
+        exclude: int | None = None,
+    ):
+        client, idx = await self.acquire(timeout, preferred_dc, exclude)
         try:
             yield client, idx
         finally:
@@ -1210,15 +1308,16 @@ async def prefetch_first_batch(client, message, from_bytes: int = 0):
         async with sem:
             # Per-batch time cap so a slow bot is released rather than held.
             t0 = time.monotonic()
-            async for part in prefetch_client.stream_media(
-                msg, limit=BATCH_SIZE, offset=start_chunk
-            ):
-                data = bytes(part)
-                cache.put(start_chunk, data)
-                _schedule_disk_write(chat_id, message_id, start_chunk, data)
-                start_chunk += 1
-                if time.monotonic() - t0 > 8:
-                    break
+            async with _media_session_scope(prefetch_client, msg):
+                for _ in range(BATCH_SIZE):
+                    data = await _raw_get_chunk(prefetch_client, msg, start_chunk)
+                    if not data:
+                        break
+                    cache.put(start_chunk, data)
+                    _schedule_disk_write(chat_id, message_id, start_chunk, data)
+                    start_chunk += 1
+                    if time.monotonic() - t0 > 8:
+                        break
     except Exception as e:
         if _is_auth_bytes_invalid(e):
             raise  # let prefetch_by_ids retry on a different client
@@ -1296,11 +1395,9 @@ async def _warm_one_chunk(cl, msg, chat_id: int, message_id: int, chunk_idx: int
         return False
     try:
         async with _media_session_scope(cl, msg):
-            async with asyncio.timeout(STREAM_CHUNK_TIMEOUT_S):
-                buf = bytearray()
-                async for part in cl.stream_media(msg, limit=1, offset=chunk_idx):
-                    buf.extend(part)
-        data = bytes(buf)
+            data = await _raw_get_chunk(
+                cl, msg, chunk_idx, timeout=STREAM_CHUNK_TIMEOUT_S
+            )
         if not data:
             return False
         _cache_manager.get_cache(chat_id, message_id).put(chunk_idx, data)
@@ -1608,36 +1705,58 @@ async def parallel_stream_generator(
             return False
         try:
             async with _media_session_scope(cl, msg):
-                # The wall-clock budget covers the fetch only — a batch whose
-                # media session is stuck (Telegram auth throttling under
-                # concurrent cold starts) would otherwise retry upload.GetFile
-                # forever and hold the stream open indefinitely.
-                async with asyncio.timeout(timeout):
-                    async for part in cl.stream_media(
-                        msg, limit=batch_end - batch_start + 1, offset=batch_start
-                    ):
-                        now = time.perf_counter()
-                        if current > batch_start and now - last_progress > stall:
-                            logger.warning(
-                                "Batch %d-%d stalled %.0fs (bot %d, got %d/%d)",
-                                batch_start,
-                                batch_end,
-                                now - last_progress,
-                                getattr(cl, "pool_index", "?"),
-                                current - batch_start,
-                                batch_end - batch_start + 1,
-                            )
-                            break
-                        data = bytes(part)
-                        # A download is a forward-only sweep: the backward RAM
-                        # cache would hold every 1 MB chunk for 30 min with no
-                        # reuse, so keep downloads in the disk tier only.
-                        if not disable_prefetch:
-                            video_cache.put(current, data)
-                        _schedule_disk_write(chat_id, message_id, current, data)
-                        await _resolve_chunk_now(current, data)
-                        current += 1
-                        last_progress = time.perf_counter()
+                # One bounded GetFile per chunk. The batch still has a total
+                # budget, but each individual request gets a short cap so a
+                # single dead request fails fast and the worker can retry the
+                # chunk on another bot instead of holding the whole batch.
+                deadline = t0 + timeout
+                for chunk_idx in range(batch_start, batch_end + 1):
+                    remaining = deadline - time.perf_counter()
+                    if remaining <= 0:
+                        raise asyncio.TimeoutError
+                    part = await _raw_get_chunk(
+                        cl,
+                        msg,
+                        chunk_idx,
+                        timeout=min(remaining, STREAM_MEDIA_REQUEST_TIMEOUT_S),
+                    )
+                    if not part:
+                        logger.warning(
+                            "Batch %d-%d empty chunk %d (bot %d, got %d/%d)",
+                            batch_start,
+                            batch_end,
+                            chunk_idx,
+                            getattr(cl, "pool_index", "?"),
+                            current - batch_start,
+                            batch_end - batch_start + 1,
+                        )
+                        return False
+                    now = time.perf_counter()
+                    if current > batch_start and now - last_progress > stall:
+                        logger.warning(
+                            "Batch %d-%d stalled %.0fs (bot %d, got %d/%d)",
+                            batch_start,
+                            batch_end,
+                            now - last_progress,
+                            getattr(cl, "pool_index", "?"),
+                            current - batch_start,
+                            batch_end - batch_start + 1,
+                        )
+                        break
+                    data = part
+                    # A download is a forward-only sweep: the backward RAM
+                    # cache would hold every 1 MB chunk for 30 min with no
+                    # reuse, so keep downloads in the disk tier only.
+                    if not disable_prefetch:
+                        video_cache.put(current, data)
+                    _schedule_disk_write(chat_id, message_id, current, data)
+                    await _resolve_chunk_now(current, data)
+                    current += 1
+                    last_progress = time.perf_counter()
+                    # Last chunk of the file can be short; there is nothing
+                    # after it, so stop instead of asking for a zero-byte next.
+                    if len(data) < CHUNK_SIZE:
+                        break
         except asyncio.TimeoutError:
             logger.warning(
                 "Batch %d-%d timed out after %.0fs (bot %d, got %d/%d)",
@@ -1677,15 +1796,12 @@ async def parallel_stream_generator(
             return None
         try:
             async with _media_session_scope(cl, msg):
-                # Wall-clock cap covers the wait for the first part too, so a stuck
-                # media session (auth throttling) can't hold this chunk forever.
-                async with asyncio.timeout(timeout):
-                    d = bytearray()
-                    async for part in cl.stream_media(
-                        msg, limit=1, offset=chunk_offset
-                    ):
-                        d.extend(part)
-                data = bytes(d)
+                # One bounded GetFile per chunk (see _raw_get_chunk). The cap
+                # keeps a stuck media session from holding this chunk forever;
+                # callers rotate to another bot when it returns None.
+                data = await _raw_get_chunk(cl, msg, chunk_offset, timeout=timeout)
+                if not data:
+                    return None
                 if not disable_prefetch:
                     video_cache.put(chunk_offset, data)
                 _schedule_disk_write(chat_id, message_id, chunk_offset, data)
@@ -1890,6 +2006,15 @@ async def parallel_stream_generator(
                             if chunk_data is not None:
                                 await _resolve_chunk_now(chunk_offset, chunk_data)
                                 continue
+                            # Timed out on this bot. Retry the same chunk right
+                            # away on the best other bot instead of waiting for
+                            # the yield loop's 30 s emergency refetch — that
+                            # wait is what users feel as a buffer stall.
+                            pool.report_failure(c_idx)
+                            alt = await _fetch_chunk_now(chunk_offset, exclude=c_idx)
+                            if alt is not None:
+                                await _resolve_chunk_now(chunk_offset, alt)
+                                continue
                         except (FileReferenceInvalid, FileReferenceExpired):
                             logger.warning(
                                 "Bot %d: file reference expired for chunk %d",
@@ -1965,14 +2090,18 @@ async def parallel_stream_generator(
     if not task_queue.empty():
         worker_tasks = [asyncio.create_task(worker(i)) for i in range(concurrency)]
 
-    async def _fetch_chunk_now(chunk_idx: int):
+    async def _fetch_chunk_now(chunk_idx: int, exclude: int | None = None):
         """Emergency single-chunk fetch used when a chunk that was disk-resident
         at snapshot time is gone by the time the yield loop reaches it (TTL
         sweep / LRU eviction). No worker was assigned to it, so without this
-        fallback `await results[chunk_idx]` would hang forever."""
+        fallback `await results[chunk_idx]` would hang forever.
+
+        ``exclude`` skips the bot that just timed out so the retry lands on a
+        different bot instead of re-hitting the dead request.
+        """
         try:
             async with get_client_pool().use_client(
-                preferred_dc=_msg_dc_id(message)
+                preferred_dc=_msg_dc_id(message), exclude=exclude
             ) as (fclient, fc_idx):
                 fsem = get_client_semaphore(fc_idx)
                 fmsg = await _fetch_message(fclient, chat_id, message_id)
