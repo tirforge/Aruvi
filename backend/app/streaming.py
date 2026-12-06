@@ -980,6 +980,62 @@ async def _media_session_scope(cl, msg):
                 pass
     yield
 
+
+# Background media-session warming for a non-primary DC. A cold bot's first
+# GetFile has to pay ExportAuthorization/ImportAuthorization (10-25 s). The
+# playback path now prefers warm bots, so cold bots must be warmed out-of-band:
+# without this, a DC with only 4 warm bots would stay at 4 forever. One task per
+# DC, strictly serialized, so it can never recreate an auth storm.
+_dc_warm_tasks: dict[int, asyncio.Task] = {}
+
+
+def _kick_dc_warm(dc_id, delay: float = 0.0) -> None:
+    if dc_id is None:
+        return
+    task = _dc_warm_tasks.get(dc_id)
+    if task is not None and not task.done():
+        return
+    _dc_warm_tasks[dc_id] = asyncio.create_task(
+        _warm_dc_sessions(dc_id, delay)
+    )
+
+
+async def _warm_dc_sessions(dc_id, delay: float = 0.0) -> None:
+    try:
+        if delay > 0:
+            await asyncio.sleep(delay)
+        for cl in list(clients):
+            if not getattr(cl, "is_connected", False):
+                continue
+            if _session_ready(cl, dc_id):
+                continue
+            try:
+                async with _media_session_lock:
+                    if _session_ready(cl, dc_id):
+                        continue
+                    await _get_started_session(
+                        cl, dc_id, STREAM_SESSION_START_TIMEOUT_S
+                    )
+                logger.info(
+                    "Background warm: dc %d bot %s ready",
+                    dc_id,
+                    getattr(cl, "pool_index", "?"),
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.warning(
+                    "Background warm: dc %d bot %s failed: %s",
+                    dc_id,
+                    getattr(cl, "pool_index", "?"),
+                    e,
+                )
+                await asyncio.sleep(1.0)
+            await asyncio.sleep(0.3)
+    finally:
+        _dc_warm_tasks.pop(dc_id, None)
+
+
 # ── Bounded raw media fetch ──────────────────────────────────────────────────
 # Telegram recommends a small pool of parallel connections per DC. Kurigram's
 # stream_media()/get_file() already uses a media session, but fires up to eight
@@ -1348,6 +1404,15 @@ class ClientPool:
     def _get_active(self, idx: int) -> int:
         return self._active.get(idx, 0)
 
+    def _any_warm(self, dc_id) -> bool:
+        """True if any connected bot already has a started media session."""
+        for client in self._clients:
+            if getattr(client, "is_connected", False) and _session_ready(
+                client, dc_id
+            ):
+                return True
+        return False
+
     def _score(self, idx: int, preferred_dc: int | None = None) -> float:
         client = self._clients[idx]
         if not client.is_connected:
@@ -1358,11 +1423,18 @@ class ClientPool:
         score -= remaining * 100.0  # heavy penalty while in cooldown
         score -= (1 - self._success.get(idx, 0.5)) * 50.0
         # DC affinity: a bot whose media session for this file's DC is already
-        # warm skips the auth/ImportAuthorization round-trip that a cold bot
-        # pays. Reward it, but keep the bonus below one active-worker penalty
-        # so load still wins when several warm bots are available.
-        if preferred_dc is not None and (idx, preferred_dc) in self._dc_warm:
-            score += 15.0
+        # genuinely started skips the auth/ImportAuthorization round-trip that
+        # a cold bot pays (10-25 s, serialized behind the global session lock).
+        # Reward warm bots, and when at least one warm bot exists, push cold
+        # bots to the back: in production a seek fanned out to 6 cold bots,
+        # each queued on auth, and the batch budget expired before they got a
+        # first chunk. The penalty is below one active-worker step per bot, so
+        # cold bots are still picked once the warm ones are saturated.
+        if preferred_dc is not None:
+            if _session_ready(client, preferred_dc):
+                score += 15.0
+            elif self._any_warm(preferred_dc):
+                score -= 45.0
         # Throughput affinity: reward bots that have recently returned chunks
         # fast, and mildly penalise high per-chunk latency. The bonus is kept
         # BELOW one active-worker penalty (10) so the scheduler still spreads
@@ -2253,6 +2325,12 @@ async def parallel_stream_generator(
                 1, int(os.environ.get("STREAM_COLD_DC_CONCURRENCY", "3"))
             )
             concurrency = min(concurrency, cold_cap)
+            # Let the first few bots establish the session, then pull the rest
+            # in from the background. Live chunks only use bots that are warm
+            # by then, so this costs the viewer nothing.
+            _kick_dc_warm(_start_dc, delay=8.0)
+        elif warm_count < len(clients):
+            _kick_dc_warm(_start_dc, delay=1.0)
 
     chat_id = initial_message.chat.id
     message_id = initial_message.id
