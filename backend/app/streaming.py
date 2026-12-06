@@ -857,11 +857,21 @@ async def _media_session_scope(cl, msg):
                 )
             except asyncio.TimeoutError:
                 pass  # warm-up stuck on a bad DC — proceed anyway, lock still serializes
-        async with _media_session_lock:
+        # Live outranks boot warm-up: don't queue behind a warm-up job (which can
+        # hold the lock for its full per-probe timeout) longer than a few
+        # seconds. If the lock is still busy, proceed anyway — a cold auth race
+        # is far cheaper than a 15 s batch stall for a viewer.
+        try:
+            await asyncio.wait_for(_media_session_lock.acquire(), timeout=6.0)
+        except asyncio.TimeoutError:
             yield
+            return
+        try:
+            yield
+        finally:
+            _media_session_lock.release()
     else:
         yield
-
 
 # ── Bounded raw media fetch ──────────────────────────────────────────────────
 # Telegram recommends a small pool of parallel connections per DC. Kurigram's
@@ -1475,6 +1485,11 @@ async def warm_file_cache(
     """
     if not file_size or file_size <= 0:
         return 0
+    # A live viewer outranks speculative pre-roll (hover or boot). Playback is
+    # already served by the ahead-prefetcher; running head/tail probes at the
+    # same time just steals bot slots and DC bandwidth.
+    if _forward_streams:
+        return 0
     chunk = 1024 * 1024
     head_bytes = _PREROLL_HEAD_BYTES if head_bytes is None else head_bytes
     tail_bytes = _PREROLL_TAIL_BYTES if tail_bytes is None else tail_bytes
@@ -1496,6 +1511,8 @@ async def warm_file_cache(
             if not msg:
                 return 0
             for idx_chunk in wanted:
+                if _forward_streams and len(_forward_streams) >= 2:
+                    break
                 try:
                     present = await asyncio.to_thread(
                         _disk_cache.contains, chat_id, message_id, idx_chunk
@@ -1679,6 +1696,12 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
                             _disk_cache.put, chat_id, message_id, cur, data
                         )
                         warmed += 1
+                        if warmed % 200 == 0:
+                            logger.info(
+                                "Whole-file warm progress: msg %d, %d chunk(s)",
+                                message_id,
+                                warmed,
+                            )
                     except Exception:
                         pass
                 await asyncio.sleep(STREAM_WHOLE_WARM_DELAY_S)
