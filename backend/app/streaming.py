@@ -1202,20 +1202,30 @@ async def _raw_get_chunk_direct(
         session = await _get_started_session(
             cl, fid.dc_id, max(timeout, STREAM_SESSION_START_TIMEOUT_S)
         )
-        async with asyncio.timeout(timeout):
-            # Time ONLY the GetFile transfer, not cold auth/get_session — the
-            # latter is a one-off per (bot, DC) and would otherwise poison the
-            # throughput scoreboard with 8-9 s "slow" samples.
-            t0 = time.perf_counter()
-            r = await session.invoke(
-                raw.functions.upload.GetFile(
-                    location=location,
-                    offset=chunk_idx * CHUNK_SIZE,
-                    limit=CHUNK_SIZE,
-                ),
-                sleep_threshold=60,
-            )
-            elapsed = time.perf_counter() - t0
+        try:
+            async with asyncio.timeout(timeout):
+                # Time ONLY the GetFile transfer, not cold auth/get_session —
+                # the latter is a one-off per (bot, DC) and would otherwise
+                # poison the throughput scoreboard with 8-9 s "slow" samples.
+                t0 = time.perf_counter()
+                r = await session.invoke(
+                    raw.functions.upload.GetFile(
+                        location=location,
+                        offset=chunk_idx * CHUNK_SIZE,
+                        limit=CHUNK_SIZE,
+                    ),
+                    sleep_threshold=60,
+                )
+                elapsed = time.perf_counter() - t0
+        except asyncio.TimeoutError:
+            # A GetFile that never returns is usually a wedged media session,
+            # not a slow DC. Evict it so the next attempt re-creates it;
+            # otherwise the same bot keeps timing out (seen twice as 0/4
+            # batches on one bot minutes apart) and wastes a full budget.
+            # Only TimeoutError — a hedge loser is cancelled, which must NOT
+            # tear down a healthy session.
+            _drop_media_session(cl, fid.dc_id)
+            raise
     if isinstance(r, raw.types.upload.File):
         data = bytes(r.bytes or b"")
         if data:
@@ -2665,9 +2675,10 @@ async def parallel_stream_generator(
                         break
         except asyncio.TimeoutError:
             logger.warning(
-                "Batch %d-%d timed out after %.0fs (bot %d, got %d/%d)",
+                "Batch %d-%d timed out after %.1fs (budget %.0fs, bot %d, got %d/%d)",
                 batch_start,
                 batch_end,
+                time.perf_counter() - t0,
                 timeout,
                 getattr(cl, "pool_index", "?"),
                 current - batch_start,
