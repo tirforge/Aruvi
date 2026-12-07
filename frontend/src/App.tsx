@@ -6,6 +6,7 @@ import { getStoredLoginCode, storeLoginCode, clearStoredLoginCode, parseExpiry }
 import FileBrowser from './components/FileBrowser';
 import GlobalContextMenu from './components/GlobalContextMenu';
 import MediaPlayer from './components/MediaPlayer';
+import PublicWatch from './components/PublicWatch';
 import { useAppStore } from './lib/store';
 import logo from './assets/logo.png';
 
@@ -454,6 +455,8 @@ function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/auth" element={<AuthCallback />} />
+        {/* Public share landing page: no account, the hash is the key. */}
+        <Route path="/w/:hash" element={<PublicWatch />} />
         <Route
           path="/home"
           element={

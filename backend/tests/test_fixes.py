@@ -691,6 +691,22 @@ class TestPublicStreamRangeGuards:
         assert resp.status_code == 200
 
     @pytest.mark.asyncio
+    async def test_public_info_returns_watch_and_stream_urls(self, temp_db, public_file):
+        from app.routers.streaming import public_file_info
+
+        info = await public_file_info(
+            request=self._req(None),
+            public_hash="pubhash123",
+            db=temp_db,
+        )
+
+        assert info["file_name"] == "movie.mp4"
+        assert info["watch_url"] == "/w/pubhash123"
+        assert info["stream_url"] == "/api/stream/s/pubhash123"
+        assert info["has_poster"] is False
+        assert info["poster_url"] is None
+
+    @pytest.mark.asyncio
     async def test_zero_byte_with_range_416(self, temp_db, sample_user):
         from app.models import File
         from app.routers.streaming import stream_public_file

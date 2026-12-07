@@ -65,6 +65,7 @@ def add_urls_to_file(file: File) -> dict:
     if file.public_hash:
         data["public_hash"] = file.public_hash
         data["public_stream_url"] = f"/api/stream/s/{file.public_hash}"
+        data["public_watch_url"] = f"/w/{file.public_hash}"
 
     return data
 

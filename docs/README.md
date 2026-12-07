@@ -25,6 +25,7 @@
 - **Disk cache** (18 GB total / 6 GB per video, 7-day TTL) = survives restarts
 - **Warm-on-add** = new uploads/grabs are cached before the first play; resume warms around your saved position
 - **Prefetcher** keeps ~192 MB ahead of the playhead
+- **Share links** = branded `/w/<hash>` page with browser / Aruvi app / VLC, plus the raw stream URL
 - **Refresh tokens rotate** = replay attacks impossible
 - **Daily re-clone at 3:30 AM** = push before then or lose changes
 

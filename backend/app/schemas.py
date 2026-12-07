@@ -117,6 +117,7 @@ class FileResponse(FileBase):
     download_url: Optional[str] = None
     public_hash: Optional[str] = None
     public_stream_url: Optional[str] = None
+    public_watch_url: Optional[str] = None
     last_pos: int = 0
 
     model_config = ConfigDict(from_attributes=True)
