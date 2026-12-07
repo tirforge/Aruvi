@@ -6,6 +6,7 @@ import com.aruvi.tir.data.model.FolderDetail
 import com.aruvi.tir.data.model.FolderWithChildren
 import com.aruvi.tir.data.model.FolderCreate
 import com.aruvi.tir.data.model.FolderUpdate
+import com.google.gson.reflect.TypeToken
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,8 +16,11 @@ import javax.inject.Singleton
  */
 @Singleton
 class FoldersRepository @Inject constructor(
-    private val api: TelePlayApi
+    private val api: TelePlayApi,
+    private val responseStore: ResponseStore
 ) {
+
+    private val folderType = object : TypeToken<FolderDetail>() {}.type
 
     /**
      * Cache of recently opened folder contents. Screens show this immediately
@@ -26,7 +30,19 @@ class FoldersRepository @Inject constructor(
     private val folderCache = ConcurrentHashMap<Int, FolderDetail>()
 
     /** Returns the last loaded content for a folder, if still cached. */
-    fun getCachedFolder(folderId: Int): FolderDetail? = folderCache[folderId]
+    fun getCachedFolder(folderId: Int): FolderDetail? {
+        folderCache[folderId]?.let { return it }
+        val persisted = responseStore.read(folderKey(folderId), folderType) ?: return null
+        folderCache[folderId] = persisted
+        return persisted
+    }
+
+    private fun folderKey(folderId: Int) = "folder_$folderId"
+
+    private fun forgetFolder(folderId: Int) {
+        folderCache.remove(folderId)
+        responseStore.remove(folderKey(folderId))
+    }
 
     /**
      * Get folders, optionally by parent.
@@ -56,6 +72,7 @@ class FoldersRepository @Inject constructor(
                 val body = response.body()
                 if (body != null) {
                     folderCache[folderId] = body
+                    responseStore.write(folderKey(folderId), body)
                     Result.success(body)
                 } else {
                     Result.failure(Exception("Empty response from server"))
@@ -78,7 +95,7 @@ class FoldersRepository @Inject constructor(
             val create = FolderCreate(name, parentId)
             val response = api.createFolder(create)
             if (response.isSuccessful) {
-                parentId?.let { folderCache.remove(it) }
+                parentId?.let { forgetFolder(it) }
                 val body = response.body()
                 if (body != null) Result.success(body) else Result.failure(Exception("Empty response from server"))
             } else {
@@ -99,8 +116,8 @@ class FoldersRepository @Inject constructor(
             val update = FolderUpdate(name, parentId)
             val response = api.updateFolder(folderId, update)
             if (response.isSuccessful) {
-                folderCache.remove(folderId)
-                parentId?.let { folderCache.remove(it) }
+                forgetFolder(folderId)
+                parentId?.let { forgetFolder(it) }
                 val body = response.body()
                 if (body != null) Result.success(body) else Result.failure(Exception("Empty response from server"))
             } else {
@@ -120,8 +137,8 @@ class FoldersRepository @Inject constructor(
         return try {
             val response = api.deleteFolder(folderId, moveFilesTo)
             if (response.isSuccessful) {
-                folderCache.remove(folderId)
-                moveFilesTo?.let { folderCache.remove(it) }
+                forgetFolder(folderId)
+                moveFilesTo?.let { forgetFolder(it) }
                 Result.success(Unit)
             } else {
                 Result.failure(Exception("Failed to delete folder"))

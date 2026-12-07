@@ -7,6 +7,7 @@ import com.aruvi.tir.data.model.Folder
 import com.aruvi.tir.data.model.FolderWithChildren
 import com.aruvi.tir.data.repository.FilesRepository
 import com.aruvi.tir.data.repository.FoldersRepository
+import com.aruvi.tir.data.repository.MobileRootSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,12 +93,26 @@ class MobileHomeViewModel @Inject constructor(
 
     fun loadContent(folderId: Int? = null, folderName: String = "Home") {
         viewModelScope.launch {
+            // Root payload from the last successful load, shown immediately on
+            // cold start (in-memory or persisted) while the network refreshes.
+            val cachedRoot = if (folderId == null) filesRepository.getCachedRoot() else null
+
             _uiState.value = _uiState.value.copy(
-                isLoading = true,
+                isLoading = folderId == null && cachedRoot == null,
                 currentFolderId = folderId,
                 currentFolderName = folderName,
                 error = null
             )
+
+            if (cachedRoot != null) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    folders = cachedRoot.folders,
+                    files = cachedRoot.files,
+                    continueWatching = cachedRoot.continueWatching,
+                    recentFiles = cachedRoot.recentFiles
+                )
+            }
 
             // Fetch server URL first if empty
             if (_uiState.value.serverUrl.isEmpty()) {
@@ -131,19 +146,33 @@ class MobileHomeViewModel @Inject constructor(
                         val allFiles = filesResult.getOrNull()?.items ?: emptyList()
                         // Filter: Only show files that have NO folderId (truly in root)
                         val rootFiles = allFiles.filter { it.folderId == null }
+                        val folders = foldersResult.getOrNull() ?: emptyList()
+                        val continueWatching = continueResult.getOrNull() ?: emptyList()
+                        val recentFiles = recentResult.getOrNull() ?: emptyList()
 
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
-                            folders = foldersResult.getOrNull() ?: emptyList(),
+                            folders = folders,
                             files = rootFiles,
-                            continueWatching = continueResult.getOrNull() ?: emptyList(),
-                            recentFiles = recentResult.getOrNull() ?: emptyList()
+                            continueWatching = continueWatching,
+                            recentFiles = recentFiles
                         )
-                    } else {
+
+                        filesRepository.cacheRoot(
+                            MobileRootSnapshot(
+                                folders = folders,
+                                files = rootFiles,
+                                continueWatching = continueWatching,
+                                recentFiles = recentFiles
+                            )
+                        )
+                    } else if (cachedRoot == null) {
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
                             error = "Failed to load content"
                         )
+                    } else {
+                        _uiState.value = _uiState.value.copy(isLoading = false)
                     }
                 }
             } else {
@@ -156,6 +185,8 @@ class MobileHomeViewModel @Inject constructor(
                         folders = cached.subfolders ?: emptyList(),
                         files = cached.files ?: emptyList()
                     )
+                } else {
+                    _uiState.value = _uiState.value.copy(isLoading = true)
                 }
 
                 val folderResult = foldersRepository.getFolder(folderId)

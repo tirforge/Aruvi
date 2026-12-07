@@ -7,6 +7,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.google.android.gms.cast.framework.CastContext
 import dagger.hilt.android.HiltAndroidApp
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
@@ -35,8 +36,21 @@ class TelePlayApp : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
+        // Thumbnails are small but there can be 20+ on screen. OkHttp's default
+        // dispatcher only runs 5 requests per host, so the grid filled in
+        // visible waves (5 x ~300 ms). A dedicated dispatcher for images lets
+        // a whole screen load together without changing API/stream behaviour.
+        val imageClient = okHttpClient.newBuilder()
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 64
+                    maxRequestsPerHost = 12
+                }
+            )
+            .build()
+
         return ImageLoader.Builder(this)
-            .okHttpClient(okHttpClient)
+            .okHttpClient(imageClient)
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.25)
@@ -48,7 +62,7 @@ class TelePlayApp : Application(), ImageLoaderFactory {
                     .maxSizePercent(0.02)
                     .build()
             }
-            .crossfade(true)
+            .crossfade(180)
             .build()
     }
 }

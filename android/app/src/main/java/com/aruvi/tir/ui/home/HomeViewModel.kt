@@ -62,7 +62,22 @@ class HomeViewModel @Inject constructor(
      */
     fun loadHomeData() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            // Paint the last successful payload immediately (memory/disk); the
+            // network refresh below then updates it silently. Cold starts used
+            // to sit on a full-screen spinner for a full round-trip.
+            val cached = filesRepository.getCachedTVBrowse()
+            if (cached != null) {
+                lastBrowse = cached
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    continueWatching = cached.continueWatching,
+                    recentFiles = cached.recentFiles,
+                    folders = cached.folders,
+                    error = null
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            }
 
             val serverUrl = settingsRepository.getServerUrl()
             _uiState.value = _uiState.value.copy(serverUrl = serverUrl)
@@ -77,16 +92,21 @@ class HomeViewModel @Inject constructor(
                         isLoading = false,
                         continueWatching = browse.continueWatching,
                         recentFiles = browse.recentFiles,
-                        folders = browse.folders
+                        folders = browse.folders,
+                        error = null
                     )
                 },
                 onFailure = { e ->
-                    lastBrowse = null
-                    _uiState.value = _uiState.value.copy(
-                        error = e.toUserFriendlyMessage()
-                    )
-                    // Fallback to individual calls if TV browse fails
-                    loadDataFallback()
+                    if (cached == null) {
+                        lastBrowse = null
+                        _uiState.value = _uiState.value.copy(
+                            error = e.toUserFriendlyMessage()
+                        )
+                        // Fallback to individual calls if TV browse fails
+                        loadDataFallback()
+                    }
+                    // With cached content on screen, a failed background
+                    // refresh must not replace it with an error screen.
                 }
             )
         }
