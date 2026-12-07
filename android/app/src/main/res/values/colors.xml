@@ -1,34 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#6200EE</color>
-    <color name="primary_variant">#3700B3</color>
-    <color name="secondary">#03DAC6</color>
-    <color name="secondary_variant">#018786</color>
-    
-    <color name="background">#121212</color>
-    <color name="surface">#1E1E1E</color>
-    <color name="surface_variant">#2D2D2D</color>
-    
+    <!-- Must stay in sync with Color.kt (TVPrimary / TVSecondary / TVBackground...).
+         These are used by the Leanback theme and platform-styled widgets (dialogs,
+         cast route button, MediaRouter), which do not read the Compose color scheme. -->
+    <color name="primary">#2979FF</color>
+    <color name="primary_variant">#1565C0</color>
+    <color name="secondary">#00E5FF</color>
+    <color name="secondary_variant">#00B8D4</color>
+
+    <color name="background">#0D0F14</color>
+    <color name="surface">#151820</color>
+    <color name="surface_variant">#1E2230</color>
+
     <color name="on_primary">#FFFFFF</color>
     <color name="on_secondary">#000000</color>
-    <color name="on_background">#FFFFFF</color>
-    <color name="on_surface">#FFFFFF</color>
-    
-    <color name="error">#CF6679</color>
+    <color name="on_background">#F0F0F0</color>
+    <color name="on_surface">#F0F0F0</color>
+
+    <color name="error">#FF5252</color>
     <color name="on_error">#000000</color>
-    
-    <color name="card_background">#252525</color>
-    <color name="card_focused">#3D3D3D</color>
-    
-    <color name="text_primary">#FFFFFF</color>
-    <color name="text_secondary">#B3B3B3</color>
-    <color name="text_disabled">#666666</color>
-    
-    <color name="progress_bar">#6200EE</color>
-    <color name="progress_background">#444444</color>
-    
+
+    <color name="card_background">#1A1D23</color>
+    <color name="card_focused">#2A2E36</color>
+
+    <color name="text_primary">#F0F0F0</color>
+    <color name="text_secondary">#9CA3AF</color>
+    <color name="text_disabled">#555B66</color>
+
+    <color name="progress_bar">#2979FF</color>
+    <color name="progress_background">#2A2E36</color>
+
     <color name="overlay_dark">#99000000</color>
     <color name="overlay_light">#33FFFFFF</color>
+
+    <!-- Material 3 surface / outline roles, mirrors Color.kt -->
+    <color name="outline">#3A4150</color>
+    <color name="outline_variant">#262C37</color>
+    <color name="scrim">#000000</color>
+    <color name="surface_dim">#0A0C10</color>
+    <color name="surface_bright">#2A2F3A</color>
+    <color name="surface_container_lowest">#090B0F</color>
+    <color name="surface_container_low">#11141A</color>
+    <color name="surface_container">#151820</color>
+    <color name="surface_container_high">#1B1F28</color>
+    <color name="surface_container_highest">#222732</color>
 
     <!-- Brand (matches MobilePrimary / TVPrimary in Color.kt) -->
     <color name="aruvi_primary">#2979FF</color>

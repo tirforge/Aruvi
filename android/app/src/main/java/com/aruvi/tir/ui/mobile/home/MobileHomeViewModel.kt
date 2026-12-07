@@ -150,6 +150,13 @@ class MobileHomeViewModel @Inject constructor(
                         val continueWatching = continueResult.getOrNull() ?: emptyList()
                         val recentFiles = recentResult.getOrNull() ?: emptyList()
 
+                        // Warm the player's file cache from this listing.
+                        filesRepository.primeFileCache(rootFiles)
+                        filesRepository.primeFileCache(continueWatching)
+                        filesRepository.primeFileCache(recentFiles)
+                        filesRepository.primeWatchProgress(continueWatching)
+                        filesRepository.primeWatchProgress(recentFiles)
+
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
                             folders = folders,

@@ -1,7 +1,6 @@
 package com.aruvi.tir.ui.settings
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import com.aruvi.tir.ui.animation.animateFocusFloatAsState
 import com.aruvi.tir.ui.components.TVButton
 import com.aruvi.tir.ui.components.TvAnimatedBackground
 import com.aruvi.tir.ui.theme.*
@@ -83,7 +83,7 @@ fun SettingsScreen(
 
                 // Logout button - raw Box to avoid Material/TV button theming issues
                 var logoutFocused by remember { mutableStateOf(false) }
-                val logoutScale by animateFloatAsState(
+                val logoutScale by animateFocusFloatAsState(
                     targetValue = if (logoutFocused) 1.03f else 1f,
                     animationSpec = spring(stiffness = Spring.StiffnessMedium),
                     label = "logoutScale"
@@ -226,7 +226,7 @@ private fun SettingsToggle(
     onCheckedChange: () -> Unit
 ) {
     var toggleFocused by remember { mutableStateOf(false) }
-    val toggleScale by animateFloatAsState(
+    val toggleScale by animateFocusFloatAsState(
         targetValue = if (toggleFocused) 1.03f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "toggleScale"

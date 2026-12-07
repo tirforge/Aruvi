@@ -3,7 +3,6 @@ package com.aruvi.tir.ui.player
 import android.view.KeyEvent
 import android.view.ViewGroup
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -48,8 +47,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
+import com.aruvi.tir.ui.animation.animateFocusFloatAsState
 import com.aruvi.tir.ui.theme.*
 
 /**
@@ -72,6 +75,17 @@ fun PlayerScreen(
         onDispose {
             viewModel.onLeavePlayer()
         }
+    }
+
+    // TV: pressing Home backgrounds the app without disposing this screen, so
+    // pause playback explicitly. The phone flavor keeps background audio on.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.onAppBackgrounded()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Box(
@@ -1032,7 +1046,7 @@ private fun PlayPauseButton(
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.1f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "playBtnScale"
@@ -1076,7 +1090,7 @@ private fun ControlIconButton(
     iconSize: androidx.compose.ui.unit.Dp = 24.dp
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.12f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,

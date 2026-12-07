@@ -4,7 +4,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,37 +15,98 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = Color.White,
     primaryContainer = TVPrimaryVariant,
     onPrimaryContainer = Color.White,
+    inversePrimary = TVPrimaryLight,
     secondary = TVSecondary,
     onSecondary = Color.Black,
     secondaryContainer = TVSecondary.copy(alpha = 0.3f),
     onSecondaryContainer = TVSecondary,
+    tertiary = TVSecondaryVariant,
+    onTertiary = Color.Black,
+    tertiaryContainer = TVSurfaceVariant,
+    onTertiaryContainer = TVTextPrimary,
     background = TVBackground,
     onBackground = TVTextPrimary,
     surface = TVSurface,
     onSurface = TVTextPrimary,
     surfaceVariant = TVSurfaceVariant,
     onSurfaceVariant = TVTextSecondary,
+    surfaceTint = TVPrimary,
+    inverseSurface = TVInverseSurface,
+    inverseOnSurface = TVInverseOnSurface,
     error = TVError,
     onError = Color.Black,
+    errorContainer = TVErrorContainer,
+    onErrorContainer = TVOnErrorContainer,
+    outline = TVOutline,
+    outlineVariant = TVOutlineVariant,
+    scrim = TVScrim,
+    surfaceBright = TVSurfaceBright,
+    surfaceDim = TVSurfaceDim,
+    surfaceContainer = TVSurfaceContainer,
+    surfaceContainerHigh = TVSurfaceContainerHigh,
+    surfaceContainerHighest = TVSurfaceContainerHighest,
+    surfaceContainerLow = TVSurfaceContainerLow,
+    surfaceContainerLowest = TVSurfaceContainerLowest,
+)
+
+/**
+ * tv-material has its own ColorScheme with a different role set (border/borderVariant
+ * instead of outline/outlineVariant, no surfaceContainer*). Components from
+ * androidx.tv.material3 read this scheme, not the compose.material3 one, so both themes
+ * must be provided at the root (Google: issuetracker 316676796).
+ */
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+private val TvColorScheme = androidx.tv.material3.darkColorScheme(
+    primary = TVPrimary,
+    onPrimary = Color.White,
+    primaryContainer = TVPrimaryVariant,
+    onPrimaryContainer = Color.White,
+    inversePrimary = TVPrimaryLight,
+    secondary = TVSecondary,
+    onSecondary = Color.Black,
+    secondaryContainer = TVSecondary.copy(alpha = 0.3f),
+    onSecondaryContainer = TVSecondary,
+    tertiary = TVSecondaryVariant,
+    onTertiary = Color.Black,
+    tertiaryContainer = TVSurfaceVariant,
+    onTertiaryContainer = TVTextPrimary,
+    background = TVBackground,
+    onBackground = TVTextPrimary,
+    surface = TVSurface,
+    onSurface = TVTextPrimary,
+    surfaceVariant = TVSurfaceVariant,
+    onSurfaceVariant = TVTextSecondary,
+    surfaceTint = TVPrimary,
+    inverseSurface = TVInverseSurface,
+    inverseOnSurface = TVInverseOnSurface,
+    error = TVError,
+    onError = Color.Black,
+    errorContainer = TVErrorContainer,
+    onErrorContainer = TVOnErrorContainer,
+    border = TVOutline,
+    borderVariant = TVOutlineVariant,
+    scrim = TVScrim,
 )
 
 // TV apps typically use dark theme only
-private val LightColorScheme = DarkColorScheme
 
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 @Composable
 fun TelePlayTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
     // Always use dark theme for TV
     val colorScheme = DarkColorScheme
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        shapes = Shapes,
-        typography = Typography,
-        content = content
-    )
+    androidx.tv.material3.MaterialTheme(colorScheme = TvColorScheme) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            shapes = Shapes,
+            typography = Typography,
+            content = content
+        )
+    }
 }
 
 private val MobileColorScheme = darkColorScheme(

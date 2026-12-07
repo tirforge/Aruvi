@@ -25,6 +25,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.aruvi.tir.BuildConfig
 import com.aruvi.tir.data.model.FileItem
 import com.aruvi.tir.data.repository.AuthRepository
 import com.aruvi.tir.data.repository.FilesRepository
@@ -1255,7 +1256,7 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
                         "wav" to "audio/wav"
                     )[file?.fileName?.substringAfterLast('.', "")?.lowercase() ?: ""],
                     "video/mp4"
-                ).firstOrNull { !it.isNullOrBlank() }!!
+                ).firstOrNull { !it.isNullOrBlank() } ?: "video/mp4"
                 // Snapshot local tracks BEFORE we pause – this is what lets the
                 // Default Receiver expose switching for MP4/WebM files without a
                 // Custom Receiver. We translate every local audio/text TrackGroup
@@ -1658,6 +1659,13 @@ while (isActive) {
 
     fun onLeavePlayer() {
         saveProgress()
+        // The TV flavor must never continue playback in the background: a
+        // leanback box has no media notification surface and leaving the app
+        // should stop audio/video, not keep it running invisibly.
+        if (!supportsBackgroundPlayback) {
+            try { exoPlayer.pause() } catch (_: Throwable) {}
+            return
+        }
         if (_uiState.value.isAudioFile && exoPlayer.isPlaying) {
             startBackgroundAudio()
         } else {
@@ -1665,9 +1673,26 @@ while (isActive) {
         }
     }
 
+    /** True only for the phone flavor; the TV flavor stops playback on exit. */
+    private val supportsBackgroundPlayback: Boolean
+        get() = BuildConfig.FLAVOR != "tv"
+
+    /** Pause local playback when the TV app is backgrounded (Home button). */
+    fun onAppBackgrounded() {
+        if (supportsBackgroundPlayback) return
+        saveProgress()
+        try { exoPlayer.pause() } catch (_: Throwable) {}
+        stopBackgroundAudio()
+    }
+
     private var isBackgroundAudioActive = false
 
     fun startBackgroundAudio() {
+        if (!supportsBackgroundPlayback) {
+            // TV: never hand playback to the foreground media service.
+            try { exoPlayer.pause() } catch (_: Throwable) {}
+            return
+        }
         isBackgroundAudioActive = true
         val intent = Intent(context, AudioPlaybackService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

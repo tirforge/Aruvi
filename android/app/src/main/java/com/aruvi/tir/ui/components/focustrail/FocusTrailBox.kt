@@ -51,9 +51,11 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aruvi.tir.ui.animation.FixedMotionDurationScale
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
@@ -226,44 +228,51 @@ fun FocusTrailBox(
     val scaleProgress = remember { Animatable(1f) }
     val latestDurationMs by rememberUpdatedState(durationMs.toInt().coerceAtLeast(100))
 
+    // Focus feedback must survive "Remove animations" on Android TV, so these animations run
+    // in a coroutine context whose MotionDurationScale is pinned to 1f (see
+    // FixedMotionDurationScale). This is the same approach AndroidX uses for basicMarquee.
     LaunchedEffect(active, focusScale) {
-        scaleProgress.animateTo(
-            targetValue = if (active) focusScale.coerceAtLeast(1f) else 1f,
-            animationSpec = tween(durationMillis = SCALE_ANIMATION_DURATION_MS, easing = FastOutSlowInEasing)
-        )
+        withContext(FixedMotionDurationScale) {
+            scaleProgress.animateTo(
+                targetValue = if (active) focusScale.coerceAtLeast(1f) else 1f,
+                animationSpec = tween(durationMillis = SCALE_ANIMATION_DURATION_MS, easing = FastOutSlowInEasing)
+            )
+        }
     }
 
     LaunchedEffect(active, startDelayMs, durationMs) {
-        progress.snapTo(0f)
-        baseProgress.snapTo(0f)
-        trailFadeProgress.snapTo(0f)
-        if (!active) {
-            return@LaunchedEffect
-        }
+        withContext(FixedMotionDurationScale) {
+            progress.snapTo(0f)
+            baseProgress.snapTo(0f)
+            trailFadeProgress.snapTo(0f)
+            if (!active) {
+                return@withContext
+            }
 
-        coroutineScope {
-            launch {
-                delay(startDelayMs.coerceAtLeast(0L))
-                baseProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = BASE_BORDER_FADE_DURATION_MS, easing = FastOutSlowInEasing)
-                )
-            }
-            launch {
-                delay(startDelayMs.coerceAtLeast(0L) + BASE_BORDER_FADE_DURATION_MS)
-                trailFadeProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = TRAIL_FADE_DURATION_MS, easing = FastOutSlowInEasing)
-                )
-            }
-            launch {
-                delay(startDelayMs.coerceAtLeast(0L) + BASE_BORDER_FADE_DURATION_MS)
-                while (true) {
-                    progress.snapTo(0f)
-                    progress.animateTo(
+            coroutineScope {
+                launch {
+                    delay(startDelayMs.coerceAtLeast(0L))
+                    baseProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = latestDurationMs, easing = LinearEasing)
+                        animationSpec = tween(durationMillis = BASE_BORDER_FADE_DURATION_MS, easing = FastOutSlowInEasing)
                     )
+                }
+                launch {
+                    delay(startDelayMs.coerceAtLeast(0L) + BASE_BORDER_FADE_DURATION_MS)
+                    trailFadeProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = TRAIL_FADE_DURATION_MS, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    delay(startDelayMs.coerceAtLeast(0L) + BASE_BORDER_FADE_DURATION_MS)
+                    while (true) {
+                        progress.snapTo(0f)
+                        progress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = latestDurationMs, easing = LinearEasing)
+                        )
+                    }
                 }
             }
         }

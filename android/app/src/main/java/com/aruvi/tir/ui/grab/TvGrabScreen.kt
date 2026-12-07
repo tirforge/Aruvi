@@ -1,6 +1,5 @@
 package com.aruvi.tir.ui.grab
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
@@ -37,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.res.stringResource
 import com.aruvi.tir.data.model.GrabSearchResult
+import com.aruvi.tir.ui.animation.animateFocusFloatAsState
 import com.aruvi.tir.ui.components.TvAnimatedBackground
 import com.aruvi.tir.ui.theme.*
 
@@ -348,7 +348,7 @@ private fun TvGrabCard(
     onGrab: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.08f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -356,7 +356,7 @@ private fun TvGrabCard(
         ),
         label = "cardScale"
     )
-    val cardAlpha by animateFloatAsState(
+    val cardAlpha by animateFocusFloatAsState(
         targetValue = if (isFocused) 1f else 0.88f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,

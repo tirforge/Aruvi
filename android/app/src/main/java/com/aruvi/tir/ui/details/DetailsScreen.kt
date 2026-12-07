@@ -3,6 +3,7 @@ package com.aruvi.tir.ui.details
 import android.app.DownloadManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
+import com.aruvi.tir.ui.animation.animateFocusFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -383,7 +384,7 @@ private fun FocusablePlayButton(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "btnScale"

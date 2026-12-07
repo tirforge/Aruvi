@@ -39,6 +39,38 @@ class FilesRepository @Inject constructor(
     fun getCachedFile(fileId: Int): FileItem? = fileCache[fileId]
 
     /**
+     * Seed the per-file cache from any listing payload (folder contents, home
+     * root). Mobile plays straight from a grid with no Details screen, so
+     * without this the player would re-fetch a file it was just shown.
+     */
+    fun primeFileCache(files: Collection<FileItem>) {
+        for (file in files) fileCache[file.id] = file
+    }
+
+    /**
+     * Watch progress learned from a listing (/continue, /recent, TV browse).
+     * The player would otherwise make a /watch-progress round-trip before it
+     * can seek to the resume point — on mobile that is one of the few calls
+     * left on the critical path to first frame.
+     */
+    private val progressCache = ConcurrentHashMap<Int, WatchProgress>()
+
+    fun primeWatchProgress(files: Collection<FileItem>) {
+        for (file in files) {
+            val position = file.watchProgress ?: continue
+            if (position <= 0) continue
+            progressCache[file.id] = WatchProgress(
+                id = 0,
+                userId = 0,
+                fileId = file.id,
+                position = position,
+                duration = file.duration?.toInt(),
+                completed = false
+            )
+        }
+    }
+
+    /**
      * Get paginated list of files.
      */
     suspend fun getFiles(
@@ -157,11 +189,15 @@ class FilesRepository @Inject constructor(
      * Get watch progress for a file.
      */
     suspend fun getWatchProgress(fileId: Int): Result<WatchProgress?> {
+        progressCache[fileId]?.let { return Result.success(it) }
         return try {
             val response = api.getWatchProgress(fileId)
             if (response.isSuccessful) {
-                Result.success(response.body())
+                val body = response.body()
+                if (body != null) progressCache[fileId] = body else progressCache.remove(fileId)
+                Result.success(body)
             } else if (response.code() == 404) {
+                progressCache.remove(fileId)
                 Result.success(null)
             } else {
                 Result.failure(Exception("Failed to get progress"))
@@ -187,7 +223,10 @@ class FilesRepository @Inject constructor(
             val response = api.updateWatchProgress(fileId, update)
             if (response.isSuccessful) {
                 val body = response.body()
-                if (body != null) Result.success(body) else Result.failure(Exception("Empty response from server"))
+                if (body != null) {
+                    if (completed) progressCache.remove(fileId) else progressCache[fileId] = body
+                    Result.success(body)
+                } else Result.failure(Exception("Empty response from server"))
             } else {
                 Result.failure(Exception("Failed to update progress"))
             }
