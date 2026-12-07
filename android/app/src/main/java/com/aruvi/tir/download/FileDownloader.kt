@@ -156,7 +156,7 @@ class FileDownloader(
                 isContentUri(task) -> {
                     context.contentResolver
                         .openFileDescriptor(Uri.parse(task.localPath), "r")
-                        ?.use { it.statSize ?: 0L } ?: 0L
+                        ?.use { it.statSize } ?: 0L
                 }
                 else -> {
                     val path = task.localPath ?: return 0L

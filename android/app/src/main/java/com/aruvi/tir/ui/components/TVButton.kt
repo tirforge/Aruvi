@@ -1,6 +1,5 @@
 package com.aruvi.tir.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +16,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import com.aruvi.tir.ui.animation.animateFocusFloatAsState
 import com.aruvi.tir.ui.theme.*
 
 /**
@@ -32,7 +32,7 @@ fun TVButton(
     isPrimary: Boolean = true
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.05f else 1f,
         label = "buttonScale"
     )
@@ -77,7 +77,7 @@ fun TVIconButton(
     enabled: Boolean = true
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.15f else 1f,
         label = "iconButtonScale"
     )

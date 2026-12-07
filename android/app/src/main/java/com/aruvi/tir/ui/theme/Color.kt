@@ -62,6 +62,24 @@ val TVFocusRing = Color(0xFF82B1FF)
 val TVDownloadProgress = Color(0xFF00E5FF)
 val TVDownloadComplete = Color(0xFF69F0AE)
 
+// ── Material 3 surface / outline roles (TV) ─────────────────────────
+// Material3 darkColorScheme() leaves these at its own baseline purple-grey values when
+// they are not provided, which is why stray components looked purple next to the blue UI.
+val TVSurfaceDim = Color(0xFF0A0C10)
+val TVSurfaceBright = Color(0xFF2A2F3A)
+val TVSurfaceContainerLowest = Color(0xFF090B0F)
+val TVSurfaceContainerLow = Color(0xFF11141A)
+val TVSurfaceContainer = TVSurface
+val TVSurfaceContainerHigh = Color(0xFF1B1F28)
+val TVSurfaceContainerHighest = Color(0xFF222732)
+val TVOutline = Color(0xFF3A4150)
+val TVOutlineVariant = Color(0xFF262C37)
+val TVScrim = Color(0xFF000000)
+val TVInverseSurface = Color(0xFFE6E8EE)
+val TVInverseOnSurface = Color(0xFF151820)
+val TVErrorContainer = Color(0xFF5C1A1A)
+val TVOnErrorContainer = Color(0xFFFFDAD6)
+
 // ── Mobile Modern Color System ──────────────────────────────────────
 
 // Backgrounds (Darker, deeper)

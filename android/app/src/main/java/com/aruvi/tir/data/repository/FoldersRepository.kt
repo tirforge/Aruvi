@@ -17,7 +17,8 @@ import javax.inject.Singleton
 @Singleton
 class FoldersRepository @Inject constructor(
     private val api: TelePlayApi,
-    private val responseStore: ResponseStore
+    private val responseStore: ResponseStore,
+    private val filesRepository: FilesRepository
 ) {
 
     private val folderType = object : TypeToken<FolderDetail>() {}.type
@@ -32,7 +33,7 @@ class FoldersRepository @Inject constructor(
     /** Returns the last loaded content for a folder, if still cached. */
     fun getCachedFolder(folderId: Int): FolderDetail? {
         folderCache[folderId]?.let { return it }
-        val persisted = responseStore.read(folderKey(folderId), folderType) ?: return null
+        val persisted = responseStore.read<FolderDetail>(folderKey(folderId), folderType) ?: return null
         folderCache[folderId] = persisted
         return persisted
     }
@@ -73,6 +74,12 @@ class FoldersRepository @Inject constructor(
                 if (body != null) {
                     folderCache[folderId] = body
                     responseStore.write(folderKey(folderId), body)
+                    // Warm the player's file cache so tapping a movie from this
+                    // folder skips a /files/{id} round-trip before playback.
+                    body.files?.let {
+                        filesRepository.primeFileCache(it)
+                        filesRepository.primeWatchProgress(it)
+                    }
                     Result.success(body)
                 } else {
                     Result.failure(Exception("Empty response from server"))

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.aruvi.tir.ui.animation.rememberSystemMotionEnabled
 import com.aruvi.tir.ui.components.TVButton
 import com.aruvi.tir.ui.theme.*
 
@@ -35,8 +36,11 @@ fun LoginScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    val infiniteTransition = rememberInfiniteTransition(label = "bgGradient")
-    val gradientOffset by infiniteTransition.animateFloat(
+    // Same reduced-motion guard as TvAnimatedBackground: an infinite transition at animator
+    // scale 0 would restart every frame, so skip it entirely and use a static offset.
+    val motionEnabled = rememberSystemMotionEnabled()
+    val infiniteTransition = if (motionEnabled) rememberInfiniteTransition(label = "bgGradient") else null
+    val gradientOffset = infiniteTransition?.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -44,7 +48,7 @@ fun LoginScreen(
             repeatMode = RepeatMode.Reverse
         ),
         label = "gradientShift"
-    )
+    )?.value ?: 0.5f
 
     LaunchedEffect(uiState.isLoggedIn) {
         if (uiState.isLoggedIn) {
@@ -223,27 +227,27 @@ fun LoginScreen(
                             Spacer(modifier = Modifier.height(20.dp))
 
                             if (uiState.isPolling) {
-                                val dotAlpha1 by infiniteTransition.animateFloat(
+                                val dotAlpha1 = infiniteTransition?.animateFloat(
                                     initialValue = 0.3f, targetValue = 1f,
                                     animationSpec = infiniteRepeatable(
                                         animation = tween(600),
                                         repeatMode = RepeatMode.Reverse
                                     ), label = "dot1"
-                                )
-                                val dotAlpha2 by infiniteTransition.animateFloat(
+                                )?.value ?: 0.6f
+                                val dotAlpha2 = infiniteTransition?.animateFloat(
                                     initialValue = 0.3f, targetValue = 1f,
                                     animationSpec = infiniteRepeatable(
                                         animation = tween(600, delayMillis = 200),
                                         repeatMode = RepeatMode.Reverse
                                     ), label = "dot2"
-                                )
-                                val dotAlpha3 by infiniteTransition.animateFloat(
+                                )?.value ?: 0.6f
+                                val dotAlpha3 = infiniteTransition?.animateFloat(
                                     initialValue = 0.3f, targetValue = 1f,
                                     animationSpec = infiniteRepeatable(
                                         animation = tween(600, delayMillis = 400),
                                         repeatMode = RepeatMode.Reverse
                                     ), label = "dot3"
-                                )
+                                )?.value ?: 0.6f
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     CircularProgressIndicator(
