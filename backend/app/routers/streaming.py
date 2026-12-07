@@ -680,7 +680,10 @@ async def get_thumbnail(
 
 
 @router.get("/s/{public_hash}/poster", responses={404: {"description": "Poster not found"}})
-@limiter.limit("120/minute")
+# Demo-friendly: a whole class/household can land on one NAT IP, and each
+# page load fetches the still once. Still bounded, just no longer aimed at a
+# single viewer.
+@limiter.limit("1200/minute")
 async def public_poster(
     request: Request,
     public_hash: str,
@@ -709,7 +712,7 @@ async def public_poster(
 
 
 @router.get("/s/{public_hash}/info")
-@limiter.limit("120/minute")
+@limiter.limit("1200/minute")
 async def public_file_info(
     request: Request,
     public_hash: str,
@@ -754,10 +757,11 @@ def _detect_image_mime(data: bytes) -> str:
 
 
 @router.get("/s/{public_hash}")
-# A 2 GB film at 8 MiB ranges is ~256 requests; the old 60/min cap would 429 a
-# perfectly normal viewing session (and VLC seeking). 600/min still bounds
-# abuse without throttling playback.
-@limiter.limit("600/minute")
+# A 2 GB film at 8 MiB ranges is ~256 requests; demo viewers often share one
+# NAT IP, so 600/min would 429 a handful of simultaneous plays (and VLC seeks).
+# 6000/min (~23 full plays per IP per minute) stays bounded without throttling
+# a demo audience.
+@limiter.limit("6000/minute")
 async def stream_public_file(
     public_hash: str,
     request: Request,
