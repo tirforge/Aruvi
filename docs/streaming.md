@@ -13,10 +13,10 @@ Streaming a 2 GB movie from Telegram is slow. We can't make the user wait 30 sec
                               │
               ┌───────────────┴───────────────┐
               ▼                               ▼
-        ┌─────────────┐                   ┌─────────────┐
-        │  RAM Cache  │  (300 MB/video)   │  Disk Cache │  (18 GB total)
-        │  (Instant)  │                   │  (Fast SSD) │
-        └─────────────┘                   └─────────────┘
+        ┌─────────────┐   ┌───────────────────┐
+        │  RAM Cache  │   │    Disk Cache     │
+        │  (Instant)  │   │ (18 GB, Fast SSD) │
+        └─────────────┘   └───────────────────┘
               │                               │
               │  MISS                         │  MISS
               ▼                               ▼
