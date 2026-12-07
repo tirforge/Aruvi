@@ -89,8 +89,17 @@ All routes live under `/api` except `/privacy` and `/terms`. Auth-protected rout
 | GET | `/stream/{file_id}?token=...` | Download token | Video stream w/ Range support (206) |
 | GET | `/stream/dl?...` | Download token | Direct download (Content-Disposition) |
 | GET | `/stream/{file_id}/thumbnail?token=...` | Download token | JPEG thumbnail |
-| GET | `/stream/s/{public_hash}` | None | Public shared stream |
+| GET | `/stream/s/{public_hash}` | None | Public shared stream (VLC/direct) |
+| GET | `/stream/s/{public_hash}/info` | None | Public metadata for the `/w/<hash>` page |
+| GET | `/stream/s/{public_hash}/poster` | None | Public still/poster for the page |
 | GET | `/stream/debug` | DEBUG_PASSWORD | Cache/session internals |
+
+**Public share page:** `GET /w/{public_hash}` is an SPA route (no auth). It reads
+`.../info`, offers *Watch in browser* (full player), *Open in Aruvi app*
+(`aruvi://watch/<hash>?server=<origin>`), and *Open in VLC* (direct stream),
+plus copy-invite / copy-direct actions. The raw `.../s/{hash}` URL remains the
+VLC/download endpoint; revoking the share (`DELETE /files/{id}/share`) kills
+all three.
 
 **Range behavior:** single range → `206 Partial Content`; multi-range → coalesced into one; open-ended (`bytes=100-`) and suffix (`bytes=-500`) supported; zero-byte files → plain `200`.
 

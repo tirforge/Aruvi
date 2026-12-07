@@ -45,6 +45,7 @@ The source of truth is
 | **Search** | Full-screen instant search overlay (debounced, keyboard-first). |
 | **Grab** | Search the configured source channels and import a title into your library. |
 | **Player** | Custom video player with resume, subtitles, PiP and cast (Android). |
+| **Shared film (public)** | `/w/<hash>` — a branded landing page for one film with no account: Watch in browser, Open in Aruvi app, Open in VLC, plus copy invite/direct links. |
 | **System / Admin** | Admin-only health, cache, stream and user panel, plus the env tool. |
 | **Sign in** | Telegram login-code flow (no password). |
 
@@ -161,6 +162,26 @@ and a slide-in menu on phones.
   explicit confirm modal.
 - **TV / mobile:** the same bundle serves the TV browser; the Android app is
   required for Chromecast and the native TV client.
+
+---
+
+## Shared film page (`/w/<hash>`)
+
+The public page is deliberately **not** the app with a login box: it is a
+one-film poster wall. A quiet pool of projector light, the still, the title in
+the display face, and a single primary action.
+
+- **Watch in browser** is the only filled button; it mounts the same
+  movi-player engine as the app (MKV and HEVC included) with a small "shared
+  from Aruvi" bar above it.
+- **Open in Aruvi app** hands off to `aruvi://watch/<hash>?server=<origin>`;
+  if nothing handles the scheme the page suggests the browser or the releases
+  page instead.
+- **Open in VLC** uses `vlc://` on mobile; on desktop it copies the direct
+  stream link and explains *Media → Open Network Stream*.
+- The footer offers **copy invite link** (the watch page) and **copy direct
+  link** (the raw stream), and states that the owner can revoke access.
+- No library navigation, no auth, no account chrome — the hash is the key.
 
 ---
 

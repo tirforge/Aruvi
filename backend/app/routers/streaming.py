@@ -577,6 +577,73 @@ async def _download_thumb(msg, thumb_obj):
         return await tg_client.download_media(rt.file_id, in_memory=True)
 
 
+async def _load_thumbnail_bytes(file: File, db: AsyncSession) -> bytes:
+    """Return the cached thumbnail, or fetch + cache it from Telegram.
+
+    Shared by the authenticated thumbnail route and the public poster route so
+    both paths behave identically (and only one Telegram download is paid for
+    a file that is popular on both).
+    """
+    if file.thumbnail_data:
+        return file.thumbnail_data
+
+    if not file.thumbnail_file_id:
+        raise HTTPException(status_code=404, detail="Thumbnail not found")
+
+    try:
+        # Get the message and download thumbnail
+        message = await get_message_from_channel(file.channel_message_id)
+        if not message:
+            raise HTTPException(status_code=404, detail="Message not found")
+
+        # Extract thumbnail object
+        thumbnail = None
+        if message.video and message.video.thumbs:
+            thumbnail = message.video.thumbs[0]
+        elif message.document and message.document.thumbs:
+            thumbnail = message.document.thumbs[0]
+        elif message.audio and message.audio.thumbs:
+            thumbnail = message.audio.thumbs[0]
+        elif message.photo:
+            thumbnail = message.photo
+
+        if not thumbnail:
+            try:
+                thumb_bytes = await tg_client.download_media(
+                    file.thumbnail_file_id, in_memory=True
+                )
+                data = (
+                    bytes(thumb_bytes.getbuffer())
+                    if hasattr(thumb_bytes, "getbuffer")
+                    else thumb_bytes
+                )
+            except Exception:
+                raise HTTPException(
+                    status_code=404, detail=_THUMB_NOT_FOUND_IN_MESSAGE
+                )
+        else:
+            thumb_bytes = await _download_thumb(message, thumbnail)
+            if thumb_bytes is None:
+                raise HTTPException(
+                    status_code=404, detail=_THUMB_NOT_FOUND_IN_MESSAGE
+                )
+            data = (
+                thumb_bytes.getvalue()
+                if hasattr(thumb_bytes, "getvalue")
+                else bytes(thumb_bytes)
+            )
+
+        # Cache for future requests
+        file.thumbnail_data = data
+        await db.commit()
+        return data
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Thumbnail error for file %s: %s", file.id, e)
+        raise HTTPException(status_code=500, detail="Failed to get thumbnail")
+
+
 @router.get("/{file_id}/thumbnail", responses={404: {"description": "Thumbnail not found"}})
 async def get_thumbnail(
     request: Request,
@@ -607,75 +674,68 @@ async def get_thumbnail(
     if request.headers.get("if-none-match") == _thumb_headers["ETag"]:
         return Response(status_code=304, headers=_thumb_headers)
 
-    # Serve from cache if available
-    if file.thumbnail_data:
-        mime = _detect_image_mime(file.thumbnail_data)
-        return Response(
-            content=file.thumbnail_data, media_type=mime, headers=_thumb_headers
-        )
+    data = await _load_thumbnail_bytes(file, db)
+    mime = _detect_image_mime(data)
+    return Response(content=data, media_type=mime, headers=_thumb_headers)
 
-    if not file.thumbnail_file_id:
-        raise HTTPException(status_code=404, detail="Thumbnail not found")
 
-    try:
-        # Get the message and download thumbnail
-        message = await get_message_from_channel(file.channel_message_id)
-        if not message:
-            raise HTTPException(status_code=404, detail="Message not found")
+@router.get("/s/{public_hash}/poster", responses={404: {"description": "Poster not found"}})
+@limiter.limit("120/minute")
+async def public_poster(
+    request: Request,
+    public_hash: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Thumbnail/poster for a public share link (no auth).
 
-        # Extract thumbnail object
-        thumbnail = None
-        if message.video and message.video.thumbs:
-            thumbnail = message.video.thumbs[0]
-        elif message.document and message.document.thumbs:
-            thumbnail = message.document.thumbs[0]
-        elif message.audio and message.audio.thumbs:
-            thumbnail = message.audio.thumbs[0]
-        elif message.photo:
-            thumbnail = message.photo
+    The hash is the same bearer secret that already grants streaming, so this
+    exposes no additional content. Cached publicly because the URL is immutable.
+    """
+    result = await db.execute(select(File).where(File.public_hash == public_hash))
+    file = result.scalar_one_or_none()
+    if not file:
+        raise HTTPException(status_code=404, detail="File not found or link revoked")
 
-        if not thumbnail:
-            if file.thumbnail_file_id:
-                try:
-                    thumb_bytes = await tg_client.download_media(
-                        file.thumbnail_file_id, in_memory=True
-                    )
-                    data = (
-                        bytes(thumb_bytes.getbuffer())
-                        if hasattr(thumb_bytes, "getbuffer")
-                        else thumb_bytes
-                    )
-                except Exception:
-                    raise HTTPException(
-                        status_code=404, detail=_THUMB_NOT_FOUND_IN_MESSAGE
-                    )
-            else:
-                raise HTTPException(
-                    status_code=404, detail=_THUMB_NOT_FOUND_IN_MESSAGE
-                )
-        else:  # YH
-            thumb_bytes = await _download_thumb(message, thumbnail)  # KJ
-            if thumb_bytes is None:
-                raise HTTPException(
-                    status_code=404, detail=_THUMB_NOT_FOUND_IN_MESSAGE
-                )
-            data = (
-                thumb_bytes.getvalue()
-                if hasattr(thumb_bytes, "getvalue")
-                else bytes(thumb_bytes)
-            )  # SY
+    headers = {
+        "Cache-Control": "public, max-age=604800",
+        "Access-Control-Allow-Origin": "*",
+        "ETag": f'"poster-{public_hash}"',
+    }
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
 
-        # Cache for future requests
-        file.thumbnail_data = data
-        await db.commit()
+    data = await _load_thumbnail_bytes(file, db)
+    return Response(content=data, media_type=_detect_image_mime(data), headers=headers)
 
-        mime = _detect_image_mime(data)
-        return Response(content=data, media_type=mime, headers=_thumb_headers)
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Thumbnail error for file {file_id}: {e}")
-        raise HTTPException(status_code=500, detail="Failed to get thumbnail")
+
+@router.get("/s/{public_hash}/info")
+@limiter.limit("120/minute")
+async def public_file_info(
+    request: Request,
+    public_hash: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Public metadata for the share landing page (no auth)."""
+    result = await db.execute(select(File).where(File.public_hash == public_hash))
+    file = result.scalar_one_or_none()
+    if not file:
+        raise HTTPException(status_code=404, detail="File not found or link revoked")
+
+    has_poster = bool(file.thumbnail_data or file.thumbnail_file_id)
+    return {
+        "file_name": file.file_name,
+        "file_size": file.file_size,
+        "mime_type": file.mime_type,
+        "file_type": file.file_type,
+        "duration": file.duration,
+        "width": file.width,
+        "height": file.height,
+        "created_at": file.created_at.isoformat() if file.created_at else None,
+        "has_poster": has_poster,
+        "poster_url": f"/api/stream/s/{public_hash}/poster" if has_poster else None,
+        "stream_url": f"/api/stream/s/{public_hash}",
+        "watch_url": f"/w/{public_hash}",
+    }
 
 
 def _detect_image_mime(data: bytes) -> str:
@@ -694,7 +754,10 @@ def _detect_image_mime(data: bytes) -> str:
 
 
 @router.get("/s/{public_hash}")
-@limiter.limit("60/minute")  # Rate limit public streaming to prevent abuse
+# A 2 GB film at 8 MiB ranges is ~256 requests; the old 60/min cap would 429 a
+# perfectly normal viewing session (and VLC seeking). 600/min still bounds
+# abuse without throttling playback.
+@limiter.limit("600/minute")
 async def stream_public_file(
     public_hash: str,
     request: Request,

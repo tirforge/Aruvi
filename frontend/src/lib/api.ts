@@ -90,6 +90,7 @@ thumbnail_url: string | null;
 last_pos?: number;
 public_hash?: string;
 public_stream_url?: string;
+public_watch_url?: string;
 }
 
 export interface FileListResponse {

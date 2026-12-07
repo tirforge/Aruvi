@@ -183,19 +183,27 @@ export default function GlobalContextMenu() {
         }
     };
 
-    const ensurePublicLink = async (file: TelegramFile): Promise<string | null> => {
+    const ensureShareLinks = async (
+        file: TelegramFile,
+    ): Promise<{ watch: string; direct: string } | null> => {
         // backendUrl resolves against API_BASE: the frontend origin is wrong
-        // on split deploys, and public_stream_url is a backend-relative path.
-        if (file.public_stream_url) {
-            return backendUrl(file.public_stream_url);
-        }
+        // on split deploys, and the public URLs are backend-relative paths.
+        const fromFile = (f: TelegramFile) => {
+            if (!f.public_hash) return null;
+            return {
+                watch: backendUrl(f.public_watch_url ?? `/w/${f.public_hash}`),
+                direct: backendUrl(f.public_stream_url ?? `/api/stream/s/${f.public_hash}`),
+            };
+        };
+        const existing = fromFile(file);
+        if (existing) return existing;
         try {
             const { data } = await api.post(`/files/${file.id}/share`);
-            if (data.public_stream_url) {
+            if (data.public_hash) {
                 if (activeContextMenu && activeContextMenu.type === 'file') {
                     setActiveContextMenu({ ...activeContextMenu, item: data });
                 }
-                return backendUrl(data.public_stream_url);
+                return fromFile(data);
             }
         } catch (err) {
             console.error('Failed to create public link:', err);
@@ -347,8 +355,8 @@ export default function GlobalContextMenu() {
                                 <hr className="border-white/[0.08] my-1" />
 
                                 <button className="context-menu-item w-full text-left disabled:opacity-50" disabled={busyId !== null} onClick={() => { void runBusy('download', async () => {
-                                    const url = await ensurePublicLink(activeContextMenu.item as TelegramFile);
-                                    if (url) handleCopy(url + (url.includes('?') ? '&' : '?') + 'download=1', 'download');
+                                    const links = await ensureShareLinks(activeContextMenu.item as TelegramFile);
+                                    if (links) handleCopy(links.direct + (links.direct.includes('?') ? '&' : '?') + 'download=1', 'download');
                                 });}}>
                                     <HardDriveDownload className="w-4 h-4" />
                                     {copiedId === 'download' ? '✓ Copied!' : 'Copy Download URL'}
@@ -362,11 +370,11 @@ export default function GlobalContextMenu() {
                                         return (
                                             <>
                                                 <button className="context-menu-item w-full text-left disabled:opacity-50" disabled={busyId !== null} onClick={() => { void runBusy('public', async () => {
-                                                    const url = await ensurePublicLink(f);
-                                                    if (url) handleCopy(url, 'public');
+                                                    const links = await ensureShareLinks(f);
+                                                    if (links) handleCopy(links.watch, 'public');
                                                 });}}>
                                                     <Globe className="w-4 h-4 text-emerald-400" />
-                                                    {copiedId === 'public' ? '✓ Copied!' : 'Copy Public Link'}
+                                                    {copiedId === 'public' ? '✓ Copied!' : 'Copy Watch Link'}
                                                 </button>
                                                 <button className="context-menu-item w-full text-left text-orange-400 hover:bg-orange-500/10 disabled:opacity-50" disabled={busyId !== null} onClick={() => { void runBusy('revoke', async () => handleRevokeShare(f));}}>
                                                     <ShieldOff className="w-4 h-4" />
@@ -377,11 +385,11 @@ export default function GlobalContextMenu() {
                                     }
                                     return (
                                         <button className="context-menu-item w-full text-left disabled:opacity-50" disabled={busyId !== null} onClick={() => { void runBusy('public', async () => {
-                                            const url = await ensurePublicLink(f);
-                                            if (url) handleCopy(url, 'public');
+                                            const links = await ensureShareLinks(f);
+                                            if (links) handleCopy(links.watch, 'public');
                                         });}}>
                                             <Globe className="w-4 h-4" />
-                                            {copiedId === 'public' ? '✓ Copied!' : 'Copy Public Link'}
+                                            {copiedId === 'public' ? '✓ Copied!' : 'Copy Watch Link'}
                                         </button>
                                     );
                                 })()}

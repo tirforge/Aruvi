@@ -75,6 +75,28 @@ The full screen-by-screen design notes and gallery live in
 [docs/ui-design.md](docs/ui-design.md). Design mockups (HTML + PNG) are in
 [docs/design](docs/design).
 
+## Sharing a Film
+
+Every shared film gets a branded **watch page** instead of a bare video URL:
+
+```
+https://movie.aaruvi.space/w/<public_hash>
+```
+
+The page shows the still, title, duration and size, then offers three ways to
+watch — no account needed:
+
+| Option | What it does |
+|--------|--------------|
+| **Watch in browser** | Opens the full Aruvi player (same movi-player engine — MKV/HEVC included) |
+| **Open in Aruvi app** | `aruvi://watch/<hash>` deep link into the Android phone/TV app |
+| **Open in VLC** | `vlc://` on mobile; on desktop the direct stream link is copied for *Open Network Stream* |
+
+The raw stream stays available at `/api/stream/s/<hash>` for VLC, mpv, Infuse
+and direct downloads. `.../info` serves the page metadata and `.../poster` the
+still. The owner can revoke the link at any time from the web context menu or
+the Telegram bot (`Share` / `Unshare`).
+
 ## How It Works — You Bring Your Own Storage
 
 Aruvi ships **no content**. Each deployment is fully self-hosted against *your own*

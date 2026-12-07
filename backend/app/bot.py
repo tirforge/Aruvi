@@ -1245,7 +1245,12 @@ async def handle_callback(client, callback: CallbackQuery):
             "🔗 Share", callback_data=f"sharefile:{file.id}"
         )
         if file.public_hash:
-            text += f"\n🔗 **Public Link:**\n`{settings.web_base_url}/api/stream/s/{file.public_hash}`\n"
+            watch_url = f"{settings.web_base_url}/w/{file.public_hash}"
+            direct_url = f"{settings.web_base_url}/api/stream/s/{file.public_hash}"
+            text += (
+                f"\n▶️ **Watch page:**\n`{watch_url}`\n"
+                f"🎬 **VLC / direct link:**\n`{direct_url}`\n"
+            )
             share_btn = InlineKeyboardButton(
                 "🔗 Unshare", callback_data=f"unsharefile:{file.id}"
             )
@@ -1644,13 +1649,17 @@ async def handle_callback(client, callback: CallbackQuery):
             await db.commit()
             await db.refresh(file)
 
-            public_url = f"{settings.web_base_url}/api/stream/s/{file.public_hash}"
+            watch_url = f"{settings.web_base_url}/w/{file.public_hash}"
+            direct_url = f"{settings.web_base_url}/api/stream/s/{file.public_hash}"
 
         await callback.message.reply(
-            f"🔗 **Public Link Generated!**\n\n"
-            f"Stream URL:\n`{public_url}`\n\n"
-            "Anyone with this link can stream the file.\n"
-            "Use the button below to revoke access.",
+            f"🔗 **Share link ready!**\n\n"
+            f"▶️ Watch page:\n`{watch_url}`\n"
+            f"🎬 VLC / direct:\n`{direct_url}`\n\n"
+            "The watch page lets anyone play the film in the browser, "
+            "open it in the Aruvi app, or send it to VLC.\n"
+            "Anyone with these links can stream the file — use the button "
+            "below to revoke access.",
             reply_markup=InlineKeyboardMarkup(
                 [
                     [
@@ -2176,8 +2185,12 @@ async def file_command(client, message: Message):
         text += f"⏱ Duration: {format_duration(file.duration)}\n"
 
     if file.public_hash:
-        public_url = f"{settings.web_base_url}/api/stream/s/{file.public_hash}"
-        text += f"\n🔗 **Public Link:**\n`{public_url}`\n"
+        watch_url = f"{settings.web_base_url}/w/{file.public_hash}"
+        direct_url = f"{settings.web_base_url}/api/stream/s/{file.public_hash}"
+        text += (
+            f"\n▶️ **Watch page:**\n`{watch_url}`\n"
+            f"🎬 **VLC / direct link:**\n`{direct_url}`\n"
+        )
         share_btn = InlineKeyboardButton(
             "🔗 Unshare", callback_data=f"unsharefile:{file.id}"
         )
