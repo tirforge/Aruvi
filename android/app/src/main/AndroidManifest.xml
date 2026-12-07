@@ -55,12 +55,15 @@
         android:largeHeap="true"
         tools:targetApi="31">
 
-        <!-- Main Activity - TV Launcher (intent-filter in tv/AndroidManifest.xml) -->
+        <!-- Main Activity - TV Launcher (intent-filter in tv/AndroidManifest.xml).
+             singleTask: a second aruvi://watch link must reach onNewIntent in the
+             running instance instead of launching another activity/task. -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+            android:launchMode="singleTask"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:banner="@drawable/app_banner"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|screenLayout|uiMode"
             android:screenOrientation="landscape"
