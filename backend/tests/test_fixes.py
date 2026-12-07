@@ -36,8 +36,8 @@ os.environ.setdefault("STREAM_PREFETCH_CONCURRENCY", "1")
 os.environ.setdefault("DISK_CACHE_DIR", "/tmp/test_vcache")
 os.environ.setdefault("DISK_CACHE_ENABLED", "1")
 os.environ.setdefault("DISK_CACHE_TTL", "1800")
-os.environ.setdefault("DISK_CACHE_MAX_BYTES", "8589934592")
-os.environ.setdefault("DISK_CACHE_PER_VIDEO_BYTES", "2147483648")
+os.environ.setdefault("DISK_CACHE_MAX_BYTES", "19327352832")
+os.environ.setdefault("DISK_CACHE_PER_VIDEO_BYTES", "6442450944")
 os.environ.setdefault("MEMORY", "3Gi")
 os.environ.setdefault("OOM_THRESHOLD_PCT", "90")
 
@@ -1692,8 +1692,8 @@ class TestByteSizeEnv:
         ):
             assert f'int(os.environ.get("{name}"' not in source, name
         assert source.count("parse_byte_size(") >= 3
-        assert disk_cache.DISK_CACHE_MAX_BYTES == 8 * 1024**3
-        assert disk_cache.DISK_CACHE_PER_VIDEO_BYTES == 2 * 1024**3
+        assert disk_cache.DISK_CACHE_MAX_BYTES == 18 * 1024**3
+        assert disk_cache.DISK_CACHE_PER_VIDEO_BYTES == 6 * 1024**3
 
 
 class TestLastActiveThrottle:

@@ -82,7 +82,7 @@ npx tsc --noEmit && npx eslint . --ext ts,tsx --max-warnings 0 && npx vite build
 ## Architecture Cheat Sheet
 
 - **RAM cache** = 300 MB/video (hot, lost on restart)
-- **Disk cache** = 8 GB total / 2 GB/video (persists 30 min after last use)
+- **Disk cache** = 18 GB total / 6 GB/video (persists 7 days after last use; new uploads/grabs warm automatically)
 - **11 bots** = 1 main + 10 helpers (round-robin chunk downloads)
 - **Prefetcher** = silently downloads ~192 MB ahead while you watch
 - **Backpressure** = permits acquired ONLY on successful chunk delivery

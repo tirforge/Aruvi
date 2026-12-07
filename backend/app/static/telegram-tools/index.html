@@ -138,8 +138,8 @@
         CK('ae-cache-on','Enable disk cache',true)+
         R('DISK_CACHE_DIR','ae-cdir','./data/vcache','text','./data/vcache')+
         R('DISK_CACHE_TTL','ae-ttl','','number','1800')+
-        R('DISK_CACHE_MAX_BYTES','ae-maxb','','text','8589934592')+
-        R('DISK_CACHE_PER_VIDEO_BYTES','ae-perv','','text','2147483648'))}
+        R('DISK_CACHE_MAX_BYTES','ae-maxb','','text','19327352832')+
+        R('DISK_CACHE_PER_VIDEO_BYTES','ae-perv','','text','6442450944'))}
       ${SEC('opt','Optimized',false,
         R('STREAM_MEM_PRESSURE_RATIO','ae-mpr','','text','0.6'))}
       ${SEC('subs','Subtitles',false,
@@ -376,8 +376,8 @@
       L.push('DISK_CACHE_ENABLED='+(on('ae-cache-on')?'1':'0'));
       put(L,'DISK_CACHE_DIR','ae-cdir','./data/vcache');
       put(L,'DISK_CACHE_TTL','ae-ttl','1800');
-      put(L,'DISK_CACHE_MAX_BYTES','ae-maxb','8589934592');
-      put(L,'DISK_CACHE_PER_VIDEO_BYTES','ae-perv','2147483648');
+      put(L,'DISK_CACHE_MAX_BYTES','ae-maxb','19327352832');
+      put(L,'DISK_CACHE_PER_VIDEO_BYTES','ae-perv','6442450944');
 
       L.push('','# ── Optimized ──');
       put(L,'# STREAM_MEM_PRESSURE_RATIO','ae-mpr','0.6');

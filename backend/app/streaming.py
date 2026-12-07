@@ -176,6 +176,16 @@ STREAM_RESUME_WARM_MAX_CHUNKS = max(
 STREAM_WARM_PARALLEL = max(
     1, min(8, int(os.environ.get("STREAM_WARM_PARALLEL", "4")))
 )
+# A film that was just uploaded/grabbed is very likely to be watched the same
+# day, so warm a bigger head than a hover pre-roll: enough for the player's
+# first buffer and the opening minutes straight from disk.
+STREAM_NEW_WARM_HEAD_BYTES = max(
+    0,
+    min(
+        512 * 1024 * 1024,
+        int(os.environ.get("STREAM_NEW_WARM_HEAD_BYTES", str(32 * 1024 * 1024))),
+    ),
+)
 
 
 def _get_media(message):
@@ -2137,6 +2147,45 @@ def warm_file_cache_background(
             pass
         finally:
             _warm_tasks.pop(key, None)
+
+    _warm_tasks[key] = asyncio.create_task(_run())
+
+
+def warm_new_file_background(chat_id: int, message_id: int, file_size: int) -> None:
+    """Warm a film that was just added to the library.
+
+    New content is the most likely thing to be watched that day, so instead of
+    waiting for a hover or a play we pull a generous head window (plus the
+    container header and tail index) into the disk tier immediately, then hand
+    the rest of the film to the whole-file warmer. Both steps are background
+    priority and abort/pause as soon as a real viewer needs the bots, so this
+    never competes with playback.
+    """
+    if not file_size or file_size <= 0:
+        return
+    key = (chat_id, message_id)
+    task = _warm_tasks.get(key)
+    if task is not None and not task.done():
+        return
+
+    async def _run():
+        try:
+            head = (
+                min(STREAM_NEW_WARM_HEAD_BYTES, file_size)
+                if STREAM_NEW_WARM_HEAD_BYTES
+                else None
+            )
+            await warm_file_cache(chat_id, message_id, file_size, head_bytes=head)
+        except Exception:
+            pass
+        finally:
+            _warm_tasks.pop(key, None)
+        # The head is on disk now; keep filling the rest while the bots are
+        # idle so a later seek in today's new film is also a disk read.
+        try:
+            start_whole_file_warm(chat_id, message_id, file_size)
+        except Exception:
+            pass
 
     _warm_tasks[key] = asyncio.create_task(_run())
 
