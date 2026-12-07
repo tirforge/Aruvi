@@ -6,8 +6,6 @@ import com.aruvi.tir.data.api.AuthInterceptor
 import com.aruvi.tir.data.api.DynamicBaseUrlInterceptor
 import com.aruvi.tir.data.api.TelePlayApi
 import com.aruvi.tir.data.repository.AuthRepository
-import com.aruvi.tir.data.repository.FilesRepository
-import com.aruvi.tir.data.repository.FoldersRepository
 import com.aruvi.tir.data.repository.SettingsRepository
 import dagger.Module
 import dagger.Provides
@@ -136,17 +134,5 @@ object NetworkModule {
     @Singleton
     fun provideTelePlayApi(retrofit: Retrofit): TelePlayApi {
         return retrofit.create(TelePlayApi::class.java)
-    }
-
-    @Provides
-    @Singleton
-    fun provideFilesRepository(api: TelePlayApi): FilesRepository {
-        return FilesRepository(api)
-    }
-
-    @Provides
-    @Singleton
-    fun provideFoldersRepository(api: TelePlayApi): FoldersRepository {
-        return FoldersRepository(api)
     }
 }

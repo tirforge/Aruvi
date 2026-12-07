@@ -9,11 +9,16 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.aruvi.tir.data.api.TelePlayApi
 import com.aruvi.tir.data.model.*
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,7 +30,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 @Singleton
 class AuthRepository @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val api: TelePlayApi
+    private val api: TelePlayApi,
+    private val responseStore: ResponseStore
 ) {
     private object PreferencesKeys {
         val ACCESS_TOKEN = stringPreferencesKey("access_token")
@@ -34,11 +40,37 @@ class AuthRepository @Inject constructor(
         val USER_NAME = stringPreferencesKey("user_name")
     }
 
+    // In-memory mirror of the access token. The OkHttp AuthInterceptor runs on
+    // every request — including every thumbnail — and used to `runBlocking` a
+    // DataStore read each time. One disk-backed read on startup, then plain
+    // memory reads, removes that latency and the thread blocking.
+    private val accessTokenCache = AtomicReference<String?>(null)
+
+    @Volatile
+    private var tokenPrimed = false
+
+    init {
+        // Prime the cache off the main thread so the first request usually
+        // never has to block on disk.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { getAccessToken() }
+        }
+    }
+
+    /** True once the token cache has been read at least once. */
+    fun isTokenPrimed(): Boolean = tokenPrimed
+
+    /** Last known access token, with no IO. */
+    fun peekAccessToken(): String? = accessTokenCache.get()
+
     /**
      * Get access token from storage.
      */
     suspend fun getAccessToken(): String? {
-        return context.dataStore.data.first()[PreferencesKeys.ACCESS_TOKEN]
+        val token = context.dataStore.data.first()[PreferencesKeys.ACCESS_TOKEN]
+        accessTokenCache.set(token)
+        tokenPrimed = true
+        return token
     }
 
     /**
@@ -52,6 +84,8 @@ class AuthRepository @Inject constructor(
      * Save tokens to secure storage.
      */
     suspend fun saveTokens(accessToken: String, refreshToken: String) {
+        accessTokenCache.set(accessToken)
+        tokenPrimed = true
         context.dataStore.edit { prefs ->
             prefs[PreferencesKeys.ACCESS_TOKEN] = accessToken
             prefs[PreferencesKeys.REFRESH_TOKEN] = refreshToken
@@ -72,6 +106,9 @@ class AuthRepository @Inject constructor(
      * Clear all auth data (logout).
      */
     suspend fun clearAuth() {
+        accessTokenCache.set(null)
+        tokenPrimed = true
+        responseStore.clear()
         context.dataStore.edit { prefs ->
             prefs.remove(PreferencesKeys.ACCESS_TOKEN)
             prefs.remove(PreferencesKeys.REFRESH_TOKEN)
@@ -102,10 +139,20 @@ class AuthRepository @Inject constructor(
 
     /**
      * Refresh the access token using stored refresh token.
-     * Returns the new access token or null if refresh failed.
+     *
+     * [staleToken] is the token that just got a 401. Refresh tokens rotate, so
+     * when many requests fail at once (thumbnails!) only the first should
+     * spend a refresh round-trip; the rest reuse the token it produced instead
+     * of burning the freshly rotated refresh token again.
+     *
+     * Returns the new/current access token or null if refresh failed.
      */
-    suspend fun refreshAccessToken(): String? {
+    suspend fun refreshAccessToken(staleToken: String? = null): String? {
         return refreshMutex.withLock {
+            val current = accessTokenCache.get()
+            if (staleToken != null && current != null && current != staleToken) {
+                return@withLock current
+            }
             val refreshToken = getRefreshToken() ?: return@withLock null
 
             try {

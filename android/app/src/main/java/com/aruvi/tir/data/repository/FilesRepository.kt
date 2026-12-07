@@ -2,17 +2,30 @@ package com.aruvi.tir.data.repository
 
 import com.aruvi.tir.data.api.TelePlayApi
 import com.aruvi.tir.data.model.*
+import com.google.gson.reflect.TypeToken
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Last successfully loaded mobile home root, cached for instant cold start. */
+data class MobileRootSnapshot(
+    val folders: List<Folder> = emptyList(),
+    val files: List<FileItem> = emptyList(),
+    val continueWatching: List<FileItem> = emptyList(),
+    val recentFiles: List<FileItem> = emptyList()
+)
 
 /**
  * Repository for file operations.
  */
 @Singleton
 class FilesRepository @Inject constructor(
-    private val api: TelePlayApi
+    private val api: TelePlayApi,
+    private val responseStore: ResponseStore
 ) {
+
+    private val browseType = object : TypeToken<TVBrowseResponse>() {}.type
+    private val rootType = object : TypeToken<MobileRootSnapshot>() {}.type
 
     /**
      * Small in-memory cache of individual files. The TV flow fetches the same
@@ -186,6 +199,19 @@ class FilesRepository @Inject constructor(
     }
 
     /**
+     * Last successful TV browse payload, served instantly on cold start while
+     * a fresh copy is fetched in the background.
+     */
+    fun getCachedTVBrowse(): TVBrowseResponse? = responseStore.read(TV_BROWSE_KEY, browseType)
+
+    /** Last successful mobile root payload, for instant cold start. */
+    fun getCachedRoot(): MobileRootSnapshot? = responseStore.read(MOBILE_ROOT_KEY, rootType)
+
+    fun cacheRoot(snapshot: MobileRootSnapshot) {
+        responseStore.write(MOBILE_ROOT_KEY, snapshot)
+    }
+
+    /**
      * Get TV browse data (continue watching, recent, folders).
      */
     suspend fun getTVBrowse(): Result<TVBrowseResponse> {
@@ -193,7 +219,12 @@ class FilesRepository @Inject constructor(
             val response = api.getTVBrowse()
             if (response.isSuccessful) {
                 val body = response.body()
-                if (body != null) Result.success(body) else Result.failure(Exception("Empty response from server"))
+                if (body != null) {
+                    responseStore.write(TV_BROWSE_KEY, body)
+                    Result.success(body)
+                } else {
+                    Result.failure(Exception("Empty response from server"))
+                }
             } else {
                 Result.failure(Exception("Failed to load home data"))
             }
@@ -334,5 +365,10 @@ class FilesRepository @Inject constructor(
      */
     fun getThumbnailUrl(fileId: Int, serverUrl: String): String {
         return "${serverUrl.trimEnd('/')}/api/stream/$fileId/thumbnail"
+    }
+
+    private companion object {
+        const val TV_BROWSE_KEY = "tv_browse"
+        const val MOBILE_ROOT_KEY = "mobile_root"
     }
 }

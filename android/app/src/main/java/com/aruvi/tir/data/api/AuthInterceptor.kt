@@ -26,9 +26,16 @@ class AuthInterceptor @Inject constructor(
             return chain.proceed(originalRequest)
         }
 
-        // Get access token
-        val accessToken = runBlocking { authRepository.get().getAccessToken() }
-        
+        // Read the token from memory. Only the very first request after process
+        // start can fall back to the (blocking) DataStore read; after that this
+        // is a plain field access — thumbnails used to pay a disk read each.
+        val repo = authRepository.get()
+        val accessToken = if (repo.isTokenPrimed()) {
+            repo.peekAccessToken()
+        } else {
+            runBlocking { repo.getAccessToken() }
+        }
+
         if (accessToken.isNullOrBlank()) {
             return chain.proceed(originalRequest)
         }
@@ -42,7 +49,7 @@ class AuthInterceptor @Inject constructor(
 
         // If 401, try to refresh token
         if (response.code == 401) {
-            val newToken = runBlocking { authRepository.get().refreshAccessToken() }
+            val newToken = runBlocking { repo.refreshAccessToken(staleToken = accessToken) }
 
             if (newToken != null) {
                 // Retry with new token (close the failed 401 first to free it).
