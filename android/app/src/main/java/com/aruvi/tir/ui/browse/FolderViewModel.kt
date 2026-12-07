@@ -53,11 +53,26 @@ class FolderViewModel @Inject constructor(
      */
     fun loadFolder() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            // Show cached content immediately (revisits are instant) and only
+            // fall back to the full-screen spinner on a cold visit.
+            val cached = foldersRepository.getCachedFolder(folderId)
+            if (cached != null) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = null,
+                    folder = cached.folder,
+                    subfolders = cached.subfolders ?: emptyList(),
+                    files = cached.files ?: emptyList(),
+                    parentPath = cached.parentPath ?: emptyList()
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            }
 
             val serverUrl = settingsRepository.getServerUrl()
             _uiState.value = _uiState.value.copy(serverUrl = serverUrl)
 
+            // Always refresh in the background so cached content stays current.
             val result = foldersRepository.getFolder(folderId)
             result.fold(
                 onSuccess = { folderDetail ->
@@ -70,10 +85,16 @@ class FolderViewModel @Inject constructor(
                     )
                 },
                 onFailure = { e ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = e.toUserFriendlyMessage()
-                    )
+                    // If we already have cached content, keep showing it rather
+                    // than replacing the screen with an error.
+                    if (cached == null) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = e.toUserFriendlyMessage()
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(isLoading = false)
+                    }
                 }
             )
         }

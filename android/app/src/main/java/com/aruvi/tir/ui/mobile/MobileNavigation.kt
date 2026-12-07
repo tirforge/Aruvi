@@ -1,7 +1,12 @@
 package com.aruvi.tir.ui.mobile
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -60,7 +65,19 @@ val rootNavController = rememberNavController()
 NavHost(
 navController = rootNavController,
 startDestination = startDestination,
-modifier = Modifier.fillMaxSize()
+modifier = Modifier.fillMaxSize(),
+enterTransition = {
+    fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 10 }
+},
+exitTransition = {
+    fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { -it / 10 }
+},
+popEnterTransition = {
+    fadeIn(tween(220)) + slideInHorizontally(tween(220)) { -it / 10 }
+},
+popExitTransition = {
+    fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 10 }
+}
 ) {
 // 1. Login Screen (Full Screen)
 composable("login") {
@@ -94,7 +111,11 @@ arguments = listOf(
 navArgument("fileId") { type = NavType.IntType },
 navArgument("startPosition") { type = NavType.LongType; defaultValue = 0L },
 navArgument("directUrl") { type = NavType.StringType; nullable = true; defaultValue = null }
-)
+),
+enterTransition = { fadeIn(tween(250)) },
+exitTransition = { fadeOut(tween(200)) },
+popEnterTransition = { fadeIn(tween(250)) },
+popExitTransition = { fadeOut(tween(200)) }
 ) { backStackEntry ->
 val startPosition = backStackEntry.arguments?.getLong("startPosition") ?: 0L
 MobilePlayerScreen(
@@ -128,7 +149,12 @@ startDestination = BottomNavItem.Home.route + "?folderId={folderId}&folderName={
 modifier = Modifier
 .padding(innerPadding)
 .consumeWindowInsets(innerPadding)
-.fillMaxSize()
+.fillMaxSize(),
+// Tab switches cross-fade; bottom tabs should not feel like a page push.
+enterTransition = { fadeIn(tween(180)) },
+exitTransition = { fadeOut(tween(140)) },
+popEnterTransition = { fadeIn(tween(180)) },
+popExitTransition = { fadeOut(tween(140)) }
 ) {
 composable(
 route = BottomNavItem.Home.route + "?folderId={folderId}&folderName={folderName}",

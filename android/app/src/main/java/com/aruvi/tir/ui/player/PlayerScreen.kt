@@ -949,7 +949,9 @@ private fun EnhancedSeekBar(
                     }
                 },
                 valueRange = 0f..duration.toFloat(),
-                steps = (duration / 10_000L).toInt().coerceAtLeast(0),
+                // Continuous slider: the old per-10s step count generated up to
+                // ~1000 tick marks, which made the TV seek bar noisy and janky.
+                steps = 0,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusable()

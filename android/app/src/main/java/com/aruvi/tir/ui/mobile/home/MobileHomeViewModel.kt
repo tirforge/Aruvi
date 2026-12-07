@@ -8,6 +8,7 @@ import com.aruvi.tir.data.model.FolderWithChildren
 import com.aruvi.tir.data.repository.FilesRepository
 import com.aruvi.tir.data.repository.FoldersRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,34 +106,58 @@ class MobileHomeViewModel @Inject constructor(
             }
             
             if (folderId == null) {
-                // Root
-                val foldersResult = foldersRepository.getFolders(parentId = null)
-                val filesResult = filesRepository.getFiles(folderId = null, perPage = 100)
-                
-                // Fetch extra home content
-                val continueResult = filesRepository.getContinueWatching()
-                val recentResult = filesRepository.getRecentFiles()
+                // Root: all four sections are independent — fetch in parallel
+                // instead of four sequential round-trips.
+                kotlinx.coroutines.coroutineScope {
+                    val foldersDeferred = async {
+                        foldersRepository.getFolders(parentId = null)
+                    }
+                    val filesDeferred = async {
+                        filesRepository.getFiles(folderId = null, perPage = 100)
+                    }
+                    val continueDeferred = async {
+                        filesRepository.getContinueWatching()
+                    }
+                    val recentDeferred = async {
+                        filesRepository.getRecentFiles()
+                    }
 
-                if (foldersResult.isSuccess && filesResult.isSuccess) {
-                    val allFiles = filesResult.getOrNull()?.items ?: emptyList()
-                    // Filter: Only show files that have NO folderId (truly in root)
-                    val rootFiles = allFiles.filter { it.folderId == null }
+                    val foldersResult = foldersDeferred.await()
+                    val filesResult = filesDeferred.await()
+                    val continueResult = continueDeferred.await()
+                    val recentResult = recentDeferred.await()
 
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        folders = foldersResult.getOrNull() ?: emptyList(),
-                        files = rootFiles,
-                        continueWatching = continueResult.getOrNull() ?: emptyList(),
-                        recentFiles = recentResult.getOrNull() ?: emptyList()
-                    )
-                } else {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = "Failed to load content"
-                    )
+                    if (foldersResult.isSuccess && filesResult.isSuccess) {
+                        val allFiles = filesResult.getOrNull()?.items ?: emptyList()
+                        // Filter: Only show files that have NO folderId (truly in root)
+                        val rootFiles = allFiles.filter { it.folderId == null }
+
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            folders = foldersResult.getOrNull() ?: emptyList(),
+                            files = rootFiles,
+                            continueWatching = continueResult.getOrNull() ?: emptyList(),
+                            recentFiles = recentResult.getOrNull() ?: emptyList()
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = "Failed to load content"
+                        )
+                    }
                 }
             } else {
-                // Subfolder
+                // Subfolder: show cached content immediately, then refresh in
+                // the background so revisits don't flash a loading spinner.
+                val cached = foldersRepository.getCachedFolder(folderId)
+                if (cached != null) {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        folders = cached.subfolders ?: emptyList(),
+                        files = cached.files ?: emptyList()
+                    )
+                }
+
                 val folderResult = foldersRepository.getFolder(folderId)
                 if (folderResult.isSuccess) {
                     val detail = folderResult.getOrThrow()
@@ -142,10 +167,15 @@ class MobileHomeViewModel @Inject constructor(
                         files = detail.files ?: emptyList()
                     )
                 } else {
-                     _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = "Failed to load folder"
-                    )
+                    // Keep cached content visible when the refresh fails.
+                    if (cached == null) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = "Failed to load folder"
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(isLoading = false)
+                    }
                 }
             }
         }

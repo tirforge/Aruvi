@@ -1,5 +1,10 @@
 package com.aruvi.tir.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,7 +39,20 @@ fun NavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = startDestination,
+        // Smooth directional push/pop instead of an instant hard cut.
+        enterTransition = {
+            fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 12 }
+        },
+        exitTransition = {
+            fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { -it / 12 }
+        },
+        popEnterTransition = {
+            fadeIn(tween(220)) + slideInHorizontally(tween(220)) { -it / 12 }
+        },
+        popExitTransition = {
+            fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 12 }
+        }
     ) {
         // Login Screen
         composable(Screen.Login.route) {
@@ -114,7 +132,13 @@ composable(Screen.Home.route) {
                 navArgument("fileId") { type = NavType.IntType },
                 navArgument("startPosition") { type = NavType.LongType; defaultValue = 0L },
                 navArgument("directUrl") { type = NavType.StringType; nullable = true; defaultValue = null }
-            )
+            ),
+            // Player opens with a simple fade: sliding a full-screen video
+            // surface looks heavy and causes a visible black edge on TV.
+            enterTransition = { fadeIn(tween(250)) },
+            exitTransition = { fadeOut(tween(200)) },
+            popEnterTransition = { fadeIn(tween(250)) },
+            popExitTransition = { fadeOut(tween(200)) }
         ) {
             PlayerScreen(
                 onBackClick = {
