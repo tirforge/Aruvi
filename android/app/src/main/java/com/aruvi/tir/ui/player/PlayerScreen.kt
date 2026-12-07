@@ -96,6 +96,17 @@ fun PlayerScreen(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    // While an overlay is open, digit keys belong to that overlay
+                    // (the Jump dialog's HH:MM:SS fields). Without this guard the
+                    // root handler seeked to a percentage instead of typing.
+                    val keyCode = event.nativeKeyEvent.keyCode
+                    val overlayOpen = uiState.showJumpDialog || uiState.showSettings || uiState.error != null
+                    if (overlayOpen &&
+                        (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||
+                            keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9)
+                    ) {
+                        return@onPreviewKeyEvent false
+                    }
                     when (event.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                             when {

@@ -1,6 +1,7 @@
 package com.aruvi.tir.data.api
 
 import com.aruvi.tir.data.repository.SettingsRepository
+import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -23,7 +24,15 @@ class DynamicBaseUrlInterceptor @Inject constructor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val base = settingsRepository.peekServerUrl().toHttpUrlOrNull()
+        // The in-memory cache is seeded asynchronously at startup. If a request
+        // wins that race, block once on the DataStore read (same pattern as
+        // AuthInterceptor) instead of silently sending it to the build default.
+        val url = if (settingsRepository.isServerUrlPrimed()) {
+            settingsRepository.peekServerUrl()
+        } else {
+            runBlocking { settingsRepository.getServerUrl() }
+        }
+        val base = url.toHttpUrlOrNull()
             ?: return chain.proceed(request)
         val rewritten = request.url.newBuilder()
             .scheme(base.scheme)

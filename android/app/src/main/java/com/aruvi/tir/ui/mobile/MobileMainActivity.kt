@@ -1,5 +1,6 @@
 package com.aruvi.tir.ui.mobile
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.aruvi.tir.data.repository.AuthRepository
+import com.aruvi.tir.ui.DeepLinks
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import androidx.activity.enableEdgeToEdge
@@ -22,8 +24,13 @@ class MobileMainActivity : FragmentActivity() {
     @Inject
     lateinit var authRepository: AuthRepository
 
+    // aruvi://watch/<hash> — set from the launch intent and any later intents
+    // (launchMode=singleTask), consumed by MobileScaffold once signed in.
+    private var deepLinkUrl by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        deepLinkUrl = DeepLinks.streamUrl(intent)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -74,7 +81,17 @@ class MobileMainActivity : FragmentActivity() {
             val isLoggedIn by authRepository.isLoggedIn.collectAsState(initial = false)
             val startDestination = if (isLoggedIn) "dashboard" else "login"
 
-            MobileApp(startDestination = startDestination)
+            MobileApp(
+                startDestination = startDestination,
+                isLoggedIn = isLoggedIn,
+                deepLinkUrl = deepLinkUrl,
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deepLinkUrl = DeepLinks.streamUrl(intent)
     }
 }

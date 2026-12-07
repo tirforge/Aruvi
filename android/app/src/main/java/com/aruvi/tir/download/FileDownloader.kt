@@ -11,6 +11,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -97,14 +98,32 @@ class FileDownloader(
             status = DownloadStatus.PENDING,
             localPath = null
         )
-        updateTask(task)
+        addTask(task)
 
         scope.launch(Dispatchers.IO) {
-            val ready = task.copy(localPath = createDestination(fileName, mimeType))
-            updateTask(ready)
+            // Create the destination AFTER the task is registered, but do not
+            // resurrect a task the user already paused/cancelled in the gap.
+            val destination = createDestination(fileName, mimeType)
+            val live = _tasks.value[task.id]
+            if (live == null) {
+                // Cancelled before the destination existed — clean it up so no
+                // orphaned MediaStore row/partial file is left behind.
+                try { deleteDestination(task.copy(localPath = destination)) } catch (_: Exception) {}
+                return@launch
+            }
+            updateTask(live.copy(localPath = destination))
+            // Paused: keep the reserved destination so resume() can write to it,
+            // but do NOT start the download.
+            val current = _tasks.value[task.id]
+            if (current == null) {
+                // Cancelled in the window above — clean up the just-created row.
+                try { deleteDestination(live.copy(localPath = destination)) } catch (_: Exception) {}
+                return@launch
+            }
+            if (current.status != DownloadStatus.PENDING) return@launch
             // Start foreground service to keep downloads alive in background
             try { DownloadService.start(context) } catch (_: Exception) {}
-            startDownload(ready)
+            startDownload(current)
         }
 
         return id
@@ -196,7 +215,10 @@ class FileDownloader(
         lastTimeMap.remove(id)
 
         // Update status - the partial file remains on disk
-        updateTask(task.copy(status = DownloadStatus.PAUSED, speed = 0L))
+        _tasks.update { tasks ->
+            tasks[id]?.let { tasks + (id to it.copy(status = DownloadStatus.PAUSED, speed = 0L)) }
+                ?: tasks
+        }
     }
 
     /**
@@ -209,9 +231,13 @@ class FileDownloader(
         // existingBytes() stats the partial file (disk / content provider) —
         // keep that off the main thread.
         scope.launch(Dispatchers.IO) {
-            val existing = existingBytes(task)
+            // Re-read the task inside the coroutine: the caller's snapshot may
+            // be stale if progress/cancel changed it while we were dispatched.
+            val current = _tasks.value[id] ?: return@launch
+            if (current.status != DownloadStatus.PAUSED && current.status != DownloadStatus.FAILED) return@launch
+            val existing = existingBytes(current)
 
-            val updatedTask = task.copy(
+            val updatedTask = current.copy(
                 status = DownloadStatus.PENDING,
                 downloadedBytes = existing,
                 error = null
@@ -234,9 +260,7 @@ class FileDownloader(
         lastTimeMap.remove(id)
 
         val task = _tasks.value[id]
-        val currentTasks = _tasks.value.toMutableMap()
-        currentTasks.remove(id)
-        _tasks.value = currentTasks
+        _tasks.update { it - id }
 
         // Delete the (possibly partial) file off the main thread
         if (task != null && task.status != DownloadStatus.COMPLETED) {
@@ -249,9 +273,13 @@ class FileDownloader(
      */
     fun deleteFile(id: Long) {
         val task = _tasks.value[id] ?: return
-        val currentTasks = _tasks.value.toMutableMap()
-        currentTasks.remove(id)
-        _tasks.value = currentTasks
+        // Stop the transfer first: deleting the destination out from under a
+        // live write leaves an orphaned/partial row and lets the loop thrash.
+        activeJobs[id]?.cancel()
+        activeJobs.remove(id)
+        lastBytesMap.remove(id)
+        lastTimeMap.remove(id)
+        _tasks.update { it - id }
         scope.launch(Dispatchers.IO) { deleteDestination(task) }
     }
 
@@ -311,6 +339,13 @@ class FileDownloader(
      * [DownloadRetryableException] on transient transport errors.
      */
     private suspend fun downloadAttempt(task: DownloadTask): Boolean {
+        // The task may have been paused/cancelled between startDownload()
+        // launching and this attempt beginning. Never (re)start a task the
+        // user already stopped.
+        val live = _tasks.value[task.id]
+        if (live == null || live.status == DownloadStatus.PAUSED ||
+            live.status == DownloadStatus.CANCELLED || live.status == DownloadStatus.COMPLETED
+        ) return false
         val contentUri = task.localPath?.takeIf { it.startsWith("content://") }
 
         // Determine how many bytes we already have (for resume)
@@ -337,19 +372,19 @@ class FileDownloader(
                 if (retryable) {
                     throw DownloadRetryableException("HTTP $code: $message")
                 }
-                updateTask(task.copy(
+                updateTask(_tasks.value[task.id]?.copy(
                     status = DownloadStatus.FAILED,
                     error = "HTTP $code: $message"
-                ))
+                ) ?: return false)
                 return false
             }
 
             val body = response.body ?: run {
                 response.close()
-                updateTask(task.copy(
+                updateTask(_tasks.value[task.id]?.copy(
                     status = DownloadStatus.FAILED,
                     error = "Empty response body"
-                ))
+                ) ?: return false)
                 return false
             }
 
@@ -365,7 +400,13 @@ class FileDownloader(
 
             val startOffset = if (response.code == 206) existing else 0L
 
-            updateTask(task.copy(
+            // Publish RUNNING without resurrecting a task that was cancelled
+            // while the request was in flight (cancel() removes it from the map).
+            val running = _tasks.value[task.id] ?: run {
+                response.close()
+                return false
+            }
+            updateTask(running.copy(
                 status = DownloadStatus.RUNNING,
                 downloadedBytes = startOffset,
                 totalBytes = totalBytes
@@ -496,6 +537,18 @@ class FileDownloader(
     }
 
     private fun updateTask(task: DownloadTask) {
-        _tasks.value = _tasks.value + (task.id to task)
+        // Atomic read-modify-write: several downloads update this map
+        // concurrently from different IO coroutines, and `_tasks.value =
+        // _tasks.value + ...` could drop another task's latest progress.
+        // Only UPDATE existing tasks — never resurrect one that cancel()
+        // removed while its IO coroutine was still finishing.
+        _tasks.update { tasks ->
+            if (tasks.containsKey(task.id)) tasks + (task.id to task) else tasks
+        }
+    }
+
+    /** Insert a brand-new task (enqueue only). */
+    private fun addTask(task: DownloadTask) {
+        _tasks.update { it + (task.id to task) }
     }
 }

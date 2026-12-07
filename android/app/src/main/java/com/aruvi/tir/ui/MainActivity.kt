@@ -1,8 +1,12 @@
 package com.aruvi.tir.ui
 
+import android.content.Intent
 import android.os.Bundle
-import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -24,8 +28,12 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var authRepository: AuthRepository
 
+    // aruvi://watch/<hash> — public share link, handled once signed in.
+    private var deepLinkUrl by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        deepLinkUrl = DeepLinks.streamUrl(intent)
 
         setContent {
             TelePlayTheme {
@@ -36,10 +44,17 @@ class MainActivity : FragmentActivity() {
                     val navController = rememberNavController()
                     NavGraph(
                         navController = navController,
-                        authRepository = authRepository
+                        authRepository = authRepository,
+                        deepLinkUrl = deepLinkUrl,
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deepLinkUrl = DeepLinks.streamUrl(intent)
     }
 }
