@@ -124,11 +124,11 @@ and a slide-in menu on phones.
   </tr>
   <tr>
     <td><img src="demo-shots/recent-dark.png" alt="Recently added — dark" width="440"/></td>
-    <td><img src="demo-shots/grid-light.png" alt="Library grid — light" width="440"/></td>
+    <td><img src="demo-shots/files-grid-light.png" alt="Catalogue grid — light" width="440"/></td>
   </tr>
   <tr>
     <td align="center"><em>Recently added</em></td>
-    <td align="center"><em>Library grid, light theme</em></td>
+    <td align="center"><em>Catalogue grid, light theme</em></td>
   </tr>
 </table>
 
