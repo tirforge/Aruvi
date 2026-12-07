@@ -162,3 +162,6 @@ Not touched: `~/.hermes` (3.5 G, separate agent tooling), `opencode-proxy`.
 | Health window | 0 tracebacks, 0 errors, 0 warnings, 0 request/batch timeouts, 0 watchdog trips |
 | Bots warm at boot | 6 (up from 4; 8 jobs start, 60 s background deadline) |
 | Host cleanup | ~2 GB vcache + orphan cache, pip cache, tmp, stale SQLite/logs/pycache removed |
+| Disk tier after increase | `max_mb=18432` (18 GiB), used ~6.6 GiB; persisted totals restored 11 videos |
+| Warm-on-add | `warm_new_file_background()` wired into `bot.py` upload and `grabber.py`; 32 MiB head + tail, then whole-file warm |
+| Disk-served range (warmed window) | 7 MiB in 0.2 s, `7/7 cached`, **111 Mbps** (no Telegram RPC) |
