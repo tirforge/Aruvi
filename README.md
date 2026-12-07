@@ -31,10 +31,49 @@ aruvi/
 ## Features
 
 - Stream large media directly from your private Telegram channel to any device
-- Multi-bot parallel chunk fetching with a **RAM hot cache + disk cache** (survives restarts)
+- Multi-bot parallel chunk fetching with a **RAM hot cache + an 18 GB disk cache** (survives restarts)
+- **Warm-on-add** — new uploads/grabs are cached before the first play, and "Continue watching" warms around your saved position
 - Internet subtitle search + download (OpenSubtitles.com + keyless providers)
 - Native clients: Android app (phone + TV) and Windows/Linux desktop apps
 - Google Drive integration, thumbnails, continue-watching, folder management
+- Cinematic **dark/light** web UI (repertory-cinema design) built for phones, laptops and TVs
+
+## Web UI
+
+Aruvi's web app is designed like a repertory cinema: ink and warm paper,
+one projector-blue accent, a serif display face, and a full dark/light
+theme switch. Below are real screens from the app.
+
+<table>
+  <tr>
+    <td><img src="docs/demo-shots/home-dark.png" alt="Home — dark" width="420"/></td>
+    <td><img src="docs/demo-shots/home-light.png" alt="Home — light" width="420"/></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Home — hero, continue watching, rows (dark)</em></td>
+    <td align="center"><em>Home — the same layout in warm paper (light)</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/demo-shots/files-grid-dark.png" alt="Library grid" width="420"/></td>
+    <td><img src="docs/demo-shots/files-list-light.png" alt="Library list" width="420"/></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Library — poster grid</em></td>
+    <td align="center"><em>Library — compact list</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/demo-shots/search-light.png" alt="Search overlay" width="420"/></td>
+    <td><img src="docs/demo-shots/grab-light.png" alt="Grab search" width="420"/></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Instant search overlay</em></td>
+    <td align="center"><em>Grabber — find and import titles</em></td>
+  </tr>
+</table>
+
+The full screen-by-screen design notes and gallery live in
+[docs/ui-design.md](docs/ui-design.md). Design mockups (HTML + PNG) are in
+[docs/design](docs/design).
 
 ## How It Works — You Bring Your Own Storage
 
@@ -191,8 +230,10 @@ cp local.properties.example local.properties
   pinned `0.1.2`) — upstream's pure-python fallback is ~2000× slower, so it is
   pinned directly, not left to the `kurigram[fast]` extra
 - **RAM cache**: 300 MB/video (instant replay)
-- **Disk cache**: 8 GB total / 2 GB/video (survives restarts) — memory-mapped
+- **Disk cache**: 18 GB total / 6 GB/video, 7-day TTL (survives restarts) — memory-mapped
   C B+tree ([LMDB](https://www.lmdb.tech/), ~8× faster writes than SQLite)
+- **Warm-on-add**: new uploads/grabs warm a 32 MiB head window immediately, then fill the
+  rest of the film in the background; "Continue watching" warms around the saved position
 - **Refresh tokens rotate** — replay attacks impossible
 - **Download tokens bind to file_id** — prevents cross-user access
 
@@ -204,6 +245,7 @@ See [docs/architecture.md](docs/architecture.md) for the full simple explanation
 
 | Topic | File |
 |-------|------|
+| **Web UI design + demo screens** | [docs/ui-design.md](docs/ui-design.md) |
 | Architecture (5 min) | [docs/architecture.md](docs/architecture.md) |
 | API reference | [docs/api.md](docs/api.md) |
 | Streaming engine | [docs/streaming.md](docs/streaming.md) |
@@ -235,13 +277,19 @@ See [docs/architecture.md](docs/architecture.md) for the full simple explanation
 | `STREAM_RAM_PER_VIDEO_MB` | `300` | RAM hot cache per video |
 | `STREAM_INFLIGHT_MB` | `200` | Backpressure cap per stream |
 | `STREAM_PREFETCH_AHEAD_MB` | `192` | Prefetch ahead of playhead |
-| `DISK_CACHE_DIR` | `./data/vcache` | Disk cache location |
-| `DISK_CACHE_TTL` | `1800` | Disk expiry (s) after last activity |
+| `STREAM_START_PARALLEL` | `8` | Bots racing the first 8 MiB (fast first frame) |
+| `STREAM_PREROLL_HEAD_BYTES` | `8388608` | Hover/boot pre-roll window (8 MiB) |
+| `STREAM_NEW_WARM_HEAD_BYTES` | `33554432` | Head window warmed for a newly added film (32 MiB) |
+| `DISK_CACHE_DIR` | `./data/vcache` | Disk cache location (LMDB) |
+| `DISK_CACHE_TTL` | `604800` | Disk expiry (s) after last activity (7 days) |
+| `DISK_CACHE_MAX_BYTES` | 18 GB | Total disk tier cap |
+| `DISK_CACHE_PER_VIDEO_BYTES` | 6 GB | Per-video disk cap |
 | `OPENSUBTITLES_API_KEY` | *empty* | Enables OpenSubtitles.com |
 | `DEBUG_PASSWORD` | *empty* | For `/diag/*` endpoints |
 | `GRAB_GROUP_USERNAMES` | *empty* | Comma-separated source group usernames (see [docs/grabber.md](docs/grabber.md)) |
 | `GRAB_BOT_USERNAMES` | *empty* | Bots per group, positional (empty = auto-detect) |
 | `GRAB_SESSION_STRINGS` | *empty* | user sessions for parallel grabber fetching |
+| `GRAB_KEEP_MESSAGES` | `0` | `1` = keep search/bot messages (stops "disappearing" deletions) |
 
 Full list in `.env.example`.
 
