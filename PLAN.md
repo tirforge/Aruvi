@@ -28,9 +28,26 @@ File: `/home/ubuntu/Aruvi/backend/.env`
 | `STREAM_BATCH_SIZE` | 4 | **6** | More chunks in flight while bots are idle. Revert to 4 if "Slow batch" warnings climb. |
 | `STREAM_MEDIA_BG_INFLIGHT` | 2 | **4** | Lets the parallel pre-roll actually use 4 bots at once (background only; playback has its own budget). |
 | `TELEGRAM_WARM_PRIMARY_BOTS` | 4 | **8** | Cold bots are score-penalised, so `STREAM_START_PARALLEL=8` can only fan out across warm bots. Warming up to 8 at boot (background, 60 s deadline) makes the start parallelism real. |
+| `DISK_CACHE_MAX_BYTES` | 12884901888 (12 GiB) | **19327352832** (18 GiB) | Bigger disk tier so today's films stay resident and are served from disk across restarts. |
+| `DISK_CACHE_PER_VIDEO_BYTES` | 3221225472 (3 GiB) | **6442450944** (6 GiB) | A full 3–5 GiB film now fits, so every seek in it can be a disk read. |
+| `STREAM_NEW_WARM_HEAD_BYTES` | 8 MiB (default) | **33554432** (32 MiB) | New uploads/grabs are warmed immediately over a much larger opening window. |
 
 Unchanged on purpose: `STREAM_MEDIA_INFLIGHT=16` (8 start chunks + prefetch already use it).
-Rollback: restore the four values, `sudo systemctl restart aruvi`.
+Rollback: restore the values, `sudo systemctl restart aruvi`.
+
+### New: warm when a film is added
+
+Both write paths — Telegram `/upload` (`bot.py`) and the grabber (`grabber.py`) — call
+`warm_new_file_background()` as soon as the `File` row is committed:
+
+1. Fetch a 32 MiB head window + header + tail index into the disk tier immediately
+   (parallel, `STREAM_WARM_PARALLEL` bots, each fetching its own `Message`).
+2. Then start `start_whole_file_warm()`, which fills the rest of the film only while
+   the bots are idle (pauses at 2 live streams / memory pressure, 6 h idle stop).
+
+So the film people are most likely to open that day is already in the disk cache
+before the first play, and later seeks are disk reads too. Both steps are background
+priority and abort on real playback.
 
 ---
 

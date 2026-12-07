@@ -811,6 +811,21 @@ async def handle_file(client, message: Message):
             await db.commit()
             await db.refresh(file)
 
+        # New uploads are the most likely thing to be watched today: pull the
+        # opening window (and then the rest) into the disk cache in the
+        # background so play/seek is served from disk, not Telegram.
+        if file_type == "video" and forwarded is not None:
+            try:
+                from .streaming import warm_new_file_background
+
+                warm_new_file_background(
+                    get_settings().telegram_storage_channel_id,
+                    forwarded.id,
+                    file_info["file_size"],
+                )
+            except Exception:
+                _log.debug("bot: new-file warm skipped", exc_info=True)
+
         # Build response
         emoji = {"video": "🎬", "audio": "🎵", "document": "📄", "image": "🖼"}.get(
             file_type, "📎"

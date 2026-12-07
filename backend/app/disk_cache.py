@@ -75,14 +75,14 @@ DISK_CACHE_TTL = int(os.environ.get("DISK_CACHE_TTL", "1800"))  # 30 minutes
 # size variable in this app accepts — crashed the backend at import time.
 DISK_CACHE_MAX_BYTES = parse_byte_size(
     os.environ.get("DISK_CACHE_MAX_BYTES"),
-    8 * 1024**3,
+    18 * 1024**3,
     name="DISK_CACHE_MAX_BYTES",
-)  # 8 GB total
+)  # 18 GB total
 DISK_CACHE_PER_VIDEO_BYTES = parse_byte_size(
     os.environ.get("DISK_CACHE_PER_VIDEO_BYTES"),
-    2 * 1024**3,
+    6 * 1024**3,
     name="DISK_CACHE_PER_VIDEO_BYTES",
-)  # 2 GB per video
+)  # 6 GB per video (a full 3-5 GB film fits)
 ENABLED = os.environ.get("DISK_CACHE_ENABLED", "1") == "1"
 
 # How often a video's activity marker is rewritten. Without this every 1 MB

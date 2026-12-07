@@ -1987,6 +1987,20 @@ async def grab_selected(
             await db.refresh(file_record)
             db_file_id = file_record.id
 
+        # Newly grabbed films are likely watched today: warm the opening
+        # window (then the whole file) into the disk tier in the background.
+        if file_type == "video" and channel_msg_id:
+            try:
+                from .streaming import warm_new_file_background
+
+                warm_new_file_background(
+                    get_settings().telegram_storage_channel_id,
+                    channel_msg_id,
+                    file_size,
+                )
+            except Exception:
+                _log.debug("grabber: new-file warm skipped", exc_info=True)
+
         from .auth import create_download_token
 
         token = create_download_token(
