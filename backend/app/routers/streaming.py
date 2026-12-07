@@ -756,6 +756,49 @@ def _detect_image_mime(data: bytes) -> str:
     return kind.mime
 
 
+@router.head("/s/{public_hash}")
+@limiter.limit("6000/minute")
+async def stream_public_file_head(
+    public_hash: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """HEAD variant of the public stream.
+
+    movi-player (and browser <video>) resolves the total size with a HEAD
+    before ranged GETs. Without it the player retries the 405 and gives up with
+    a blank screen. Mirrors the authenticated HEAD's warm-on-probe behaviour.
+    """
+    result = await db.execute(select(File).where(File.public_hash == public_hash))
+    file = result.scalar_one_or_none()
+    if not file:
+        raise HTTPException(status_code=404, detail="File not found or link revoked")
+
+    try:
+        spawn_background(
+            prefetch_by_ids(settings.telegram_storage_channel_id, file.channel_message_id)
+        )
+    except Exception:
+        pass  # best-effort
+
+    mime_type = file.mime_type or "application/octet-stream"
+    disposition = (
+        "inline"
+        if ("video/" in mime_type or "audio/" in mime_type or "image/" in mime_type)
+        else "attachment"
+    )
+    headers = {
+        "Content-Type": mime_type,
+        "Content-Disposition": content_disposition(disposition, file.file_name),
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, max-age=300",
+        "Content-Length": str(file.file_size),
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length, Content-Type",
+    }
+    return Response(status_code=200, content=b"", headers=headers)
+
+
 @router.get("/s/{public_hash}")
 # A 2 GB film at 8 MiB ranges is ~256 requests; demo viewers often share one
 # NAT IP, so 600/min would 429 a handful of simultaneous plays (and VLC seeks).
