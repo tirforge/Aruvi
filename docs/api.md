@@ -101,7 +101,7 @@ plus copy-invite / copy-direct actions. The raw `.../s/{hash}` URL remains the
 VLC/download endpoint; revoking the share (`DELETE /files/{id}/share`) kills
 all three.
 
-**Range behavior:** single range → `206 Partial Content`; multi-range → coalesced into one; open-ended (`bytes=100-`) and suffix (`bytes=-500`) supported; zero-byte files → plain `200`.
+**Range behavior:** single range → `206 Partial Content`; multi-range → coalesced into one; open-ended (`bytes=100-`) and suffix (`bytes=-500`) supported; zero-byte files → plain `200`. Both the authenticated and public stream routes answer `HEAD` with `Content-Length` and `Accept-Ranges: bytes`, which the web player probes before ranged playback.
 
 ---
 
