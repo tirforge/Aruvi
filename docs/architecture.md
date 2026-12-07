@@ -74,9 +74,21 @@ They all connect to the same storage channel. Round-robin load balancing.
 | Layer | Size | Speed | Persists? |
 |-------|------|-------|-----------|
 | **RAM (Hot)** | 300 MB per video (`STREAM_RAM_PER_VIDEO_MB`) | ~Memory speed | ❌ Lost on restart |
-| **Disk (Cold)** | 8 GB total / 2 GB per video | ~SSD speed | ✅ 30 min after last use |
+| **Disk (Cold)** | 18 GB total / 6 GB per video (`DISK_CACHE_*`) | ~SSD speed | ✅ 7 days after last use |
 
 **Prefetcher:** While you watch, we silently download the next ~192 MB ahead of you — so seeking is instant.
+
+**Warm-on-add:** the moment a film is uploaded or grabbed, Aruvi pulls a 32 MiB
+head window (+ container header and tail index) into the disk tier, then fills
+the rest of the film in the background. New content is the most likely thing
+to be watched that day, so the first play and early seeks are disk reads. The
+same pre-roll runs on hover, on boot, and around the saved position for
+"Continue watching" — all at background priority, aborting as soon as a real
+viewer needs the bots.
+
+**Restart memory:** aggregate cache totals (`stats:total`, per-video sizes) are
+persisted in the same LMDB transaction as each chunk, so a boot restores the
+cache index in O(videos) instead of scanning every chunk.
 
 ---
 
@@ -138,10 +150,15 @@ Streaming requests skip JWT entirely — they use the 30-day download token in t
 | `STREAM_MAX_CONCURRENT` | 4 | Worker semaphore per stream |
 | `STREAM_PREFETCH_AHEAD_MB` | 192 | How far ahead to prefetch |
 | `STREAM_BATCH_SIZE` | 10 | Chunks per `stream_media` batch |
-| `DISK_CACHE_DIR` | `./data/vcache` | Disk tier location |
-| `DISK_CACHE_TTL` | 1800 s | Entry expires 30 min after last activity |
-| `DISK_CACHE_MAX_BYTES` | 8 GB | Total disk tier cap |
-| `DISK_CACHE_PER_VIDEO_BYTES` | 2 GB | Per-video disk cap |
+| `STREAM_START_PARALLEL` | 8 | Bots racing the player's first 8 MiB |
+| `STREAM_START_HEDGE` | 2 | Hedge runners for the first chunk only |
+| `STREAM_PREROLL_HEAD_BYTES` | 8388608 | Hover/boot pre-roll window (8 MiB) |
+| `STREAM_NEW_WARM_HEAD_BYTES` | 33554432 | Head window warmed for a new upload/grab (32 MiB) |
+| `STREAM_WARM_PARALLEL` | 4 | Workers used by hover/resume/new-file warm |
+| `DISK_CACHE_DIR` | `./data/vcache` | Disk tier location (LMDB) |
+| `DISK_CACHE_TTL` | 604800 s | Entry expires 7 days after last activity |
+| `DISK_CACHE_MAX_BYTES` | 18 GB | Total disk tier cap |
+| `DISK_CACHE_PER_VIDEO_BYTES` | 6 GB | Per-video disk cap |
 | `DISK_CACHE_ENABLED` | 1 | Set 0 to disable disk tier |
 
 ### Telegram Pool

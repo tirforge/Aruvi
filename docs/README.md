@@ -4,6 +4,7 @@
 
 | Topic | File |
 |-------|------|
+| **Web UI design + demo screens** | [ui-design.md](ui-design.md) |
 | **How it works (5 min read)** | [architecture.md](architecture.md) |
 | **API endpoint reference** | [api.md](api.md) |
 | **Streaming engine** | [streaming.md](streaming.md) |
@@ -21,7 +22,8 @@
 
 - **11 bots** download chunks in parallel
 - **RAM cache** (300 MB/video) = instant replay
-- **Disk cache** (8 GB) = survives restarts
+- **Disk cache** (18 GB total / 6 GB per video, 7-day TTL) = survives restarts
+- **Warm-on-add** = new uploads/grabs are cached before the first play; resume warms around your saved position
 - **Prefetcher** keeps ~192 MB ahead of the playhead
 - **Refresh tokens rotate** = replay attacks impossible
 - **Daily re-clone at 3:30 AM** = push before then or lose changes
@@ -42,7 +44,11 @@
 
 ## Live Preview
 
-Web app: **http://localhost:7680** (your own deployment)
+Web app: **http://localhost:7680** (your own deployment) · live instance:
+**https://movie.aaruvi.space**
+
+UI screenshots and the design language are documented in
+[ui-design.md](ui-design.md); mockups are in [design/](design/).
 
 ---
 

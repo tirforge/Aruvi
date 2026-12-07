@@ -29,7 +29,9 @@ Key layout
 
 ``meta`` mirrors ``chunks`` so ``used_bytes()`` and the per-video / global caps
 are an in-memory sum of 8-byte values instead of a walk over payloads. The
-whole index (8k entries for the default 8 GB cap) is rebuilt on open.
+aggregate totals are persisted in the same transaction as each chunk, so a
+restart restores the index in O(videos); a one-time full scan rebuilds them for
+a cache written by an older version.
 
 A video expires DISK_CACHE_TTL seconds after its last *use* (not since-write).
 When the global cap is hit, the least-recently-active whole video is evicted;
@@ -39,7 +41,7 @@ is purged on open so an upgraded deployment does not leak it.
 
 Set ``DISK_CACHE_ENABLED=0`` to make every method a no-op. The LMDB map starts
 small and doubles on demand up to ``2 x DISK_CACHE_MAX_BYTES`` (override with
-``DISK_CACHE_MAP_BYTES``), so a fresh cache does not reserve the full 8 GB.
+``DISK_CACHE_MAP_BYTES``), so a fresh cache does not reserve the full 18 GB.
 """
 
 import logging
@@ -69,7 +71,7 @@ if not logger.handlers:
     logger.propagate = False
 
 CACHE_DIR = Path(os.environ.get("DISK_CACHE_DIR", "./data/vcache"))
-DISK_CACHE_TTL = int(os.environ.get("DISK_CACHE_TTL", "1800"))  # 30 minutes
+DISK_CACHE_TTL = int(os.environ.get("DISK_CACHE_TTL", "604800"))  # 7 days
 # Byte limits accept human units ("8G", "2Gi", "1.5TB", "8589934592"). These
 # used to be plain int(), so DISK_CACHE_MAX_BYTES=8G — the form every other
 # size variable in this app accepts — crashed the backend at import time.

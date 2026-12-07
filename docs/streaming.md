@@ -14,7 +14,7 @@ Streaming a 2 GB movie from Telegram is slow. We can't make the user wait 30 sec
               ┌───────────────┴───────────────┐
               ▼                               ▼
         ┌─────────────┐                   ┌─────────────┐
-        │  RAM Cache  │  (300 MB/video)   │  Disk Cache │  (8 GB total)
+        │  RAM Cache  │  (300 MB/video)   │  Disk Cache │  (18 GB total)
         │  (Instant)  │                   │  (Fast SSD) │
         └─────────────┘                   └─────────────┘
               │                               │
@@ -34,8 +34,37 @@ Streaming a 2 GB movie from Telegram is slow. We can't make the user wait 30 sec
 | Tier | When | Speed |
 |------|------|-------|
 | **RAM Hit** | Rewatching recent video | ~0 ms (memory copy) |
-| **Disk Hit** | Watched yesterday | ~5-10 ms (local SSD) |
+| **Disk Hit** | Watched yesterday / warmed before play | ~5-10 ms (local SSD) |
 | **Telegram Fetch** | First time / cold | ~2-15 s (network) |
+
+A warmed 7 MiB window has been measured at **0.2 s / ~111 Mbps** with
+`7/7 cached` and zero Telegram RPCs — that is the disk tier doing the delivery.
+
+---
+
+## Warm Before the First Byte
+
+Cold-start work is moved off the play path wherever possible:
+
+| Trigger | What is warmed | Default |
+|---|---|---|
+| New upload / grab | 32 MiB head + header + tail, then the whole file in the background | `STREAM_NEW_WARM_HEAD_BYTES=33554432` |
+| Hover / focus / touch on a card | First 8 MiB range | `STREAM_PREROLL_HEAD_BYTES=8388608` |
+| Boot | Most recent / most recently resumed films | `STREAM_PREROLL_STARTUP_COUNT=3` |
+| "Continue watching" click | ~8 MiB window around the saved byte offset + header/tail | `STREAM_RESUME_WARM_CHUNKS=8` |
+| Play | 8 bots race the first 8 MiB, 2 hedge runners on chunk 0 | `STREAM_START_PARALLEL=8`, `STREAM_START_HEDGE=2` |
+
+All warm paths:
+
+- skip chunks already on disk,
+- use `STREAM_WARM_PARALLEL` workers, each with **its own bot and its own
+  `Message`** (Telegram file references are account-bound),
+- run at background priority (`STREAM_MEDIA_BG_INFLIGHT`) and abort/pause the
+  moment a real playback stream appears.
+
+The whole-file warmer continues after the head is warm, but only while bots are
+idle (pauses at 2 concurrent streams or memory pressure, stops after 6 h idle).
+Once it finishes, any seek in that film is a disk read.
 
 ---
 
@@ -59,7 +88,7 @@ CHUNK_SIZE = 1 MB (fixed, matches Telegram's API granularity)
 
 A 2 GB movie = 2048 chunks
 RAM tier holds last ~300 chunks   (300 MB window behind playhead)
-Disk tier holds up to 2048 chunks (whole movie, 2 GB cap)
+Disk tier holds the whole movie   (18 GB total, 6 GB per-video cap)
 Prefetch keeps ~192 chunks ahead of playhead
 In-flight budget: 200 MB → at most 200 unbacklogged chunk requests
 ```
@@ -125,18 +154,26 @@ GET /api/stream/42?token=...  Range: bytes=1048576-3145727
 
 ## Disk Write Pipeline (Never Block the Event Loop)
 
+The disk tier is **LMDB** (memory-mapped C B+tree), not a file-per-chunk
+directory. Each chunk is one atomic write transaction:
+
 ```
-Worker thread (diskw-1..4)          Event Loop
+Worker thread (asyncio.to_thread)      Event Loop
      │                                  │
-     ├── write chunk to temp file ─────▶│
-     │                                  │
-     ├── os.replace(tmp, final) ──────▶│ (atomic)
-     │                                  │
-     └── single fsync(fd) ────────────▶│ (on slot complete)
+     ├── txn.put(chunk, data) ─────────▶│  (memcpy into the map)
+     ├── txn.put(meta, size)  ─────────▶│  (same transaction)
+     ├── stats:total += n bytes ───────▶│  (same transaction)
+     └── vsize:<chat>:<msg> += n ──────▶│
 ```
 
-- 4 worker threads, max 96 pending writes
-- Slow SATA never stalls streaming
+- One transaction per chunk; readers never see a half-written value.
+- Aggregate totals are written in that same transaction, so restarts restore
+  used bytes and per-video sizes in **O(videos)** instead of scanning every
+  chunk (a one-time full scan rebuilds and rewrites them for an old cache).
+- The LMDB map grows on demand up to `2 × DISK_CACHE_MAX_BYTES`; the file only
+  occupies what is actually written.
+- Eviction is LRU by last use + TTL, with a per-video cap (`6 GB`) and a global
+  cap (`18 GB`). Deleting chunks updates the persisted totals atomically.
 
 ---
 

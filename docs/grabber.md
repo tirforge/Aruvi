@@ -181,15 +181,52 @@ In the app: `Movies → Search "test"` — results should appear within seconds.
 
 To add a new group later: append its username to `GRAB_GROUP_USERNAMES` (and matching bot entry), restart.
 
-## 6. Keep messages (avoid admin suspicion)
+## 6. Keep messages (avoid "disappearing" deletions)
 
-By default the grabber deletes its search messages after collecting replies — this keeps groups clean but shows `This message was deleted` in Telegram, which can look suspicious to admins.
+There are **two different things** that can make a message disappear:
 
-To **keep messages visible** (so admins see normal queries, not deletions):
+1. **Aruvi deleting its own messages** — by default the grabber deletes the
+   search prompt and the bot result messages after collecting the replies.
+   This keeps groups clean but shows `This message was deleted`, which can look
+   suspicious to admins.
+2. **Telegram auto-delete (disappearing messages)** — a per-chat timer set by a
+   group admin. Aruvi cannot change it unless one of its accounts is an admin
+   in that group.
+
+To keep Aruvi's messages visible, set:
 
 ```bash
 # in .env
 GRAB_KEEP_MESSAGES=1
 ```
 
-Then `docker compose restart` or `python run.py` restart. Messages will stay in the groups (each search stays as a normal message). **Trade-off:** groups will get spammed with search queries — use only if admin suspicion is a bigger concern than spam.
+Then restart (`docker compose restart` or `python run.py`). The search message
+and bot replies stay in the group as normal messages. **Trade-off:** groups
+will accumulate search queries instead of showing deletions.
+
+> The live deployment runs with `GRAB_KEEP_MESSAGES=1`.
+>
+> If messages still vanish, check the chat's own auto-delete timer:
+> group info → **Edit → Auto-delete messages**. Setting it to **Off** requires
+> a group-admin account; the grabber's user session is only a member/restricted
+> in most source groups.
+
+---
+
+## 7. After a successful grab — warm-on-add
+
+A newly grabbed film is the most likely thing to be watched that day, so the
+import path automatically warms it into the disk cache:
+
+1. `warm_new_file_background()` runs as soon as the `File` row is committed.
+2. A **32 MiB head window** (+ container header + tail index) is fetched in
+   parallel into the disk tier (`STREAM_NEW_WARM_HEAD_BYTES`).
+3. The **whole-file warmer** then fills the rest while the bots are idle
+   (pauses at 2 concurrent streams or memory pressure).
+
+The same path runs for direct Telegram uploads (`/upload` in `bot.py`). No
+configuration is required; tune the head size with
+`STREAM_NEW_WARM_HEAD_BYTES` and disable whole-file warming with
+`STREAM_WHOLE_WARM=0`.
+
+---

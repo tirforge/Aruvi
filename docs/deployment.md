@@ -160,9 +160,16 @@ grep -E "Client.*start|FLOOD_WAIT|AuthKey|FILE_REFERENCE" grabber.log
 | `STREAM_PREFETCH_CONCURRENCY` | 3 | Bots used for prefetch |
 | `STREAM_INFLIGHT_MB` | 200 | Unbacklogged data cap per stream |
 | `STREAM_RAM_PER_VIDEO_MB` | 300 | RAM hot cache per video |
-| `DISK_CACHE_TTL` | 1800 | Seconds a cache dir lives after last use |
-| `DISK_CACHE_MAX_BYTES` | 8 GB | Total disk tier cap |
-| `DISK_CACHE_PER_VIDEO_BYTES` | 2 GB | Per-video disk cap |
+| `STREAM_START_PARALLEL` | 8 | Bots racing the first 8 MiB of a play |
+| `STREAM_START_HEDGE` | 2 | Extra hedge runners for the first chunk |
+| `STREAM_PREROLL_HEAD_BYTES` | 8388608 | Hover/boot pre-roll window |
+| `STREAM_NEW_WARM_HEAD_BYTES` | 33554432 | Head window warmed for a new upload/grab |
+| `STREAM_WARM_PARALLEL` | 4 | Workers used by warm paths |
+| `TELEGRAM_WARM_PRIMARY_BOTS` | 8 | Media sessions warmed at boot |
+| `DISK_CACHE_TTL` | 604800 | Seconds a cache entry lives after last use (7 days) |
+| `DISK_CACHE_MAX_BYTES` | 18 GB | Total disk tier cap |
+| `DISK_CACHE_PER_VIDEO_BYTES` | 6 GB | Per-video disk cap |
+| `GRAB_KEEP_MESSAGES` | 0 | `1` = keep grab search/bot messages (no deletions) |
 
 Raise `TELEGRAM_CLIENT_CONCURRENCY` for more parallel chunk fetches; watch for `Batch ... timed out` and RAM.
 
