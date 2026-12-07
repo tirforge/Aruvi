@@ -69,6 +69,12 @@ viewModel: HomeViewModel = hiltViewModel()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        // The observer only receives FUTURE events. When this screen is
+        // composed while the activity is already RESUMED (e.g. navigating back
+        // to Home), ON_RESUME has already fired, so start refreshing now.
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            viewModel.startAutoRefresh()
+        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }

@@ -135,7 +135,7 @@ fun MobileProfileScreen(
         Spacer(modifier = Modifier.weight(1f))
         
         Text(
-            text = "Version 1.0.0",
+            text = "Version ${com.aruvi.tir.BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.labelSmall,
             color = MobileTextSecondary,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(16.dp)

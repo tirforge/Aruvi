@@ -36,6 +36,9 @@ import com.aruvi.tir.service.AudioPlaybackService
 import com.google.android.gms.cast.framework.CastContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -338,6 +341,14 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
     private var progressSaveJob: kotlinx.coroutines.Job? = null
     private var controlHideJob: kotlinx.coroutines.Job? = null
     private var seekIndicatorJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Scope for the final watch-progress save. [viewModelScope] is cancelled
+     * before [onCleared] runs, so a save launched there from onCleared never
+     * executes. This scope outlives the ViewModel just long enough for the
+     * last network write to land.
+     */
+    private val finalSaveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var resumePosition: Long = savedStateHandle.get<Long>("startPosition") ?: 0L
     private var consecutiveSeekCount: Int = 0
     private var lastSeekTime: Long = 0L
@@ -1647,7 +1658,10 @@ while (isActive) {
         if (currentFileId <= 0) return
 
         progressSaveJob?.cancel()
-        progressSaveJob = viewModelScope.launch {
+        // Saved through a scope that is NOT tied to viewModelScope: onCleared()
+        // calls saveProgress() after viewModelScope has already been cancelled,
+        // so launching there silently dropped the final resume position.
+        progressSaveJob = finalSaveScope.launch {
             filesRepository.updateWatchProgress(
                 fileId = currentFileId,
                 position = position,
@@ -1695,10 +1709,19 @@ while (isActive) {
         }
         isBackgroundAudioActive = true
         val intent = Intent(context, AudioPlaybackService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
+        // Android 12+ throws ForegroundServiceStartNotAllowedException when a
+        // foreground service is started from the background. Leaving the player
+        // is exactly that case, so fall back to pausing instead of crashing.
+        val started = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }.isSuccess
+        if (!started) {
+            isBackgroundAudioActive = false
+            runCatching { exoPlayer.pause() }
         }
     }
 

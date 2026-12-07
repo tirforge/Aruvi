@@ -40,6 +40,11 @@ private val downloader: FileDownloader,
     val state: StateFlow<GrabUiState> = _state.asStateFlow()
     private var searchJob: Job? = null
     private var grabJob: Job? = null
+    // The query the visible results belong to. Using the live text field value
+    // when the user taps a result could send a DIFFERENT query than the one
+    // those rows came from (user edited the box after searching), grabbing the
+    // wrong movie or failing the name check server-side.
+    private var resultsQuery: String = ""
 
     init { loadServerUrl() }
 
@@ -73,6 +78,7 @@ fun search() {
             if (resp.isSuccessful) {
                 val body = resp.body()
                 if (body != null) {
+                    resultsQuery = q
                     _state.value = _state.value.copy(
                         results = body.results, isSearching = false, hasSearched = true
                     )
@@ -106,7 +112,7 @@ fun search() {
         grabJob = viewModelScope.launch {
             try {
                 val resp = api.grabSelect(GrabSelectRequest(
-                    query = _state.value.query,
+                    query = resultsQuery.ifBlank { _state.value.query },
                     row = item.row,
                     col = item.col,
                     msgId = item.msgId,
@@ -136,7 +142,14 @@ fun clearGrabResult() { _state.value = _state.value.copy(grabResult = null) }
 fun clearError() { _state.value = _state.value.copy(error = null) }
 
 fun download(result: GrabSelectResponse) {
-downloader.enqueue(result.id ?: 0, result.name, result.streamUrl, "video/*")
+    // The backend normally returns an absolute URL, but tolerate a relative
+    // path so a config change can't make OkHttp fail with "no host".
+    val url = if (result.streamUrl.startsWith("/")) {
+        _state.value.serverUrl.trimEnd('/') + result.streamUrl
+    } else {
+        result.streamUrl
+    }
+    downloader.enqueue(result.id ?: 0, result.name, url, "video/*")
 }
 
 }

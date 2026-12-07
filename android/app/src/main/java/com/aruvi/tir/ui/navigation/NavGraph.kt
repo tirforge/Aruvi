@@ -6,8 +6,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -31,11 +35,21 @@ import com.aruvi.tir.ui.mobile.grab.MobileGrabScreen
 @Composable
 fun NavGraph(
     navController: NavHostController,
-    authRepository: AuthRepository
+    authRepository: AuthRepository,
+    deepLinkUrl: String? = null,
 ) {
     val isLoggedIn by authRepository.isLoggedIn.collectAsState(initial = false)
     
     val startDestination = if (isLoggedIn) Screen.Home.route else Screen.Login.route
+
+    // Open a shared aruvi://watch/<hash> stream once signed in, once per link.
+    var consumedDeepLink by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(deepLinkUrl, isLoggedIn) {
+        val link = deepLinkUrl ?: return@LaunchedEffect
+        if (!isLoggedIn || consumedDeepLink == link) return@LaunchedEffect
+        consumedDeepLink = link
+        navController.navigate(Screen.Player.createRoute(0, 0L, link))
+    }
 
     NavHost(
         navController = navController,

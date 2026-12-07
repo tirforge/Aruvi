@@ -248,6 +248,8 @@ class DetailsViewModel @Inject constructor(
                                 val progress = if (task.totalBytes > 0)
                                     (task.downloadedBytes * 100 / task.totalBytes).toInt()
                                 else 0
+                                val terminalFailure = task.status == DownloadStatus.FAILED ||
+                                    task.status == DownloadStatus.CANCELLED
                                 _uiState.value = _uiState.value.copy(
                                     downloadStatus = when (task.status) {
                                         DownloadStatus.RUNNING -> DownloadManager.STATUS_RUNNING
@@ -257,6 +259,12 @@ class DetailsViewModel @Inject constructor(
                                         DownloadStatus.FAILED -> DownloadManager.STATUS_FAILED
                                         DownloadStatus.CANCELLED -> null
                                     },
+                                    // Allow retrying from this screen after a
+                                    // failure/cancel; downloadStarted otherwise
+                                    // stays true forever and startDownload()
+                                    // early-returns on the next tap.
+                                    downloadStarted = if (terminalFailure) false else _uiState.value.downloadStarted,
+                                    downloadId = if (terminalFailure) null else _uiState.value.downloadId,
                                     downloadProgress = progress,
                                     downloadedBytes = task.downloadedBytes,
                                     totalBytes = task.totalBytes,

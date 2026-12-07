@@ -9,9 +9,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aruvi.tir.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -55,6 +59,7 @@ class SettingsRepository @Inject constructor(
         val url = context.settingsDataStore.data.first()[PreferencesKeys.SERVER_URL]
             ?: BuildConfig.DEFAULT_SERVER_URL.ifBlank { "http://localhost:7680" }
         serverUrlCache.set(url)
+        serverUrlPrimed = true
         return url
     }
 
@@ -65,6 +70,22 @@ class SettingsRepository @Inject constructor(
     private val serverUrlCache = java.util.concurrent.atomic.AtomicReference(
         BuildConfig.DEFAULT_SERVER_URL.ifBlank { "http://localhost:7680" }
     )
+
+    @Volatile
+    private var serverUrlPrimed = false
+
+    init {
+        // Seed the cache from the persisted URL off the main thread. Without
+        // this, a cold start with a saved session (no Login screen, so no
+        // getServerUrl() call) left the interceptor pointing every request at
+        // the build default until some later screen happened to read settings.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { getServerUrl() }
+        }
+    }
+
+    /** True once the persisted URL has been read into the in-memory cache. */
+    fun isServerUrlPrimed(): Boolean = serverUrlPrimed
 
     /**
      * Last-known server URL without any IO — safe to call from an interceptor.
@@ -83,21 +104,26 @@ class SettingsRepository @Inject constructor(
      * with a confusing connection error at login.
      */
     fun normalizeServerUrl(input: String): String {
-        val trimmed = input.trim().trimEnd('/')
-        if (trimmed.isEmpty()) return trimmed
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return ""
+        // Reject a scheme typed without a host ("http:", "https", ...) before
+        // prefixing, otherwise "http:" becomes the bogus "http://http:".
+        val bareScheme = trimmed.lowercase().removeSuffix("//").removeSuffix(":").removeSuffix("/")
+        if (bareScheme == "http" || bareScheme == "https") return ""
         val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
             trimmed
         } else {
             "http://$trimmed"
         }
-        // Reject bare schemes / empty hosts (e.g. "http://") so callers never
+        // Strip trailing slashes only AFTER the scheme is attached: trimming
+        // "http://" first left "http:" and turned it into "http://http:".
+        val normalized = withScheme.trimEnd('/')
+        // Reject bare schemes (e.g. "http:" / "https:") so callers never
         // persist an origin-less URL that would send tokens to the wrong host.
-        if (withScheme.equals("http://", ignoreCase = true) ||
-            withScheme.equals("https://", ignoreCase = true)
-        ) {
+        if (normalized == "http:" || normalized == "https:") {
             return ""
         }
-        return withScheme
+        return normalized
     }
 
     /**
@@ -109,6 +135,7 @@ class SettingsRepository @Inject constructor(
             prefs[PreferencesKeys.SERVER_URL] = normalized
         }
         serverUrlCache.set(normalized)
+        serverUrlPrimed = true
     }
 
     /**

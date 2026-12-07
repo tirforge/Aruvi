@@ -58,9 +58,22 @@ object Grab : BottomNavItem("grab", "Movies", Icons.Filled.Movie, Icons.Outlined
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MobileScaffold(
-startDestination: String = "dashboard" // Changed default to dashboard wrapper
+startDestination: String = "dashboard", // Changed default to dashboard wrapper
+isLoggedIn: Boolean = true,
+deepLinkUrl: String? = null,
 ) {
 val rootNavController = rememberNavController()
+
+// A shared aruvi://watch/<hash> link opens the public stream in the player.
+// If the viewer is signed out, wait for login instead of stacking the player
+// underneath the login screen. Consumed once per distinct link.
+var consumedDeepLink by remember { mutableStateOf<String?>(null) }
+LaunchedEffect(deepLinkUrl, isLoggedIn) {
+    val link = deepLinkUrl ?: return@LaunchedEffect
+    if (!isLoggedIn || consumedDeepLink == link) return@LaunchedEffect
+    consumedDeepLink = link
+    rootNavController.navigate(Screen.Player.createRoute(0, 0L, link))
+}
 
 NavHost(
 navController = rootNavController,

@@ -38,6 +38,8 @@ class TvGrabViewModel @Inject constructor(
     val state: StateFlow<TvGrabUiState> = _state.asStateFlow()
     private var searchJob: Job? = null
     private var grabJob: Job? = null
+    // Query that produced the currently visible results (see GrabViewModel).
+    private var resultsQuery: String = ""
 
     init { loadServerUrl() }
 
@@ -66,6 +68,7 @@ fun search() {
             if (resp.isSuccessful) {
                 val body = resp.body()
                 if (body != null) {
+                    resultsQuery = q
                     _state.value = _state.value.copy(
                         results = body.results, isSearching = false, hasSearched = true
                     )
@@ -99,7 +102,7 @@ fun search() {
         grabJob = viewModelScope.launch {
             try {
                 val resp = api.grabSelect(GrabSelectRequest(
-                    query = _state.value.query,
+                    query = resultsQuery.ifBlank { _state.value.query },
                     row = item.row,
                     col = item.col,
                     msgId = item.msgId,

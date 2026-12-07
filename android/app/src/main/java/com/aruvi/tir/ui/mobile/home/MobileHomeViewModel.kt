@@ -348,9 +348,15 @@ class MobileHomeViewModel @Inject constructor(
         }
     }
     
-    fun logout() {
+    fun logout(onComplete: () -> Unit) {
         viewModelScope.launch {
-            authRepository.clearAuth()
+            // Use logout() (not clearAuth()) so the server-side token is
+            // revoked too. clearAuth() only wipes local state, leaving the
+            // refresh token valid on the server after the user logs out.
+            // Navigate only AFTER it completes: the ViewModel is cleared when
+            // we leave this screen, which would cancel the in-flight request.
+            authRepository.logout()
+            onComplete()
         }
     }
 

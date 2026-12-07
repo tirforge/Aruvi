@@ -86,7 +86,9 @@ class SearchViewModel @Inject constructor(
             } else {
                 _uiState.value = _uiState.value.copy(
                     results = emptyList(),
-                    hasSearched = false
+                    hasSearched = false,
+                    isSearching = false,
+                    error = null
                 )
             }
         }
@@ -124,7 +126,9 @@ class SearchViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(
             query = "",
             results = emptyList(),
-            hasSearched = false
+            hasSearched = false,
+            isSearching = false,
+            error = null
         )
     }
 
