@@ -2,6 +2,7 @@ package com.aruvi.tir.data.repository
 
 import com.aruvi.tir.data.api.TelePlayApi
 import com.aruvi.tir.data.model.*
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -12,6 +13,17 @@ import javax.inject.Singleton
 class FilesRepository @Inject constructor(
     private val api: TelePlayApi
 ) {
+
+    /**
+     * Small in-memory cache of individual files. The TV flow fetches the same
+     * file on the Details screen and again on the Player screen; serving the
+     * second lookup from memory removes a full network round-trip before
+     * playback starts. Entries are invalidated on update/delete.
+     */
+    private val fileCache = ConcurrentHashMap<Int, FileItem>()
+
+    /** Returns a previously loaded file, if still cached. */
+    fun getCachedFile(fileId: Int): FileItem? = fileCache[fileId]
 
     /**
      * Get paginated list of files.
@@ -45,11 +57,17 @@ class FilesRepository @Inject constructor(
      * Get a single file by ID.
      */
     suspend fun getFile(fileId: Int): Result<FileItem> {
+        fileCache[fileId]?.let { return Result.success(it) }
         return try {
             val response = api.getFile(fileId)
             if (response.isSuccessful) {
                 val body = response.body()
-                if (body != null) Result.success(body) else Result.failure(Exception("Empty response from server"))
+                if (body != null) {
+                    fileCache[fileId] = body
+                    Result.success(body)
+                } else {
+                    Result.failure(Exception("Empty response from server"))
+                }
             } else {
                 Result.failure(Exception("File not found"))
             }
@@ -87,7 +105,12 @@ class FilesRepository @Inject constructor(
             val response = api.updateFile(fileId, update)
             if (response.isSuccessful) {
                 val body = response.body()
-                if (body != null) Result.success(body) else Result.failure(Exception("Empty response from server"))
+                if (body != null) {
+                    fileCache[fileId] = body
+                    Result.success(body)
+                } else {
+                    Result.failure(Exception("Empty response from server"))
+                }
             } else {
                 Result.failure(Exception("Failed to update file"))
             }
@@ -105,6 +128,7 @@ class FilesRepository @Inject constructor(
         return try {
             val response = api.deleteFile(fileId)
             if (response.isSuccessful) {
+                fileCache.remove(fileId)
                 Result.success(Unit)
             } else {
                 Result.failure(Exception("Failed to delete file"))

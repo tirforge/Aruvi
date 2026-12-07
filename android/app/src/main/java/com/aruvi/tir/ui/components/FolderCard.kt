@@ -32,7 +32,7 @@ fun FolderCard(
         onClick = onClick,
         modifier = modifier
             .width(180.dp)
-            .height(120.dp),
+            .height(150.dp),
         cornerRadius = 16.dp,
         focusScale = 1.08f
     ) { isFocused ->
@@ -52,7 +52,7 @@ fun FolderCard(
                         )
                     )
                 )
-                .padding(16.dp)
+                .padding(12.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -62,11 +62,11 @@ fun FolderCard(
                 Icon(
                     imageVector = if (isFocused) Icons.Default.FolderOpen else Icons.Default.Folder,
                     contentDescription = folder.name,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(40.dp),
                     tint = if (isFocused) TVSecondary else TVTextSecondary
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = folder.name,
@@ -74,7 +74,7 @@ fun FolderCard(
                     color = TVTextPrimary,
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = if (isFocused) Modifier.basicMarquee() else Modifier
                 )
 
@@ -131,7 +131,7 @@ fun FolderListItem(
                     color = TVTextPrimary,
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = if (isFocused) Modifier.basicMarquee() else Modifier
                 )
                 folder.fileCount?.let { count ->

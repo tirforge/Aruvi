@@ -36,7 +36,6 @@ import com.google.android.gms.cast.framework.CastContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -936,125 +935,154 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
                 return@launch
             }
 
-            val fileResult = filesRepository.getFile(currentFileId)
-            fileResult.fold(
-                onSuccess = { file ->
-                    _uiState.value = _uiState.value.copy(
-                        file = file,
-                        isAudioFile = file.isAudio
-                    )
+            // The file lookup usually hits the in-memory repository cache (the
+            // Details screen already fetched it). Progress + server URL are
+            // independent network/disk calls, so run them alongside the file
+            // lookup instead of one-after-another before playback can start.
+            kotlinx.coroutines.coroutineScope {
+                val fileDeferred = async { filesRepository.getFile(currentFileId) }
+                val progressDeferred = if (resumePosition <= 0) {
+                    async { filesRepository.getWatchProgress(currentFileId) }
+                } else {
+                    null
+                }
+                val serverUrlDeferred = async {
+                    settingsRepository.getServerUrl().trimEnd('/')
+                }
 
-                    if (file.isAudio && file.folderId != null) {
-                        filesRepository.getFiles(
-                            folderId = file.folderId,
-                            page = 1,
-                            perPage = 100,
-                            fileType = "audio"
-                        ).onSuccess { response ->
-                            val audioFiles = response.items.sortedBy { it.fileName }
-                            val index = audioFiles.indexOfFirst { it.id == currentFileId }
-                            _uiState.value = _uiState.value.copy(
-                                folderAudioFiles = audioFiles,
-                                currentAudioIndex = index
-                            )
+                val fileResult = fileDeferred.await()
+                fileResult.fold(
+                    onSuccess = { file ->
+                        _uiState.value = _uiState.value.copy(
+                            file = file,
+                            isAudioFile = file.isAudio
+                        )
+
+                        // Load the audio playlist in the background — it is not
+                        // needed to start playback.
+                        if (file.isAudio && file.folderId != null) {
+                            launch {
+                                filesRepository.getFiles(
+                                    folderId = file.folderId,
+                                    page = 1,
+                                    perPage = 100,
+                                    fileType = "audio"
+                                ).onSuccess { response ->
+                                    val audioFiles = response.items.sortedBy { it.fileName }
+                                    val index = audioFiles.indexOfFirst { it.id == currentFileId }
+                                    _uiState.value = _uiState.value.copy(
+                                        folderAudioFiles = audioFiles,
+                                        currentAudioIndex = index
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    if (resumePosition <= 0) {
-                        filesRepository.getWatchProgress(currentFileId).onSuccess { progress ->
+                        progressDeferred?.await()?.onSuccess { progress ->
                             progress?.let {
                                 resumePosition = it.position.toLong() * 1000L
                             }
                         }
-                    }
 
-                    // File existence checks + MediaStore queries are disk /
-                    // provider round-trips — keep them off the main thread.
-                    val localUri: Uri? = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val downloadsDir = if (Build.VERSION.SDK_INT < 29) {
-                        Environment.getExternalStoragePublicDirectory(
-                            Environment.DIRECTORY_DOWNLOADS
-                        )
-                    } else {
-                        null
-                    }
-                    var foundUri: Uri? = null
-                    val legacyFile = downloadsDir?.let { File(it, file.fileName) }
-                    if (legacyFile != null && legacyFile.exists() && legacyFile.length() > 0) {
-                        foundUri = Uri.fromFile(legacyFile)
-                    } else if (Build.VERSION.SDK_INT >= 29) {
-                        // Scoped storage: downloads are stored as MediaStore.Downloads rows,
-                        // not raw files at the public Downloads path.
-                        val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
-                        val selectionArgs = arrayOf(file.fileName)
-                        context.contentResolver.query(
-                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                            arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.IS_PENDING),
-                            selection,
-                            selectionArgs,
-                            null
-                        )?.use { cursor ->
-                            if (cursor.moveToFirst()) {
-                                val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID))
-                                val isPending = cursor.getInt(
-                                    cursor.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)
-                                ) == 1
-                                if (!isPending) {
-                                    foundUri = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id.toString())
-                                }
-                            }
+                        // File existence checks + MediaStore queries are disk /
+                        // provider round-trips — keep them off the main thread.
+                        val localUri: Uri? = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            findLocalDownloadUri(file)
                         }
-                    }
-                    foundUri
-                    }
 
-                    val useLocalFile = localUri != null
+                        val useLocalFile = localUri != null
 
-                    val mediaItem: MediaItem
-                    val mediaSourceFactory: DefaultMediaSourceFactory
+                        val mediaItem: MediaItem
+                        val mediaSourceFactory: DefaultMediaSourceFactory
 
-                    if (useLocalFile) {
-                        mediaItem = MediaItem.Builder()
-                            .setUri(localUri)
-                            .setMediaId(currentFileId.toString())
-                            .build()
-                        // Use a basic data source for local files
-                        mediaSourceFactory = DefaultMediaSourceFactory(context)
-                    } else {
-                        val serverUrl = settingsRepository.getServerUrl().trimEnd('/')
+                        if (useLocalFile) {
+                            mediaItem = MediaItem.Builder()
+                                .setUri(localUri)
+                                .setMediaId(currentFileId.toString())
+                                .build()
+                            // Use a basic data source for local files
+                            mediaSourceFactory = DefaultMediaSourceFactory(context)
+                        } else {
+                            val serverUrl = serverUrlDeferred.await()
+                            val streamUrl = "$serverUrl/api/stream/$currentFileId"
+                            mediaItem = MediaItem.Builder()
+                                .setUri(streamUrl)
+                                .setMediaId(currentFileId.toString())
+                                .build()
 
-val streamUrl = "$serverUrl/api/stream/$currentFileId"
-                        mediaItem = MediaItem.Builder()
-                            .setUri(streamUrl)
-                            .setMediaId(currentFileId.toString())
-                            .build()
+                            mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+                        }
 
-                        mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-                    }
+                        exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
+                        exoPlayer.prepare()
 
-                    exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
-                    exoPlayer.prepare()
+                        if (resumePosition > 0) {
+                            exoPlayer.seekTo(resumePosition)
+                        }
 
-                    if (resumePosition > 0) {
-                        exoPlayer.seekTo(resumePosition)
-                    }
-
-                    exoPlayer.playWhenReady = true
-                },
-                onFailure = { e ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = PlaybackError(
-                            title = "Failed to Load",
-                            description = e.message ?: "Could not load file information",
-                            technicalDetails = null,
-                            canRetry = true,
-                            errorType = ErrorType.UNKNOWN
+                        exoPlayer.playWhenReady = true
+                    },
+                    onFailure = { e ->
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = PlaybackError(
+                                title = "Failed to Load",
+                                description = e.message ?: "Could not load file information",
+                                technicalDetails = null,
+                                canRetry = true,
+                                errorType = ErrorType.UNKNOWN
+                            )
                         )
-                    )
-                }
-            )
+                    }
+                )
+            }
         }
+    }
+
+    /**
+     * Finds a locally downloaded copy of [file] (legacy public Downloads dir on
+     * API < 29, MediaStore.Downloads on scoped storage). Runs on the IO
+     * dispatcher; returns null when the movie must be streamed.
+     */
+    private fun findLocalDownloadUri(file: FileItem): Uri? {
+        val downloadsDir = if (Build.VERSION.SDK_INT < 29) {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        } else {
+            null
+        }
+
+        val legacyFile = downloadsDir?.let { File(it, file.fileName) }
+        if (legacyFile != null && legacyFile.exists() && legacyFile.length() > 0) {
+            return Uri.fromFile(legacyFile)
+        }
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Scoped storage: downloads are stored as MediaStore.Downloads rows,
+            // not raw files at the public Downloads path.
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
+            val selectionArgs = arrayOf(file.fileName)
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.IS_PENDING),
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID))
+                    val isPending = cursor.getInt(
+                        cursor.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)
+                    ) == 1
+                    if (!isPending) {
+                        return Uri.withAppendedPath(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            id.toString()
+                        )
+                    }
+                }
+            }
+        }
+        return null
     }
 
     fun playNextFile(newFileId: Int) {
