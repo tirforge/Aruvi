@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { API_BASE, backendUrl, formatDuration, formatFileSize } from '../lib/api';
 import { useAppStore } from '../lib/store';
+import { titleOf } from '../lib/title';
+import logo from '../assets/logo.png';
 
 /**
  * Public share landing page — `/w/<hash>`.
@@ -63,14 +65,6 @@ function isMobileBrowser(): boolean {
     return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
-function titleFromFile(name: string): string {
-    return name
-        .replace(/\.[a-z0-9]{2,5}$/i, '')
-        .replace(/[._]+/g, ' ')
-        .replace(/\s{2,}/g, ' ')
-        .trim();
-}
-
 export default function PublicWatch() {
     const { hash = '' } = useParams<{ hash: string }>();
     const theme = useAppStore((s) => s.theme);
@@ -111,7 +105,7 @@ export default function PublicWatch() {
     }, [hash]);
 
     useEffect(() => {
-        document.title = info ? `${titleFromFile(info.file_name)} — Aruvi` : 'Aruvi';
+        document.title = info ? `${titleOf(info.file_name)} — Aruvi` : 'Aruvi';
         return () => {
             document.title = 'Aruvi';
         };
@@ -136,7 +130,7 @@ export default function PublicWatch() {
 
     const appUrl = useMemo(() => {
         const server = (API_BASE || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
-        const title = info ? titleFromFile(info.file_name) : '';
+        const title = info ? titleOf(info.file_name) : '';
         return `aruvi://watch/${encodeURIComponent(hash)}?server=${encodeURIComponent(server)}&title=${encodeURIComponent(title)}`;
     }, [hash, info]);
 
@@ -208,7 +202,7 @@ export default function PublicWatch() {
             el.setAttribute('controls', '');
             el.setAttribute('playsinline', '');
             el.setAttribute('theme', theme === 'light' ? 'light' : 'dark');
-            el.setAttribute('title', info ? titleFromFile(info.file_name) : 'Aruvi');
+            el.setAttribute('title', info ? titleOf(info.file_name) : 'Aruvi');
             el.setAttribute('fastseek', '');
             el.setAttribute('noerrorscreen', '');
             el.setAttribute('sw', 'auto');
@@ -264,7 +258,7 @@ export default function PublicWatch() {
                     </button>
                     <div className="min-w-0 flex-1">
                         <p className="truncate text-[13.5px] font-medium text-white">
-                            {info ? titleFromFile(info.file_name) : 'Aruvi'}
+                            {info ? titleOf(info.file_name) : 'Aruvi'}
                         </p>
                         <p className="mono-label text-[10px] text-dark-500">shared from Aruvi</p>
                     </div>
@@ -282,7 +276,7 @@ export default function PublicWatch() {
     }
 
     return (
-        <div className="relative min-h-screen overflow-hidden bg-dark-950 text-white">
+        <div className="relative min-h-screen overflow-hidden bg-dark-950 text-dark-50">
             {/* projectors, not gradients for their own sake: a quiet pool of
                 light behind the still, the same gesture as the home hero */}
             <div
@@ -296,17 +290,21 @@ export default function PublicWatch() {
 
             <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
                 <div className="flex items-center gap-3">
-                    <img src="/logo.png" alt="" className="h-8 w-8 rounded-md object-contain" />
+                    <img
+                        src={logo}
+                        alt=""
+                        className="h-[38px] w-[38px] rounded-md bg-[#101114] object-contain p-0.5"
+                    />
                     <div>
-                        <p className="display text-[19px] leading-none text-white">Aruvi</p>
-                        <p className="mono-label mt-1 text-[9.5px] text-dark-500">private cinema</p>
+                        <p className="display text-[26px] leading-none text-dark-50">Aruvi</p>
+                        <p className="mt-1 font-mono text-[11px] text-dark-500">Private film library</p>
                     </div>
                 </div>
                 <button
                     type="button"
                     onClick={toggleTheme}
                     aria-label="Toggle theme"
-                    className="grid h-9 w-9 place-items-center rounded-full border border-white/10 text-dark-300 transition hover:border-white/20 hover:text-white"
+                    className="grid h-9 w-9 place-items-center rounded-full border border-[var(--line-2)] text-dark-400 transition hover:text-dark-50"
                 >
                     {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                 </button>
@@ -314,7 +312,7 @@ export default function PublicWatch() {
 
             <main className="relative z-10 mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-4 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-16 lg:pt-10">
                 <div className="anim-rise">
-                    <div className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.08] bg-dark-900 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)]">
+                    <div className="relative aspect-video overflow-hidden rounded-lg border border-[var(--line)] bg-dark-900 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)]">
                         {posterUrl && !posterFailed ? (
                             <img
                                 src={posterUrl}
@@ -335,7 +333,7 @@ export default function PublicWatch() {
                 </div>
 
                 <div className="anim-rise" style={{ animationDelay: '80ms' }}>
-                    <p className="mono-label text-[10.5px] uppercase tracking-[0.18em] text-primary-400">
+                    <p className="mono-label text-[10.5px] uppercase tracking-[0.18em] text-[rgb(var(--accent))]">
                         Now showing
                     </p>
 
@@ -351,7 +349,7 @@ export default function PublicWatch() {
                             <div className="flex items-start gap-2.5">
                                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
                                 <div>
-                                    <p className="text-[14px] text-white">This film can’t be shown</p>
+                                    <p className="text-[14px] text-dark-50">This film can’t be shown</p>
                                     <p className="mt-1 text-[12.5px] leading-relaxed text-dark-400">{error}</p>
                                 </div>
                             </div>
@@ -360,8 +358,8 @@ export default function PublicWatch() {
 
                     {info && (
                         <>
-                            <h1 className="display mt-3 text-[clamp(2.1rem,5vw,3.6rem)] leading-[1.04] text-white">
-                                {titleFromFile(info.file_name)}
+                            <h1 className="film-title mt-3 text-[clamp(2.1rem,5vw,3.6rem)] text-dark-50">
+                                {titleOf(info.file_name)}
                             </h1>
                             <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11.5px] text-dark-400">
                                 {info.duration ? <span>{formatDuration(info.duration)}</span> : null}
@@ -410,14 +408,14 @@ export default function PublicWatch() {
                             </div>
 
                             {hint && (
-                                <p className="anim-rise mt-4 rounded-md border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[12px] leading-relaxed text-dark-300">
+                                <p className="anim-rise mt-4 rounded-md border border-[var(--line)] bg-[rgb(var(--surface))] px-3 py-2 text-[12px] leading-relaxed text-dark-300">
                                     {hint}{' '}
                                     {hint.includes('No Aruvi app') && (
                                         <a
                                             href="https://github.com/tirforge/Aruvi/releases"
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="underline underline-offset-2 hover:text-white"
+                                            className="underline underline-offset-2 hover:text-dark-50"
                                         >
                                             Get the app
                                         </a>
@@ -425,11 +423,11 @@ export default function PublicWatch() {
                                 </p>
                             )}
 
-                            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/[0.07] pt-4 text-[12px] text-dark-500">
+                            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--line)] pt-4 text-[12px] text-dark-500">
                                 <button
                                     type="button"
                                     onClick={() => void copy(watchUrl, 'watch')}
-                                    className="inline-flex items-center gap-1.5 hover:text-white"
+                                    className="inline-flex items-center gap-1.5 hover:text-dark-50"
                                 >
                                     <Link2 className="h-3.5 w-3.5" />
                                     {copied === 'watch' ? 'Link copied' : 'Copy invite link'}
@@ -437,7 +435,7 @@ export default function PublicWatch() {
                                 <button
                                     type="button"
                                     onClick={() => void copy(streamUrl, 'direct')}
-                                    className="inline-flex items-center gap-1.5 hover:text-white"
+                                    className="inline-flex items-center gap-1.5 hover:text-dark-50"
                                 >
                                     <ExternalLink className="h-3.5 w-3.5" />
                                     {copied === 'direct' ? 'Direct link copied' : 'Copy direct link'}
@@ -455,8 +453,11 @@ export default function PublicWatch() {
             </main>
 
             <footer className="relative z-10 mx-auto max-w-6xl px-5 pb-8 sm:px-8">
-                <p className="mono-label text-[9.5px] text-dark-600">
-                    ARUVI · SELF-HOSTED CINEMA · <a className="hover:text-dark-400" href="https://github.com/tirforge/Aruvi">GITHUB</a>
+                <p className="font-mono text-[11px] text-dark-600">
+                    Aruvi — streamed from the owner’s Telegram storage ·{' '}
+                    <a className="hover:text-dark-400" href="https://github.com/tirforge/Aruvi">
+                        GitHub
+                    </a>
                 </p>
             </footer>
         </div>
