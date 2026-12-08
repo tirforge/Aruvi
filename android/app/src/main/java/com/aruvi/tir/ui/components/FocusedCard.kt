@@ -29,26 +29,29 @@ import dev.holtchas.focustrail.compose.FocusTrailShape
 
 /**
  * TV card wrapper: blue focus-trail (moving highlight + resting border +
- * soft glow) from the HoltChas library, 3D tilt, and a material3 Card whose
- * border lights up in [TVFocusRing] while focused.
+ * soft glow) from the HoltChas library and a material3 Card whose border
+ * lights up in [TVFocusRing] while focused.
+ *
+ * Deliberately NO 3D tilt here: rotating the whole layer forces the
+ * compositor to resample the card (and its focus border) every frame, which
+ * looks jagged on TV panels and competes with the trail's frame budget.
  */
 @Composable
 fun FocusedCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
-    contentCornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = 28.dp,
+    contentCornerRadius: Dp = 22.dp,
     contentPadding: Dp = 16.dp,
     focusScale: Float = 1.08f,
     trailPadding: Dp = 12.dp,
-    tiltDegrees: Float = 2f,
     trailColor: Color = TVFocusRing,
     cardContent: @Composable BoxScope.(isFocused: Boolean) -> Unit
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
 
-    val style = FocusTrailDefaults.tvCardStyle(
+    val style = FocusTrailDefaults.rememberTvCardStyle(
         shape = FocusTrailShape.ROUND_RECT,
         durationMs = 10_000L,
         startDelayMs = 1_000L,
@@ -69,7 +72,7 @@ fun FocusedCard(
     )
 
     FocusTrailBox(
-        modifier = modifier.tiltOnFocus(isFocused, tiltDegrees),
+        modifier = modifier,
         active = isFocused,
         style = style
     ) {

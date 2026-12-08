@@ -154,6 +154,10 @@ dependencies {
 
     // Compose for TV
     implementation("androidx.tv:tv-material:1.0.0")
+    // Tv-aware lazy lists (TvLazyColumn/TvLazyRow/TvLazyVerticalGrid) used by
+    // the TV home and folder screens. Pinned to alpha10: the 1.0.0 artifact is
+    // built with Kotlin 2.1 metadata and this project compiles with Kotlin 1.9.
+    implementation("androidx.tv:tv-foundation:1.0.0-alpha10")
 
     // Navigation
     implementation("androidx.navigation:navigation-compose:2.7.6")

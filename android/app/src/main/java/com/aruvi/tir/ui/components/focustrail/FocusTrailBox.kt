@@ -33,7 +33,6 @@ import android.graphics.Shader
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -42,8 +41,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -153,6 +154,65 @@ object FocusTrailDefaults {
             )
         }
     }
+
+    /**
+     * Like [tvCardStyle], but memoised. Cards recompose on every focus change
+     * (font weight, badge, border), and rebuilding a fresh style object on each
+     * pass churned allocations inside the focus-trail draw loop. This keeps the
+     * style stable until a sizing/colour parameter actually changes.
+     */
+    @Composable
+    fun rememberTvCardStyle(
+        shape: Int = FocusTrailShape.ROUND_RECT,
+        durationMs: Long = 10_000L,
+        startDelayMs: Long = 1_000L,
+        cornerRadius: Dp = 20.dp,
+        borderWidth: Dp = 2.8.dp,
+        staticBorderWidth: Dp = borderWidth,
+        trailPadding: Dp = 12.dp,
+        glowWidth: Dp = 12.dp,
+        staticColor: Int = AndroidColor.WHITE,
+        trailColor: Int = AndroidColor.WHITE,
+        baseAlpha: Int = 126,
+        glowAlpha: Int = 50,
+        highlightAlpha: Int = 255,
+        trailLengthRatio: Float = 0.16f,
+        minTrailLength: Dp = 42.dp,
+        drawOppositeTrail: Boolean = true,
+        segmentCount: Int = 1,
+        focusScale: Float = 1.08f
+    ): FocusTrailStyle {
+        val density = LocalDensity.current
+        return remember(
+            density, shape, durationMs, startDelayMs, cornerRadius, borderWidth,
+            staticBorderWidth, trailPadding, glowWidth, staticColor, trailColor,
+            baseAlpha, glowAlpha, highlightAlpha, trailLengthRatio, minTrailLength,
+            drawOppositeTrail, segmentCount, focusScale
+        ) {
+            with(density) {
+                FocusTrailStyle(
+                    shape = shape,
+                    durationMs = durationMs,
+                    startDelayMs = startDelayMs,
+                    cornerRadiusPx = cornerRadius.toPx(),
+                    borderWidthPx = borderWidth.toPx(),
+                    staticBorderWidthPx = staticBorderWidth.toPx(),
+                    trailPaddingPx = trailPadding.toPx(),
+                    glowWidthPx = glowWidth.toPx(),
+                    staticColor = staticColor,
+                    trailColor = trailColor,
+                    baseAlpha = baseAlpha,
+                    glowAlpha = glowAlpha,
+                    highlightAlpha = highlightAlpha,
+                    trailLengthRatio = trailLengthRatio,
+                    minTrailLengthPx = minTrailLength.toPx(),
+                    drawOppositeTrail = drawOppositeTrail,
+                    segmentCount = segmentCount,
+                    focusScale = focusScale
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -222,7 +282,10 @@ fun FocusTrailBox(
     content: @Composable BoxScope.() -> Unit
 ) {
     val renderer = remember { FocusTrailRenderer() }
-    val progress = remember { Animatable(0f) }
+    // The highlight position is a plain float state updated from a manual frame
+    // loop (see below) instead of an Animatable. It is only read by the Canvas
+    // draw lambda, so this skips a full recomposition per frame.
+    val progressState = remember { mutableFloatStateOf(0f) }
     val baseProgress = remember { Animatable(0f) }
     val trailFadeProgress = remember { Animatable(0f) }
     val scaleProgress = remember { Animatable(1f) }
@@ -242,7 +305,7 @@ fun FocusTrailBox(
 
     LaunchedEffect(active, startDelayMs, durationMs) {
         withContext(FixedMotionDurationScale) {
-            progress.snapTo(0f)
+            progressState.floatValue = 0f
             baseProgress.snapTo(0f)
             trailFadeProgress.snapTo(0f)
             if (!active) {
@@ -266,12 +329,25 @@ fun FocusTrailBox(
                 }
                 launch {
                     delay(startDelayMs.coerceAtLeast(0L) + BASE_BORDER_FADE_DURATION_MS)
+                    // The highlight makes one lap per `durationMs` (10 s), so
+                    // driving it at ~30 fps looks identical to 60 fps while
+                    // halving the Canvas redraws on low-end TV GPUs. Using
+                    // withFrameNanos keeps it in sync with the choreographer
+                    // and, unlike Animatable, it cannot be collapsed by the
+                    // system animator-duration scale.
+                    var elapsedNanos = 0L
+                    var lastEmitNanos = 0L
+                    var lastFrameNanos = withFrameNanos { it }
                     while (true) {
-                        progress.snapTo(0f)
-                        progress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(durationMillis = latestDurationMs, easing = LinearEasing)
-                        )
+                        val nowNanos = withFrameNanos { it }
+                        elapsedNanos += (nowNanos - lastFrameNanos).coerceAtLeast(0L)
+                        lastFrameNanos = nowNanos
+                        if (nowNanos - lastEmitNanos >= TRAIL_FRAME_INTERVAL_NANOS) {
+                            lastEmitNanos = nowNanos
+                            val periodNanos = latestDurationMs.toLong() * 1_000_000L
+                            progressState.floatValue =
+                                (elapsedNanos % periodNanos).toFloat() / periodNanos.toFloat()
+                        }
                     }
                 }
             }
@@ -293,7 +369,7 @@ fun FocusTrailBox(
                     width = size.width,
                     height = size.height,
                     shape = shape,
-                    progress = progress.value,
+                    progress = progressState.floatValue,
                     active = active,
                     baseProgress = baseProgress.value,
                     trailFadeProgress = trailFadeProgress.value,
@@ -319,7 +395,8 @@ fun FocusTrailBox(
 
 private const val BASE_BORDER_FADE_DURATION_MS = 360
 private const val TRAIL_FADE_DURATION_MS = 480
-private const val SCALE_ANIMATION_DURATION_MS = 120
+private const val SCALE_ANIMATION_DURATION_MS = 180
+private const val TRAIL_FRAME_INTERVAL_NANOS = 33_000_000L // ~30 fps
 
 private class FocusTrailRenderer {
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -346,6 +423,32 @@ private class FocusTrailRenderer {
     private val highlightStops = floatArrayOf(0f, 0.26f, 0.42f, 0.58f, 0.74f, 1f)
     private val highlightAlphaFactors = floatArrayOf(0f, 0.42f, 1f, 1f, 0.42f, 0f)
 
+    // Reused gradient buffers. Each frame used to allocate a fresh IntArray,
+    // a fresh FloatArray and an ArrayList per gradient slice (up to ~96 native
+    // LinearGradient shaders per frame at 60 fps). Reusing fixed buffers keeps
+    // the highlight from starving the render thread on low-end TV SoCs.
+    private val gradientColors = IntArray(highlightStops.size + 2)
+    private val gradientStops = FloatArray(highlightStops.size + 2)
+
+    // Cached path geometry. The rounded-rect paths, their PathMeasures and the
+    // segment lengths only depend on the layout size and style, so rebuilding
+    // them on every frame was pure CPU churn (arcTo + setPath per frame).
+    private var geometryReady = false
+    private var cachedWidth = -1f
+    private var cachedHeight = -1f
+    private var cachedShape = -1
+    private var cachedCornerRadius = -1f
+    private var cachedBorderWidth = -1f
+    private var cachedStaticBorderWidth = -1f
+    private var cachedTrailPadding = -1f
+    private var cachedGlowWidth = -1f
+    private var cachedTrailLengthRatio = -1f
+    private var cachedMinTrailLength = -1f
+    private var cachedPathLength = 0f
+    private var cachedOuterPathLength = 0f
+    private var cachedSegmentLength = 0f
+    private var cachedOuterSegmentLength = 0f
+
     fun draw(
         canvas: android.graphics.Canvas,
         width: Float,
@@ -370,65 +473,48 @@ private class FocusTrailRenderer {
         drawOppositeTrail: Boolean,
         segmentCount: Int
     ) {
-        val halfStroke = max(borderWidth, staticBorderWidth) / 2f
-        val safeTrailPadding = max(trailPadding, max(borderWidth, glowWidth))
-        pathRect.set(
-            safeTrailPadding + halfStroke,
-            safeTrailPadding + halfStroke,
-            width - safeTrailPadding - halfStroke,
-            height - safeTrailPadding - halfStroke
-        )
-        if (pathRect.width() <= 0f || pathRect.height() <= 0f) {
-            return
+        if (!active) return
+
+        val geometryChanged = !geometryReady ||
+            width != cachedWidth || height != cachedHeight || shape != cachedShape ||
+            cornerRadius != cachedCornerRadius || borderWidth != cachedBorderWidth ||
+            staticBorderWidth != cachedStaticBorderWidth || trailPadding != cachedTrailPadding ||
+            glowWidth != cachedGlowWidth || trailLengthRatio != cachedTrailLengthRatio ||
+            minTrailLength != cachedMinTrailLength
+
+        if (geometryChanged) {
+            if (!rebuildGeometry(
+                    width = width,
+                    height = height,
+                    shape = shape,
+                    cornerRadius = cornerRadius,
+                    borderWidth = borderWidth,
+                    staticBorderWidth = staticBorderWidth,
+                    trailPadding = trailPadding,
+                    glowWidth = glowWidth,
+                    trailLengthRatio = trailLengthRatio,
+                    minTrailLength = minTrailLength
+                )
+            ) {
+                return
+            }
+            cachedWidth = width
+            cachedHeight = height
+            cachedShape = shape
+            cachedCornerRadius = cornerRadius
+            cachedBorderWidth = borderWidth
+            cachedStaticBorderWidth = staticBorderWidth
+            cachedTrailPadding = trailPadding
+            cachedGlowWidth = glowWidth
+            cachedTrailLengthRatio = trailLengthRatio
+            cachedMinTrailLength = minTrailLength
+            geometryReady = true
         }
 
-        borderPath.reset()
-        outerTrailPath.reset()
-        targetClipPath.reset()
-        if (shape == FocusTrailShape.CIRCLE) {
-            val size = min(pathRect.width(), pathRect.height())
-            val left = pathRect.centerX() - size / 2f
-            val top = pathRect.centerY() - size / 2f
-            pathRect.set(left, top, left + size, top + size)
-            borderPath.addOval(pathRect, Path.Direction.CW)
-            targetClipPath.addOval(pathRect, Path.Direction.CW)
-            val outerOffset = borderWidth
-            outerRect.set(
-                pathRect.left - outerOffset,
-                pathRect.top - outerOffset,
-                pathRect.right + outerOffset,
-                pathRect.bottom + outerOffset
-            )
-            outerTrailPath.addOval(outerRect, Path.Direction.CW)
-        } else {
-            addStableRoundRect(borderPath, pathRect, cornerRadius)
-            targetClipPath.addRoundRect(pathRect, cornerRadius, cornerRadius, Path.Direction.CW)
-            val outerOffset = borderWidth
-            outerRect.set(
-                pathRect.left - outerOffset,
-                pathRect.top - outerOffset,
-                pathRect.right + outerOffset,
-                pathRect.bottom + outerOffset
-            )
-            addStableRoundRect(outerTrailPath, outerRect, cornerRadius + outerOffset)
-        }
-
-        if (!active) {
-            return
-        }
-
-        pathMeasure.setPath(borderPath, true)
-        outerPathMeasure.setPath(outerTrailPath, true)
-        val pathLength = pathMeasure.length
-        val outerPathLength = outerPathMeasure.length
-        if (pathLength <= 0f || outerPathLength <= 0f) {
-            return
-        }
-
-        val segmentLength = max(pathLength * trailLengthRatio.coerceIn(0.02f, 0.95f), minTrailLength)
-            .coerceAtMost(pathLength * 0.34f)
-        val outerSegmentLength = max(outerPathLength * trailLengthRatio.coerceIn(0.02f, 0.95f), minTrailLength)
-            .coerceAtMost(outerPathLength * 0.34f)
+        val pathLength = cachedPathLength
+        val outerPathLength = cachedOuterPathLength
+        val segmentLength = cachedSegmentLength
+        val outerSegmentLength = cachedOuterSegmentLength
 
         if (trailFadeProgress > 0f) {
             val saveCount = canvas.save()
@@ -470,6 +556,84 @@ private class FocusTrailRenderer {
                 segmentCount = segmentCount
             )
         }
+    }
+
+    /**
+     * Rebuild the rounded-rect paths and PathMeasures. Called only when the
+     * layout size or style changes: previously this ran on every animation
+     * frame, re-adding arcs and re-running setPath() 60 times a second.
+     */
+    private fun rebuildGeometry(
+        width: Float,
+        height: Float,
+        shape: Int,
+        cornerRadius: Float,
+        borderWidth: Float,
+        staticBorderWidth: Float,
+        trailPadding: Float,
+        glowWidth: Float,
+        trailLengthRatio: Float,
+        minTrailLength: Float
+    ): Boolean {
+        val halfStroke = max(borderWidth, staticBorderWidth) / 2f
+        val safeTrailPadding = max(trailPadding, max(borderWidth, glowWidth))
+        pathRect.set(
+            safeTrailPadding + halfStroke,
+            safeTrailPadding + halfStroke,
+            width - safeTrailPadding - halfStroke,
+            height - safeTrailPadding - halfStroke
+        )
+        if (pathRect.width() <= 0f || pathRect.height() <= 0f) {
+            return false
+        }
+
+        borderPath.reset()
+        outerTrailPath.reset()
+        targetClipPath.reset()
+        if (shape == FocusTrailShape.CIRCLE) {
+            val size = min(pathRect.width(), pathRect.height())
+            val left = pathRect.centerX() - size / 2f
+            val top = pathRect.centerY() - size / 2f
+            pathRect.set(left, top, left + size, top + size)
+            borderPath.addOval(pathRect, Path.Direction.CW)
+            targetClipPath.addOval(pathRect, Path.Direction.CW)
+            val outerOffset = borderWidth
+            outerRect.set(
+                pathRect.left - outerOffset,
+                pathRect.top - outerOffset,
+                pathRect.right + outerOffset,
+                pathRect.bottom + outerOffset
+            )
+            outerTrailPath.addOval(outerRect, Path.Direction.CW)
+        } else {
+            addStableRoundRect(borderPath, pathRect, cornerRadius)
+            targetClipPath.addRoundRect(pathRect, cornerRadius, cornerRadius, Path.Direction.CW)
+            val outerOffset = borderWidth
+            outerRect.set(
+                pathRect.left - outerOffset,
+                pathRect.top - outerOffset,
+                pathRect.right + outerOffset,
+                pathRect.bottom + outerOffset
+            )
+            addStableRoundRect(outerTrailPath, outerRect, cornerRadius + outerOffset)
+        }
+
+        pathMeasure.setPath(borderPath, true)
+        outerPathMeasure.setPath(outerTrailPath, true)
+        cachedPathLength = pathMeasure.length
+        cachedOuterPathLength = outerPathMeasure.length
+        if (cachedPathLength <= 0f || cachedOuterPathLength <= 0f) {
+            return false
+        }
+        cachedSegmentLength = max(
+            cachedPathLength * trailLengthRatio.coerceIn(0.02f, 0.95f),
+            minTrailLength
+        ).coerceAtMost(cachedPathLength * 0.34f)
+        cachedOuterSegmentLength = max(
+            cachedOuterPathLength * trailLengthRatio.coerceIn(0.02f, 0.95f),
+            minTrailLength
+        ).coerceAtMost(cachedOuterPathLength * 0.34f)
+        return true
     }
 
     private fun drawTrail(
@@ -542,7 +706,10 @@ private class FocusTrailRenderer {
             return
         }
         val distance = end - start
-        val slices = max(1, min(24, kotlin.math.ceil(distance / max(1f, trailPaint.strokeWidth * 1.5f)).toInt()))
+        // Fewer, wider slices: this used to allocate a LinearGradient shader per
+        // slice (up to 24 per range × 4 ranges per frame). Wider slices keep the
+        // fade smooth with ~10 shaders per frame instead of ~96.
+        val slices = max(1, min(10, kotlin.math.ceil(distance / max(1f, trailPaint.strokeWidth * 4f)).toInt()))
         for (i in 0 until slices) {
             val from = i / slices.toFloat()
             val to = (i + 1) / slices.toFloat()
@@ -596,30 +763,39 @@ private class FocusTrailRenderer {
     private fun buildSegmentColors(trailColor: Int, alpha: Int, startFraction: Float, endFraction: Float): IntArray {
         val start = startFraction.coerceIn(0f, 1f)
         val end = endFraction.coerceIn(0f, 1f)
-        val colors = ArrayList<Int>(highlightStops.size + 2)
-        colors.add(colorAtHighlightFraction(trailColor, alpha, start))
+        var i = 0
+        gradientColors[i++] = colorAtHighlightFraction(trailColor, alpha, start)
         for (stop in highlightStops) {
             if (stop > start && stop < end) {
-                colors.add(colorAtHighlightFraction(trailColor, alpha, stop))
+                gradientColors[i++] = colorAtHighlightFraction(trailColor, alpha, stop)
             }
         }
-        colors.add(colorAtHighlightFraction(trailColor, alpha, end))
-        return colors.toIntArray()
+        gradientColors[i++] = colorAtHighlightFraction(trailColor, alpha, end)
+        // Fill the unused tail so LinearGradient always gets a full, valid array.
+        while (i < gradientColors.size) {
+            gradientColors[i] = gradientColors[i - 1]
+            i++
+        }
+        return gradientColors
     }
 
     private fun buildSegmentStops(startFraction: Float, endFraction: Float): FloatArray {
         val start = startFraction.coerceIn(0f, 1f)
         val end = endFraction.coerceIn(0f, 1f)
         val span = max(0.001f, end - start)
-        val stops = ArrayList<Float>(highlightStops.size + 2)
-        stops.add(0f)
+        var i = 0
+        gradientStops[i++] = 0f
         for (stop in highlightStops) {
             if (stop > start && stop < end) {
-                stops.add((stop - start) / span)
+                gradientStops[i++] = (stop - start) / span
             }
         }
-        stops.add(1f)
-        return stops.toFloatArray()
+        gradientStops[i++] = 1f
+        while (i < gradientStops.size) {
+            gradientStops[i] = 1f
+            i++
+        }
+        return gradientStops
     }
 
     private fun colorAtHighlightFraction(trailColor: Int, alpha: Int, fraction: Float): Int {

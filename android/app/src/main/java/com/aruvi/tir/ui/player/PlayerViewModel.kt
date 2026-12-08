@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -195,7 +196,18 @@ class PlayerViewModel @Inject constructor(
 ) : ViewModel() {
 
     fun setResizeMode(mode: Int) {
-        _uiState.value = _uiState.value.copy(toggleResizeMode = mode)
+        _uiState.value = _uiState.value.copy(
+            toggleResizeMode = mode,
+            // Custom pinch-zoom is layered on top of PlayerView.resizeMode.
+            // If it stays applied, picking "Fit" still looks stretched/filled,
+            // so the option appears broken. Reset it, exactly like
+            // cycleResizeMode() already did for the on-screen button.
+            videoScale = 1.0f,
+            videoOffsetX = 0f,
+            videoOffsetY = 0f
+        )
+        // Persist so re-opening the player keeps the chosen mode.
+        viewModelScope.launch { settingsRepository.setPlayerResizeMode(mode) }
         if (_uiState.value.isCasting) {
             android.util.Log.i("PlayerViewModel", "setResizeMode while casting: phone controls TV via reload customData ar_mode=$mode (Default shows contain, Styled will apply)")
             reloadCastForDisplay()
@@ -314,16 +326,15 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun cycleResizeMode() {
-        if (_uiState.value.isCasting) {
-            android.util.Log.i("PlayerViewModel", "cycleResizeMode while casting: saved as customData (Default shows contain)")
-        }
         val current = _uiState.value.toggleResizeMode
         val next = when (current) {
             androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
             androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
-        _uiState.value = _uiState.value.copy(toggleResizeMode = next, videoScale = 1.0f)
+        // Goes through setResizeMode so the choice is persisted and custom
+        // zoom is reset consistently with the settings-panel buttons.
+        setResizeMode(next)
     }
 
     private var currentFileId: Int = savedStateHandle.get<Int>("fileId") ?: 0
@@ -412,6 +423,25 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
         loadAndPlay()
         startProgressTracking()
         observeQuality()
+        restoreResizeMode()
+    }
+
+    /**
+     * Apply the resize mode saved by a previous playback session. Without this
+     * every new player instance started at FIT, so a user who picked Fill came
+     * back to letterboxing after leaving the player.
+     */
+    private fun restoreResizeMode() {
+        viewModelScope.launch {
+            val saved = settingsRepository.playerResizeMode.first()
+            val mode = when (saved) {
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> saved
+                else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+            }
+            _uiState.value = _uiState.value.copy(toggleResizeMode = mode)
+        }
     }
 
     @OptIn(UnstableApi::class)
