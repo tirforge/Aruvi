@@ -62,8 +62,15 @@ fun DetailsScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        TvAnimatedBackground(modifier = Modifier.fillMaxSize())
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(TVBackground, TVSurface, TVBackground)
+                )
+            )
+    ) {
         when {
             uiState.isLoading -> {
                 LoadingIndicator(message = "Loading file details...")

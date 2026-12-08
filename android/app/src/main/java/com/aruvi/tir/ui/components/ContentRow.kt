@@ -1,13 +1,13 @@
 package com.aruvi.tir.ui.components
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.tv.foundation.lazy.list.TvLazyRow
+import androidx.tv.foundation.lazy.list.items
 import com.aruvi.tir.data.model.FileItem
 import com.aruvi.tir.data.model.Folder
 import com.aruvi.tir.ui.theme.TVTextPrimary
@@ -37,13 +37,13 @@ fun ContentRow(
         }
 
         // Horizontal scrollable items
-        LazyRow(
+        TvLazyRow(
             contentPadding = PaddingValues(horizontal = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             items(files, key = { it.id }) { file ->
                 val thumbnailUrl = "$serverUrl/api/stream/${file.id}/thumbnail"
-                
+
                 if (useLargeCards) {
                     LargeMediaCard(
                         file = file,
@@ -74,15 +74,17 @@ fun FolderRow(
 ) {
     Column(modifier = modifier) {
         // Row title
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = TVTextPrimary,
-            modifier = Modifier.padding(start = 48.dp, bottom = 16.dp)
-        )
+        if (title.isNotEmpty()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = TVTextPrimary,
+                modifier = Modifier.padding(start = 48.dp, bottom = 16.dp)
+            )
+        }
 
         // Horizontal scrollable folders
-        LazyRow(
+        TvLazyRow(
             contentPadding = PaddingValues(horizontal = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {

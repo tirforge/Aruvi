@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aruvi.tir.BuildConfig
@@ -41,6 +42,7 @@ class SettingsRepository @Inject constructor(
         val BOT_NAME = stringPreferencesKey("bot_name")
         val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
         val PREFERRED_QUALITY = stringPreferencesKey("preferred_quality")
+        val PLAYER_RESIZE_MODE = intPreferencesKey("player_resize_mode")
         val PENDING_LOGIN_CODE = stringPreferencesKey("pending_login_code")
     }
 
@@ -193,6 +195,21 @@ class SettingsRepository @Inject constructor(
     suspend fun setPreferredQuality(quality: String) {
         context.settingsDataStore.edit { prefs ->
             prefs[PreferencesKeys.PREFERRED_QUALITY] = quality
+        }
+    }
+
+    /**
+     * Last chosen video resize mode (Media3 `AspectRatioFrameLayout`
+     * RESIZE_MODE_*), persisted so re-opening the player keeps Fit/Fill/Zoom.
+     * Defaults to 0 = RESIZE_MODE_FIT, which is also Media3's own default.
+     */
+    val playerResizeMode: Flow<Int> = context.settingsDataStore.data.map { prefs ->
+        prefs[PreferencesKeys.PLAYER_RESIZE_MODE] ?: 0
+    }
+
+    suspend fun setPlayerResizeMode(mode: Int) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[PreferencesKeys.PLAYER_RESIZE_MODE] = mode
         }
     }
 

@@ -196,6 +196,9 @@ fun MobilePlayerScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     player = viewModel.exoPlayer
+                    // Apply the saved mode before the first frame so the video
+                    // doesn't flash letterboxed before `update` runs.
+                    resizeMode = viewModel.uiState.value.toggleResizeMode
                     keepScreenOn = true
                     isClickable = false
                     isFocusable = false

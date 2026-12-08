@@ -3,6 +3,7 @@ package com.aruvi.tir.ui.browse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -12,17 +13,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.tv.foundation.lazy.grid.TvGridCells
+import androidx.tv.foundation.lazy.grid.TvLazyVerticalGrid
+import androidx.tv.foundation.lazy.grid.items
 import com.aruvi.tir.ui.components.*
 import com.aruvi.tir.ui.theme.*
 
 /**
  * Folder browsing screen showing subfolders and files.
+ *
+ * Layout matches the TelePlay TV UI: static gradient backdrop, breadcrumb
+ * header with back button, and a TV-aware adaptive grid of spring cards.
  */
 @Composable
 fun FolderScreen(
@@ -34,8 +38,19 @@ fun FolderScreen(
     val uiState by viewModel.uiState.collectAsState()
     val focusRequester = remember { FocusRequester() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        TvAnimatedBackground(modifier = Modifier.fillMaxSize())
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        TVBackground,
+                        TVSurface,
+                        TVBackground
+                    )
+                )
+            )
+    ) {
         when {
             uiState.isLoading -> {
                 LoadingIndicator(message = "Loading folder...")
@@ -57,10 +72,9 @@ fun FolderScreen(
                         onBackClick = onBackClick
                     )
 
-                    // Content grid (state is saveable so scroll+focus survive back nav)
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(200.dp),
-                        state = rememberLazyGridState(),
+                    // Content grid
+                    TvLazyVerticalGrid(
+                        columns = TvGridCells.Adaptive(200.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .focusRequester(focusRequester),
@@ -114,7 +128,7 @@ fun FolderScreen(
 }
 
 /**
- * Folder header with breadcrumb path.
+ * Folder header with back button and breadcrumb path.
  */
 @Composable
 private fun FolderHeader(
@@ -128,6 +142,22 @@ private fun FolderHeader(
             .padding(horizontal = 48.dp, vertical = 24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Back button
+        TVIconButton(
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = TVTextPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            },
+            onClick = onBackClick,
+            modifier = Modifier.size(48.dp)
+        )
+
+        Spacer(modifier = Modifier.width(16.dp))
+
         // Folder icon
         Icon(
             imageVector = Icons.Default.Folder,

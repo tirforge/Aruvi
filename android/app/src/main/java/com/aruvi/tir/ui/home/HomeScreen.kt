@@ -4,13 +4,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -24,37 +20,38 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import coil.compose.AsyncImage
+import androidx.tv.foundation.lazy.list.TvLazyColumn
 import com.aruvi.tir.ui.components.*
 import com.aruvi.tir.ui.theme.*
-import dev.holtchas.focustrail.compose.FocusTrailBox
-import dev.holtchas.focustrail.compose.FocusTrailDefaults
-import dev.holtchas.focustrail.compose.FocusTrailShape
 
 /**
  * Modern home screen with enhanced aesthetics for TV.
+ *
+ * Visual language matches the TelePlay TV UI: a static vertical-gradient
+ * backdrop, a branded top bar, section headers with an accent bar, and rows of
+ * spring-animated cards. The previous full-screen animated background and
+ * hero banner were removed because they competed with card scrolling on
+ * low-end TV hardware.
  */
 @Composable
 fun HomeScreen(
-onFileClick: (Int) -> Unit,
-onFolderClick: (Int) -> Unit,
-onSearchClick: () -> Unit,
-onGrabClick: () -> Unit,
-onSettingsClick: () -> Unit,
-viewModel: HomeViewModel = hiltViewModel()
+    onFileClick: (Int) -> Unit,
+    onFolderClick: (Int) -> Unit,
+    onSearchClick: () -> Unit,
+    onGrabClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val focusRequester = remember { FocusRequester() }
@@ -80,8 +77,19 @@ viewModel: HomeViewModel = hiltViewModel()
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        TvAnimatedBackground(modifier = Modifier.fillMaxSize())
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        TVBackground,
+                        TVSurface,
+                        TVBackground
+                    )
+                )
+            )
+    ) {
         when {
             uiState.isLoading -> {
                 ModernLoadingState()
@@ -98,34 +106,20 @@ viewModel: HomeViewModel = hiltViewModel()
             else -> {
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Modern top bar
-    ModernTopBar(
-        onSearchClick = onSearchClick,
-        onGrabClick = onGrabClick,
-        onSettingsClick = onSettingsClick
-    )
+                    ModernTopBar(
+                        onSearchClick = onSearchClick,
+                        onGrabClick = onGrabClick,
+                        onSettingsClick = onSettingsClick
+                    )
 
                     // Content rows
-                    LazyColumn(
-                        state = rememberLazyListState(),
+                    TvLazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .focusRequester(focusRequester),
                         contentPadding = PaddingValues(bottom = 48.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Hero banner (featured content)
-                        val featured = uiState.continueWatching.firstOrNull()
-                            ?: uiState.recentFiles.firstOrNull()
-                        if (featured != null && uiState.serverUrl.isNotEmpty()) {
-                            item {
-                                HeroBanner(
-                                    file = featured,
-                                    thumbnailUrl = "${uiState.serverUrl}/api/stream/${featured.id}/thumbnail",
-                                    onPlay = { onFileClick(featured.id) }
-                                )
-                            }
-                        }
-
                         // Continue Watching section
                         if (uiState.continueWatching.isNotEmpty()) {
                             item {
@@ -181,8 +175,8 @@ viewModel: HomeViewModel = hiltViewModel()
                         }
 
                         // Empty state
-                        if (uiState.continueWatching.isEmpty() && 
-                            uiState.recentFiles.isEmpty() && 
+                        if (uiState.continueWatching.isEmpty() &&
+                            uiState.recentFiles.isEmpty() &&
                             uiState.folders.isEmpty()) {
                             item {
                                 ModernEmptyState()
@@ -212,9 +206,9 @@ viewModel: HomeViewModel = hiltViewModel()
  */
 @Composable
 private fun ModernTopBar(
-onSearchClick: () -> Unit,
-onGrabClick: () -> Unit,
-onSettingsClick: () -> Unit
+    onSearchClick: () -> Unit,
+    onGrabClick: () -> Unit,
+    onSettingsClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -240,21 +234,21 @@ onSettingsClick: () -> Unit
                 // Logo
                 Surface(
                     color = TVPrimary.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.size(46.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Image(
                             painter = painterResource(id = com.aruvi.tir.R.drawable.app_logo),
                             contentDescription = null,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(28.dp),
                             contentScale = ContentScale.Fit
                         )
                     }
                 }
-                
+
                 Spacer(modifier = Modifier.width(14.dp))
-                
+
                 Column {
                     Text(
                         text = "Aruvi",
@@ -274,27 +268,26 @@ onSettingsClick: () -> Unit
                 }
             }
 
-        // Action buttons
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ModernActionButton(
-                icon = Icons.Outlined.Search,
-                label = "Search",
-                onClick = onSearchClick
-            )
+            // Action buttons
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ModernActionButton(
+                    icon = Icons.Outlined.Search,
+                    label = "Search",
+                    onClick = onSearchClick
+                )
 
-            ModernActionButton(
-                icon = Icons.Outlined.Movie,
-                label = "Movies",
-                onClick = onGrabClick
-            )
+                ModernActionButton(
+                    icon = Icons.Outlined.Movie,
+                    label = "Movies",
+                    onClick = onGrabClick
+                )
 
-            ModernActionButton(
-                icon = Icons.Outlined.Settings,
-                label = "Settings",
-                onClick = onSettingsClick
-            )
-        }
-            
+                ModernActionButton(
+                    icon = Icons.Outlined.Settings,
+                    label = "Settings",
+                    onClick = onSettingsClick
+                )
+            }
         }
     }
 }
@@ -308,16 +301,25 @@ private fun ModernActionButton(
     label: String,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
-    
+
     Surface(
-        onClick = onClick,
+        onClick = {
+            TvSound.click(context)
+            onClick()
+        },
         color = if (isFocused) TVPrimary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f),
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier
-            .onFocusChanged { isFocused = it.isFocused }
+            .onFocusChanged { state ->
+                if (state.isFocused && !isFocused) TvSound.navigate(context)
+                isFocused = state.isFocused
+            }
             .border(
-                width = if (isFocused) 2.dp else 0.dp,
+                // Always 2.dp (transparent when unfocused): swapping 0.dp/2.dp
+                // made the button's content shift on focus.
+                width = 2.dp,
                 color = if (isFocused) TVPrimary else Color.Transparent,
                 shape = RoundedCornerShape(10.dp)
             )
@@ -372,18 +374,18 @@ private fun ContentSection(
                     .clip(RoundedCornerShape(2.dp))
                     .background(TVPrimary)
             )
-            
+
             Spacer(modifier = Modifier.width(12.dp))
-            
+
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = TVPrimary.copy(alpha = 0.8f),
                 modifier = Modifier.size(18.dp)
             )
-            
+
             Spacer(modifier = Modifier.width(10.dp))
-            
+
             Column {
                 Text(
                     text = title,
@@ -401,194 +403,10 @@ private fun ContentSection(
                 )
             }
         }
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         content()
-    }
-}
-
-/**
- * Full-width hero banner for featured content.
- */
-@Composable
-private fun HeroBanner(
-    file: com.aruvi.tir.data.model.FileItem,
-    thumbnailUrl: String,
-    onPlay: () -> Unit
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-
-    val heroStyle = FocusTrailDefaults.tvCardStyle(
-        shape = FocusTrailShape.ROUND_RECT,
-        durationMs = 10_000L,
-        startDelayMs = 1_000L,
-        cornerRadius = 20.dp,
-        borderWidth = 3.dp,
-        staticBorderWidth = 3.dp,
-        trailPadding = 14.dp,
-        glowWidth = 14.dp,
-        staticColor = TVFocusRing.toArgb(),
-        trailColor = TVFocusRing.toArgb(),
-        baseAlpha = 150,
-        glowAlpha = 60,
-        highlightAlpha = 255,
-        trailLengthRatio = 0.16f,
-        minTrailLength = 48.dp,
-        drawOppositeTrail = true,
-        focusScale = 1.02f
-    )
-
-    FocusTrailBox(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(320.dp)
-            .padding(horizontal = 40.dp, vertical = 12.dp)
-            .tiltOnFocus(isFocused, maxDegrees = 2f),
-        active = isFocused,
-        style = heroStyle
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(24.dp))
-                .background(TVCardBackground)
-                .clickable(
-                    onClick = {
-                        TvSound.click(context)
-                        onPlay()
-                    }
-                )
-                .onFocusChanged { state ->
-                    if (state.isFocused && !isFocused) {
-                        TvSound.navigate(context)
-                    }
-                    isFocused = state.isFocused
-                }
-        ) {
-        // Backdrop image with placeholder layer
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(TVCardBackground),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Movie,
-                contentDescription = null,
-                modifier = Modifier.size(72.dp),
-                tint = TVTextDisabled.copy(alpha = 0.5f)
-            )
-        }
-        AsyncImage(
-            model = thumbnailUrl,
-            contentDescription = file.fileName,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-
-        // Scrim for readability
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.85f),
-                            Color.Black.copy(alpha = 0.25f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
-        // Content overlay
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(horizontal = 40.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(TVPrimary)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (file.progressPercent > 0f) "RESUME" else "FEATURED",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = file.fileName,
-                style = MaterialTheme.typography.headlineLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                maxLines = if (isFocused) 1 else 2,
-                overflow = if (isFocused) TextOverflow.Clip else TextOverflow.Ellipsis,
-                modifier = if (isFocused) Modifier.basicMarquee() else Modifier
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(
-                    text = file.formattedSize,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.8f)
-                )
-                file.formattedDuration?.let { duration ->
-                    Text(
-                        text = duration,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
-                }
-                file.resolution?.let { res ->
-                    Text(
-                        text = res,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TVPrimaryLight
-                    )
-                }
-            }
-        }
-
-        // Play affordance
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(horizontal = 48.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-                tint = Color.White
-            )
-            Text(
-                text = if (file.progressPercent > 0f) "Continue" else "Play",
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        }
     }
 }
 
@@ -709,7 +527,7 @@ private fun ModernErrorState(
 ) {
     var isRetryFocused by remember { mutableStateOf(false) }
     var isSettingsFocused by remember { mutableStateOf(false) }
-    
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -732,9 +550,9 @@ private fun ModernErrorState(
                     )
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(24.dp))
-            
+
             Text(
                 text = "Connection Error",
                 style = MaterialTheme.typography.titleLarge,
@@ -742,18 +560,18 @@ private fun ModernErrorState(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 20.sp
             )
-            
+
             Spacer(modifier = Modifier.height(8.dp))
-            
+
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TVTextSecondary,
                 fontSize = 13.sp
             )
-            
+
             Spacer(modifier = Modifier.height(32.dp))
-            
+
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 // Retry Button
                 Surface(
@@ -763,7 +581,7 @@ private fun ModernErrorState(
                     modifier = Modifier
                         .onFocusChanged { isRetryFocused = it.isFocused }
                         .border(
-                            width = if (isRetryFocused) 2.dp else 0.dp,
+                            width = 2.dp,
                             color = if (isRetryFocused) Color.White.copy(alpha = 0.3f) else Color.Transparent,
                             shape = RoundedCornerShape(8.dp)
                         )
@@ -853,9 +671,9 @@ private fun ModernEmptyState() {
                     )
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(24.dp))
-            
+
             Text(
                 text = "Your Library is Empty",
                 style = MaterialTheme.typography.titleLarge,
@@ -863,9 +681,9 @@ private fun ModernEmptyState() {
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 20.sp
             )
-            
+
             Spacer(modifier = Modifier.height(8.dp))
-            
+
             Text(
                 text = "Send files via Telegram bot to get started",
                 style = MaterialTheme.typography.bodyMedium,
