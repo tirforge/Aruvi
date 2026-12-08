@@ -5,6 +5,8 @@
 [![Stars](https://img.shields.io/github/stars/tirforge/Aruvi?style=social)](https://github.com/tirforge/Aruvi/stargazers)
 ![Platforms](https://img.shields.io/badge/platform-Web%20%7C%20Android%20%7C%20TV%20%7C%20Win%20%7C%20Linux-blue)
 
+[**▶ Live demo**](https://movie.aaruvi.space) · [**⬇ Latest APKs**](https://github.com/tirforge/Aruvi/releases/latest) · [**★ Star on GitHub**](https://github.com/tirforge/Aruvi/stargazers)
+
 Self-hosted media platform that streams your own files from a private Telegram channel
 to the browser, Android phone, Android TV, and desktop — powered by multi-bot parallel
 streaming with a two-tier (RAM + disk) cache.
@@ -35,8 +37,11 @@ aruvi/
 - **Warm-on-add** — new uploads/grabs are cached before the first play, and "Continue watching" warms around your saved position
 - Internet subtitle search + download (OpenSubtitles.com + keyless providers)
 - Native clients: Android app (phone + TV) and Windows/Linux desktop apps
+- **Branded share pages** — send a link, not a raw stream: watch in browser, open in the Aruvi app, or open in VLC
 - Google Drive integration, thumbnails, continue-watching, folder management
 - Cinematic **dark/light** web UI (repertory-cinema design) built for phones, laptops and TVs
+- Android TV UI with focus feedback that survives "Remove animations", brand-correct Material 3 colors, and cards/grids built for the 10-foot experience
+- Demo-friendly public rate limits (see [Sharing a Film](#sharing-a-film)) — no account needed to watch
 
 ## Web UI
 
@@ -71,6 +76,27 @@ theme switch. Below are real screens from the app.
   </tr>
 </table>
 
+Shared films get the same design treatment, in dark and light, on desktop and phone:
+
+<table>
+  <tr>
+    <td><img src="docs/demo-shots/watch-dark.png" alt="Shared film — dark" width="420"/></td>
+    <td><img src="docs/demo-shots/watch-light.png" alt="Shared film — light" width="420"/></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Share page — dark</em></td>
+    <td align="center"><em>Share page — light</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/demo-shots/watch-mobile.png" alt="Shared film — mobile" width="420"/></td>
+    <td><img src="docs/demo-shots/watch-player.png" alt="Browser player" width="420"/></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Share page — phone</em></td>
+    <td align="center"><em>In-page browser player</em></td>
+  </tr>
+</table>
+
 The full screen-by-screen design notes and gallery live in
 [docs/ui-design.md](docs/ui-design.md). Design mockups (HTML + PNG) are in
 [docs/design](docs/design).
@@ -97,6 +123,39 @@ and direct downloads. `.../info` serves the page metadata and `.../poster` the
 still. The owner can revoke the link at any time from the web context menu or
 the Telegram bot (`Share` / `Unshare`).
 
+| Endpoint | Purpose |
+|----------|---------|
+| `/w/<hash>` | Public branded watch page (HTML) |
+| `/api/stream/s/<hash>/info` | Title, size, duration, poster/stream/watch URLs |
+| `/api/stream/s/<hash>/poster` | Still image for the watch page |
+| `/api/stream/s/<hash>` (`GET`, `HEAD`) | Ranged stream — VLC / browser player |
+
+Both the public and authenticated streams answer `HEAD` with `Content-Length`
+and `Accept-Ranges: bytes` — movi-player and browser `<video>` probe size before
+issuing ranged GETs. See [docs/api.md](docs/api.md) for headers and range semantics.
+
+**Limits for a shared demo:** `6000 requests/min` for the stream and
+`1200 requests/min` for `info`/`poster`, keyed by the real client IP. This is
+roughly 20+ full films per minute per IP — enough that a class or household
+behind one NAT can watch at the same time, while still bounded against abuse.
+The `HEAD` probe also warms the first chunk, so playback starts fast.
+
+**Treat the hash as a password.** Anyone holding the link can watch without an
+account. Unsharing sets `public_hash = NULL`, which instantly disables the watch
+page, the poster/info endpoints and the raw stream. Sharing again mints a fresh
+hash; the old link stops working.
+
+## What's new in v3.0.1
+
+- Public, branded watch pages with browser / app / VLC choices and app deep links (`aruvi://watch/...`)
+- Public `HEAD` support so the web player can probe size before ranged playback
+- TV UI refresh (cards, home, grids, gradient backdrop) and a focus-animation fix for boxes with "Remove animations" enabled
+- Material 3 color roles corrected across TV and mobile — no baseline purple fallbacks
+- 18 GB disk cache with warm-on-add and resume-position warming
+- Hardened downloads (range-resume + foreground service), auth and token rotation
+
+[Full release notes →](https://github.com/tirforge/Aruvi/releases/tag/v3.0.1)
+
 ## How It Works — You Bring Your Own Storage
 
 Aruvi ships **no content**. Each deployment is fully self-hosted against *your own*
@@ -109,6 +168,19 @@ private Telegram channel:
 
 Your server never talks to anyone else's instance — files live only in channels
 you control.
+
+## Why Aruvi vs. Jellyfin / Plex / plain Telegram
+
+| | Aruvi | Jellyfin / Plex | Plain Telegram |
+|---|---|---|---|
+| Where files live | Your private Telegram channel | Your own disk/NAS | Telegram cloud |
+| Storage cost | Use the storage you already have | Buy/manage disks | Free tier limits |
+| First play | Cached ahead of the playhead | Depends on disk/transcode | Progressive, slow seeks |
+| Share to a friend | One branded link, 3 ways to watch | Invite account or share server | Forward the file |
+| Setup | One container or `python run.py` | Media server + library scan | Nothing to host, no player UI |
+
+Aruvi is **not** a replacement for a library scanner: it's a fast, self-hosted
+player for a Telegram-backed collection you already organize.
 
 ## Casting to Chromecast
 
@@ -151,6 +223,17 @@ Then point the Android app at that public URL:
 On Android 12+ the app needs **Nearby devices** (and, on Android 10/11,
 **Location**) permission to discover Cast devices over Wi-Fi. Grant it when
 prompted; discovery will not find devices without it.
+
+## Security & privacy
+
+- Aruvi ships **no media** and makes no calls to anyone else's instance.
+- Login codes are claimed in Telegram; refresh tokens rotate on every use and
+  only their SHA-256 hashes are stored. Download tokens are bound to a `file_id`.
+- Public share hashes are bearer secrets — see [Sharing a Film](#sharing-a-film).
+- Never commit `.env`, `*.session`, `data/` or signing keys. Back up the release
+  keystore separately; losing it means you cannot update the signed APK in place.
+- Please report vulnerabilities privately via GitHub Security Advisories rather
+  than a public issue.
 
 ## Quick Start
 
@@ -281,6 +364,39 @@ See [docs/architecture.md](docs/architecture.md) for the full simple explanation
 
 ---
 
+## Troubleshooting
+
+| Symptom | Likely cause / fix |
+|---------|--------------------|
+| `401` on refresh / "session expired" | A rotated refresh token was replayed. Log in again; do not reuse the old token pair. |
+| First play is slow | Cold cache — normal. The head window is warmed on add; "Continue watching" warms around your saved position. |
+| Web player black with `HEAD 405` | You are behind a proxy that strips HEAD. Upgrade to v3.0.1+ or use the direct VLC link. |
+| `429` on a shared link | Many viewers behind one NAT IP. Limits are per IP; wait a minute or expose through distinct egress. |
+| Cast starts but no playback | The Cast device cannot reach the server URL. `localhost` / LAN-only addresses never work — see [Casting](#casting-to-chromecast). |
+| New uploads not appearing | Bot is not admin of the storage channel, or `Channel access OK` is missing from logs. Check `TELEGRAM_STORAGE_CHANNEL_ID` (must start `-100`). |
+| Cache disappears after restart | `DISK_CACHE_DIR` is not persisted. Bind-mount `./data` (Docker) and never delete LMDB files while the server runs. |
+| Login code lost after leaving for Telegram | Fixed in v3.0.1 — the pending code persists and polling resumes. Update the app. |
+
+---
+
+## Contributing
+
+```bash
+# backend
+cd backend && python -m compileall -q app && python -m pytest tests -q
+# frontend
+cd frontend && npm ci && npx tsc --noEmit && npx eslint . --max-warnings 0 && npm run build
+# Android (JDK 17 + Android SDK)
+cd android && ./gradlew :app:assembleMobileDebug :app:assembleTvDebug
+```
+
+- Keep commits focused; describe *why*, not just *what*.
+- Run the checks above before opening a PR — CI will run the same ones.
+- Never commit secrets, session files, database files or signing keys.
+- Look for `good first issue` labels if you want a starting point.
+
+---
+
 ## Key Configuration
 
 | Variable | Default | Purpose |
@@ -320,6 +436,15 @@ Full list in `.env.example`.
 ## Credits
 
 Built on the shoulders of [TelePlay](https://github.com/subinps/TelePlay) and [MoviPlayer](https://github.com/mrujjwalg/movi-player). Aruvi started as a fork and grew into its own thing with a rewritten backend, multi-user auth, desktop apps, and heavy reliability work. Huge thanks to those maintainers.
+
+---
+
+## Star Aruvi ⭐
+
+If Aruvi replaced a subscription or made your TV worth turning on, a star on
+GitHub is the easiest way to help others find it — and the best way to say thanks:
+
+[**★ Star on GitHub**](https://github.com/tirforge/Aruvi/stargazers) · [**Discuss r/selfhosted**](https://www.reddit.com/r/selfhosted/) · [**Live demo**](https://movie.aaruvi.space)
 
 ---
 
