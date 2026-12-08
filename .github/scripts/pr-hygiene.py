@@ -6,7 +6,7 @@ Reads open PRs (JSON from `gh pr list`) and prints actions, one per line:
   OK <pr>             — fresh, or already nudged (has the hygiene label)
 
 Policy (deliberate asymmetry): humans are never auto-closed — a nudge plus
-a label is the most the bot does. Bot PRs (dependabot, opencode fix PRs)
+a label is the most the bot does. Stale bot PRs (dependabot, etc.)
 that nobody looked at for a month are dead weight; close them with a note.
 
 Usage: pr-hygiene.py <prs.json> [--nudge-days 7] [--close-days 30]
