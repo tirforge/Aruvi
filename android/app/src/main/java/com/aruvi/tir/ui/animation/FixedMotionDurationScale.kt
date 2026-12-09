@@ -7,8 +7,10 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,12 +46,20 @@ object FixedMotionDurationScale : MotionDurationScale {
  *
  * Only use this for animations that carry focus/selection feedback. Everything else should
  * keep respecting the user's reduced-motion setting.
+ *
+ * Animation curve: a fixed 200ms tween with the demo's focus easing
+ * (cubic-bezier(.2,.8,.2,1)) instead of a spring. On low-end TV GPUs a
+ * spring's velocity term integrates per-frame and reads as shake/wobble
+ * while the lazy list simultaneously scrolls the focused card into view;
+ * a short ease tween is deterministic, ends exactly on target, and is
+ * what every major TV UI (and our v4 demo token --duration-focus:180ms)
+ * uses. The [animationSpec] parameter is retained for call-site
+ * compatibility but deliberately not used.
  */
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun animateFocusFloatAsState(
     targetValue: Float,
-    animationSpec: AnimationSpec<Float> = spring(
+    @Suppress("UNUSED_PARAMETER") animationSpec: AnimationSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessMedium
     ),
@@ -58,7 +68,10 @@ fun animateFocusFloatAsState(
     val animatable = remember { Animatable(targetValue) }
     LaunchedEffect(targetValue, animationSpec) {
         withContext(FixedMotionDurationScale) {
-            animatable.animateTo(targetValue, animationSpec)
+            animatable.animateTo(
+                targetValue,
+                tween(durationMillis = 200, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))
+            )
         }
     }
     return animatable.asState()
