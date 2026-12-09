@@ -14,8 +14,8 @@ val Pink40 = Color(0xFF7D5260)
 // ── Modern TV Color System ──────────────────────────────────────────
 
 // Backgrounds
-val TVBackground = Color(0xFF0D0F14)
-val TVSurface = Color(0xFF151820)
+val TVBackground = Color(0xFF0B0E13)
+val TVSurface = Color(0xFF12161F)
 val TVSurfaceVariant = Color(0xFF1E2230)
 
 // Primary accent — vibrant blue
@@ -28,18 +28,18 @@ val TVSecondary = Color(0xFF00E5FF)
 val TVSecondaryVariant = Color(0xFF00B8D4)
 
 // Cards
-val TVCardBackground = Color(0xFF1A1D23)
-val TVCardFocused = Color(0xFF2A2E36)
+val TVCardBackground = Color(0xFF171C26)
+val TVCardFocused = Color(0xFF252D3D)
 val TVCardSelected = Color(0xFF323842)
 
 // Text
 val TVTextPrimary = Color(0xFFF0F0F0)
-val TVTextSecondary = Color(0xFF9CA3AF)
+val TVTextSecondary = Color(0xFFA8B2C1)
 val TVTextDisabled = Color(0xFF555B66)
 
 // Progress
 val TVProgressBar = Color(0xFF2979FF)
-val TVProgressBackground = Color(0xFF2A2E36)
+val TVProgressBackground = Color(0xFF1E2532)
 
 // Overlays
 val TVOverlayDark = Color(0xCC000000)

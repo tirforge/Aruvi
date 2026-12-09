@@ -39,7 +39,7 @@ fun ContentRow(
         // Horizontal scrollable items
         TvLazyRow(
             contentPadding = PaddingValues(horizontal = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             items(files, key = { it.id }) { file ->
                 val thumbnailUrl = "$serverUrl/api/stream/${file.id}/thumbnail"
@@ -86,7 +86,7 @@ fun FolderRow(
         // Horizontal scrollable folders
         TvLazyRow(
             contentPadding = PaddingValues(horizontal = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             items(folders, key = { it.id }) { folder ->
                 FolderCard(

@@ -463,7 +463,8 @@ private fun SeekIndicatorOverlay(
             modifier = Modifier.shadow(
                 elevation = 16.dp,
                 shape = RoundedCornerShape(20.dp),
-                ambientColor = TVPrimary.copy(alpha = 0.3f)
+                ambientColor = Color.Black.copy(alpha = 0.5f),
+                spotColor = Color.Black.copy(alpha = 0.6f)
             )
         ) {
             Row(
@@ -686,17 +687,17 @@ private fun PlayerActionButton(
             isFocused -> TVCardFocused
             else -> Color.Transparent
         },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 2.dp else 1.dp,
+                width = 2.dp,
                 color = if (isFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(18.dp)
             )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -741,10 +742,10 @@ private fun PlayerControls(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.Black.copy(alpha = 0.85f),
+                        Color.Black.copy(alpha = 0.75f),
                         Color.Transparent,
                         Color.Transparent,
-                        Color.Black.copy(alpha = 0.92f)
+                        Color.Black.copy(alpha = 0.85f)
                     )
                 )
             )
@@ -917,17 +918,17 @@ private fun EnhancedSeekBar(
                 .fillMaxWidth()
                 .onFocusChanged { seekBarFocused = it.hasFocus }
                 .border(
-                    width = if (seekBarFocused) 2.dp else 0.dp,
+                    width = 2.dp,
                     color = if (seekBarFocused) TVFocusRing.copy(alpha = 0.8f) else Color.Transparent,
-                    shape = RoundedCornerShape(6.dp)
+                    shape = RoundedCornerShape(10.dp)
                 )
         ) {
             // Track background
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(TVProgressBackground)
                     .align(Alignment.Center)
             )
@@ -936,8 +937,8 @@ private fun EnhancedSeekBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(bufferedProgress)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(TVPrimary.copy(alpha = 0.25f))
                     .align(Alignment.CenterStart)
             )
