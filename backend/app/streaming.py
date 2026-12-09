@@ -1838,9 +1838,16 @@ async def _fetch_message(client, chat_id: int, message_id: int, force: bool = Fa
             return entry.msg
     if entry.fetched:
         return entry.msg
-    entry.msg = await client.get_messages(chat_id, message_id)
-    entry.fetched = True
-    return entry.msg
+    # Double-checked locking: without it, N concurrent first-touch callers
+    # (workers + prefetcher + warmers for the same file) each issued their own
+    # get_messages RPC, inviting FLOOD_WAIT. The first fetches under the lock;
+    # the rest re-check and reuse the result.
+    async with entry.lock:
+        if entry.fetched:
+            return entry.msg
+        entry.msg = await client.get_messages(chat_id, message_id)
+        entry.fetched = True
+        return entry.msg
 
 
 async def prefetch_first_batch(client, message, from_bytes: int = 0):
@@ -2109,7 +2116,7 @@ async def warm_file_cache(
 
     if touched:
         try:
-            _disk_cache.touch(chat_id, message_id)
+            await asyncio.to_thread(_disk_cache.touch, chat_id, message_id)
         except Exception:
             pass
         logger.info(
@@ -2516,6 +2523,13 @@ async def parallel_stream_generator(
     # this entry); a blind pop would unregister the newer stream and make the
     # monitor + restart-scheduler think no stream is active.
     _backpressure = CappedSemaphore(STREAM_INFLIGHT_MB)  # ~200 MB in-flight per stream
+    # Chunk indices whose future was resolved WITH a backpressure permit.
+    # RAM/disk-cache hits and emergency refetches resolve chunks without
+    # acquiring one; the yield loop must only release for permit holders,
+    # otherwise every cache-served chunk frees a permit a worker is still
+    # holding for an unresolved chunk and STREAM_INFLIGHT_MB stops bounding
+    # resolved-but-unyielded data.
+    _permit_held: set[int] = set()
     _forward_stream = {
         "chat_id": chat_id,
         "results": results,
@@ -2536,10 +2550,12 @@ async def parallel_stream_generator(
         if future.done():
             return False
         await _backpressure.acquire()
+        _permit_held.add(chunk_idx)
         try:
             future.set_result(data)
             return True
         except asyncio.InvalidStateError:
+            _permit_held.discard(chunk_idx)
             _backpressure.release()
             return False
 
@@ -2547,7 +2563,7 @@ async def parallel_stream_generator(
     # last touch, i.e. "30 min after the active stream ends"), and start the
     # ahead-prefetcher that fills RAM + disk before the player asks.
     try:
-        _disk_cache.touch(chat_id, message_id)
+        await asyncio.to_thread(_disk_cache.touch, chat_id, message_id)
     except Exception:
         pass
     _media = _get_media(initial_message)
@@ -3169,6 +3185,24 @@ async def parallel_stream_generator(
     if not task_queue.empty():
         worker_tasks = [asyncio.create_task(worker(i)) for i in range(concurrency)]
 
+    async def _drain_workers():
+        # Bounded: a worker wedged in a Telegram RPC (flood wait, broken DC)
+        # must never hold the HTTP response open for minutes — abandon it
+        # after 5s. Shared by the prebuffer error path and the main finally.
+        for w in worker_tasks:
+            w.cancel()
+        if worker_tasks:
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*worker_tasks, return_exceptions=True), timeout=5
+                )
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                logger.warning(
+                    "Worker drain timed out for msg %d (%d tasks)",
+                    message_id,
+                    len(worker_tasks),
+                )
+
     async def _fetch_chunk_now(chunk_idx: int, exclude: int | None = None):
         """Emergency single-chunk fetch used when a chunk that was disk-resident
         at snapshot time is gone by the time the yield loop reaches it (TTL
@@ -3241,18 +3275,34 @@ async def parallel_stream_generator(
             )
             raise asyncio.TimeoutError(f"Prebuffer chunk {cidx} unrecoverable")
 
-    if prebuffer_n > 1:
-        await asyncio.gather(
-            *(_prebuffer_chunk(start_chunk + i) for i in range(prebuffer_n))
-        )
-        logger.info(
-            "Prebuffered %d / %d chunks (%.1f MB)",
-            prebuffer_n,
-            total_chunks,
-            prebuffer_n * chunk_size / 1024 / 1024,
-        )
-    elif prebuffer_n == 1:
-        await _prebuffer_chunk(start_chunk)
+    # The cleanup finally below only covers the yield loop. A prebuffer
+    # failure/cancellation must drain the workers and unregister the forward
+    # stream too, or they keep fetching (holding pool clients and semaphores)
+    # for a response nobody is reading, and the _forward_streams entry leaks
+    # until the 8-hour snapshot prune.
+    try:
+        if prebuffer_n > 1:
+            await asyncio.gather(
+                *(_prebuffer_chunk(start_chunk + i) for i in range(prebuffer_n))
+            )
+            logger.info(
+                "Prebuffered %d / %d chunks (%.1f MB)",
+                prebuffer_n,
+                total_chunks,
+                prebuffer_n * chunk_size / 1024 / 1024,
+            )
+        elif prebuffer_n == 1:
+            await _prebuffer_chunk(start_chunk)
+    except BaseException:
+        await _drain_workers()
+        results.clear()
+        if _forward_streams.get((chat_id, message_id)) is _forward_stream:
+            _forward_streams.pop((chat_id, message_id), None)
+            _prefetch_size.pop((chat_id, message_id), None)
+        _cache_finished_at[(chat_id, message_id)] = time.monotonic()
+        if not _forward_streams:
+            _schedule_restart()
+        raise
 
     stream_start = time.perf_counter()
     first_chunk_logged = False
@@ -3348,8 +3398,12 @@ async def parallel_stream_generator(
                     pass  # never let a liveness check kill a healthy stream
 
             yield chunk_data
-            # Release backpressure permit — next in-flight chunk may resolve
-            _backpressure.release()
+            # Release the backpressure permit only if this chunk acquired one
+            # (cache/emergency-served chunks never did — releasing for them
+            # would let workers resolve past the in-flight cap).
+            if chunk_idx in _permit_held:
+                _permit_held.discard(chunk_idx)
+                _backpressure.release()
             del results[chunk_idx]
             # Refresh forward stream timestamp every 100 chunks
             if offset % 100 == 0:
@@ -3397,20 +3451,7 @@ async def parallel_stream_generator(
                     "".join(_tb.format_tb(ei[2])),
                 )
         # Cancel workers, await drain, then clear results (avoids "Task destroyed but pending").
-        # Bounded: a worker wedged in a Telegram RPC (flood wait, broken DC) must
-        # never hold the HTTP response open for minutes — abandon it after 5s.
-        for w in worker_tasks:
-            w.cancel()
-        try:
-            await asyncio.wait_for(
-                asyncio.gather(*worker_tasks, return_exceptions=True), timeout=5
-            )
-        except (asyncio.TimeoutError, asyncio.CancelledError):
-            logger.warning(
-                "Worker drain timed out for msg %d (%d tasks)",
-                message_id,
-                len(worker_tasks),
-            )
+        await _drain_workers()
         results.clear()
         if _forward_streams.get((chat_id, message_id)) is _forward_stream:
             _forward_streams.pop((chat_id, message_id), None)
@@ -3418,12 +3459,22 @@ async def parallel_stream_generator(
             # by start_ahead_prefetch on the next stream. Prevents unbounded
             # growth of _prefetch_size across distinct movies streamed this boot.
             _prefetch_size.pop((chat_id, message_id), None)
-        gced = gc.collect()
-        if _libc is not None:
-            try:
-                _libc.malloc_trim(0)
-            except Exception:
-                pass
+        # Full GC + malloc_trim stall the event loop for tens of ms and this
+        # runs at the end of EVERY stream (incl. every range request); the
+        # OOM guard already does the same work off-loop every 15s.
+        def _gc_and_trim():
+            collected = gc.collect()
+            if _libc is not None:
+                try:
+                    _libc.malloc_trim(0)
+                except Exception:
+                    pass
+            return collected
+
+        try:
+            gced = await asyncio.to_thread(_gc_and_trim)
+        except Exception:
+            gced = 0
         if gced > 10000:
             logger.info("Stream cleanup: gc %d objs, malloc_trim", gced)
         # Keep cache alive for CACHE_TTL (30min) — resume after network drop

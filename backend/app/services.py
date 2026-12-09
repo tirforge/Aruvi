@@ -40,6 +40,11 @@ def add_urls_to_file(file: File) -> dict:
     # (e.g. .mkv stored as "document") render correctly even before the
     # startup DB reclassification catches up.
     effective_type = classify_file_type(file.file_name, file.mime_type)
+    _watch_duration = (
+        file.watch_progress[0].duration
+        if file.watch_progress and file.watch_progress[0].duration
+        else None
+    )
     data = {
         "id": file.id,
         "user_id": file.user_id,
@@ -50,7 +55,10 @@ def add_urls_to_file(file: File) -> dict:
         "file_size": file.file_size,
         "mime_type": file.mime_type,
         "file_type": effective_type,
-        "duration": file.duration,
+        # Fall back to the client-supplied runtime from watch progress when
+        # the file row has no duration (common for Telegram documents):
+        # without it clients compute progressPercent = 0 for watched files.
+        "duration": file.duration or _watch_duration,
         "width": file.width,
         "height": file.height,
         "created_at": file.created_at,
@@ -60,6 +68,9 @@ def add_urls_to_file(file: File) -> dict:
         if file.thumbnail_file_id
         else None,
         "last_pos": file.watch_progress[0].position if file.watch_progress else 0,
+        # Native clients (TV/mobile) read "progress" (FileItem.watchProgress);
+        # without this key their progress bars always render empty.
+        "progress": file.watch_progress[0].position if file.watch_progress else 0,
     }
 
     if file.public_hash:

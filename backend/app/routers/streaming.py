@@ -949,6 +949,8 @@ async def _probe_cast_streams(message, file_size: int, request: Request):
     if shutil.which("ffprobe") is None:
         return None
     try:
+        # stderr is discarded, not piped: nothing reads it, and a chatty
+        # ffprobe would otherwise fill the 64 KB pipe buffer and stall.
         proc = await asyncio.create_subprocess_exec(
             "ffprobe",
             "-v",
@@ -961,7 +963,7 @@ async def _probe_cast_streams(message, file_size: int, request: Request):
             "pipe:0",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
         )
 
         async def _feed():
@@ -983,10 +985,37 @@ async def _probe_cast_streams(message, file_size: int, request: Request):
                     pass
 
         feed_task = asyncio.create_task(_feed())
-        out, _ = await proc.communicate()
-        await feed_task
+        try:
+            # NOTE: proc.communicate() cannot be used here — with input=None
+            # it closes stdin immediately, racing _feed and truncating the
+            # probe input to whatever was buffered in the first tick. Read
+            # stdout to EOF while _feed writes, exactly like the remux path.
+            out = await proc.stdout.read()
+            await feed_task
+            await proc.wait()
+        finally:
+            if not feed_task.done():
+                feed_task.cancel()
+                try:
+                    await feed_task
+                except BaseException:
+                    pass
+            if proc.returncode is None:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+                try:
+                    await asyncio.wait_for(proc.wait(), timeout=5)
+                except BaseException:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
         data = json.loads(out.decode(errors="ignore"))
         return _parse_cast_probe(data)
+    except asyncio.CancelledError:
+        raise
     except Exception as e:  # pragma: no cover - best-effort only
         logger.warning("cast probe failed: %s", e)
         return None
