@@ -24,8 +24,7 @@ fun ContentRow(
     serverUrl: String,
     onFileClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    useLargeCards: Boolean = false,
-    onItemFocused: ((FileItem) -> Unit)? = null
+    useLargeCards: Boolean = false
 ) {
     Column(modifier = modifier) {
         // Row title (skip empty titles so no blank/announced gap is laid out)
@@ -54,15 +53,13 @@ fun ContentRow(
                     LargeMediaCard(
                         file = file,
                         thumbnailUrl = thumbnailUrl,
-                        onClick = { onFileClick(file.id) },
-                        onFocused = onItemFocused
+                        onClick = { onFileClick(file.id) }
                     )
                 } else {
                     MediaCard(
                         file = file,
                         thumbnailUrl = thumbnailUrl,
-                        onClick = { onFileClick(file.id) },
-                        onFocused = onItemFocused
+                        onClick = { onFileClick(file.id) }
                     )
                 }
             }
