@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
@@ -29,7 +30,11 @@ class MainActivity : FragmentActivity() {
     lateinit var authRepository: AuthRepository
 
     // aruvi://watch/<hash> — public share link, handled once signed in.
+    // The sequence distinguishes repeated deliveries of the SAME link:
+    // reassigning an equal String to snapshot state is a no-op, so without
+    // it a second tap on an already-consumed link did nothing.
     private var deepLinkUrl by mutableStateOf<String?>(null)
+    private var deepLinkSeq by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +51,7 @@ class MainActivity : FragmentActivity() {
                         navController = navController,
                         authRepository = authRepository,
                         deepLinkUrl = deepLinkUrl,
+                        deepLinkSeq = deepLinkSeq,
                     )
                 }
             }
@@ -56,5 +62,6 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         deepLinkUrl = DeepLinks.streamUrl(intent)
+        if (deepLinkUrl != null) deepLinkSeq++
     }
 }

@@ -229,7 +229,14 @@ export default function StatsView() {
     });
     const [draft, setDraft] = useState('');
     const logRef = useRef<HTMLDivElement>(null);
+    const copiedTimerRef = useRef<number | null>(null);
     const queryClient = useQueryClient();
+
+    useEffect(() => {
+        return () => {
+            if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+        };
+    }, []);
 
     const unlocked = password.length > 0;
     const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useStats(
@@ -318,7 +325,11 @@ export default function StatsView() {
         try {
             await navigator.clipboard.writeText(filteredLogs.join('\n'));
             setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
+            if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+            copiedTimerRef.current = window.setTimeout(() => {
+                setCopied(false);
+                copiedTimerRef.current = null;
+            }, 1600);
         } catch {
             // Clipboard permission denied — leave the buffer as it is.
         }

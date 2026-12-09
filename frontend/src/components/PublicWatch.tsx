@@ -53,8 +53,22 @@ function loadMoviPlayer(): Promise<boolean> {
         const s = document.createElement('script');
         s.type = 'module';
         s.src = MOVI_PLAYER_URL;
-        s.onload = () => resolve(true);
-        s.onerror = () => resolve(false);
+        s.onload = () => {
+            // See MediaPlayer: load without defining the element is a
+            // failure — clear the cached promise so a retry is possible.
+            if (window.customElements.get('movi-player')) {
+                resolve(true);
+            } else {
+                moviLoadPromise = null;
+                s.remove();
+                resolve(false);
+            }
+        };
+        s.onerror = () => {
+            moviLoadPromise = null;
+            s.remove();
+            resolve(false);
+        };
         document.head.appendChild(s);
     });
     return moviLoadPromise;
@@ -77,12 +91,22 @@ export default function PublicWatch() {
     const [posterFailed, setPosterFailed] = useState(false);
     const [hint, setHint] = useState<string | null>(null);
     const [copied, setCopied] = useState<'watch' | 'direct' | null>(null);
-    const posterTimer = useRef<number | null>(null);
+    const copiedTimer = useRef<number | null>(null);
     const hintTimer = useRef<number | null>(null);
     const holderRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const controller = new AbortController();
+        // New hash: drop the previous film's state. Without this the old
+        // title/buttons/poster (and a stuck posterFailed) rendered against
+        // the NEW hash's streamUrl until the fetch landed — and Play would
+        // stream the new hash under the old film's name.
+        setInfo(null);
+        setError(null);
+        setPosterFailed(false);
+        setWatching(false);
+        setHint(null);
+        setCopied(null);
         setLoading(true);
         fetch(`${API_BASE}/api/stream/s/${encodeURIComponent(hash)}/info`, {
             signal: controller.signal,
@@ -100,7 +124,12 @@ export default function PublicWatch() {
                 if (err instanceof DOMException && err.name === 'AbortError') return;
                 setError(err instanceof Error ? err.message : 'Could not load this film.');
             })
-            .finally(() => setLoading(false));
+            .finally(() => {
+                // An aborted (superseded) fetch must not clear the NEW
+                // fetch's loading state — its finally runs after the new
+                // effect already set loading=true.
+                if (!controller.signal.aborted) setLoading(false);
+            });
         return () => controller.abort();
     }, [hash]);
 
@@ -113,7 +142,7 @@ export default function PublicWatch() {
 
     useEffect(() => {
         return () => {
-            if (posterTimer.current !== null) window.clearTimeout(posterTimer.current);
+            if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
             if (hintTimer.current !== null) window.clearTimeout(hintTimer.current);
         };
     }, []);
@@ -145,7 +174,11 @@ export default function PublicWatch() {
             try {
                 await navigator.clipboard.writeText(value);
                 setCopied(kind);
-                window.setTimeout(() => setCopied(null), 1800);
+                if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+                copiedTimer.current = window.setTimeout(() => {
+                    setCopied(null);
+                    copiedTimer.current = null;
+                }, 1800);
             } catch {
                 note('Copy failed — select the link and copy it manually.');
             }
@@ -184,6 +217,9 @@ export default function PublicWatch() {
         if (!watching) return;
         let cancelled = false;
         let saveTimer: number | null = null;
+        let playerEl: (HTMLElement & { dispose?: () => void }) | null = null;
+        let flushLocalPosition: (() => void) | null = null;
+        let removeHideListeners: (() => void) | null = null;
         const storageKey = `aruvi-watch-${hash}`;
 
         loadMoviPlayer().then((loaded) => {
@@ -216,22 +252,52 @@ export default function PublicWatch() {
             }
             el.style.width = '100%';
             el.style.height = '100%';
+            playerEl = el as typeof playerEl;
             holder.replaceChildren(el);
 
-            saveTimer = window.setInterval(() => {
+            const flushLocal = () => {
                 try {
                     const position = Math.floor(el.currentTime || 0);
                     if (position > 5) localStorage.setItem(storageKey, String(position));
                 } catch {
                     // storage blocked — nothing to save
                 }
-            }, 5000);
+            };
+            flushLocalPosition = flushLocal;
+            saveTimer = window.setInterval(flushLocal, 5000);
+            // The interval alone lost up to 5s on every exit path that
+            // skipped it: Back (cleanup cleared the timer without a final
+            // write), a seek done while paused, tab backgrounded (hidden
+            // timers are throttled), and page unload/power cut.
+            el.addEventListener('pause', flushLocal);
+            el.addEventListener('ended', flushLocal);
+            const onVisibility = () => {
+                if (document.visibilityState === 'hidden') flushLocal();
+            };
+            const onPageHide = () => flushLocal();
+            document.addEventListener('visibilitychange', onVisibility);
+            window.addEventListener('pagehide', onPageHide);
+            removeHideListeners = () => {
+                el.removeEventListener('pause', flushLocal);
+                el.removeEventListener('ended', flushLocal);
+                document.removeEventListener('visibilitychange', onVisibility);
+                window.removeEventListener('pagehide', onPageHide);
+            };
         });
 
         return () => {
             cancelled = true;
+            // Final write BEFORE teardown: leaving via Back used to drop
+            // everything watched since the last 5s tick.
+            try { flushLocalPosition?.(); } catch { /* storage blocked */ }
+            removeHideListeners?.();
             if (saveTimer !== null) window.clearInterval(saveTimer);
-            holderRef.current?.replaceChildren();
+            // Same teardown as MediaPlayer: removing the node alone leaves
+            // the engine's WASM/workers/listeners alive — every Back→Watch
+            // cycle stacked another undisposed player.
+            try { playerEl?.dispose?.(); } catch { /* noop */ }
+            if (playerEl) playerEl.remove();
+            else holderRef.current?.replaceChildren();
         };
     }, [watching, streamUrl, hash, info, theme]);
 
@@ -270,6 +336,12 @@ export default function PublicWatch() {
                         VLC
                     </a>
                 </div>
+                {error && (
+                    <div className="flex items-center gap-2.5 border-b border-red-500/20 bg-red-500/[0.08] px-4 py-2.5 text-[13px] text-red-300">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
+                        <span>{error}</span>
+                    </div>
+                )}
                 <div ref={holderRef} className="min-h-0 flex-1 bg-black" />
             </div>
         );
@@ -372,7 +444,7 @@ export default function PublicWatch() {
                             <div className="mt-8 flex flex-col gap-2.5">
                                 <button
                                     type="button"
-                                    onClick={() => setWatching(true)}
+                                    onClick={() => { setError(null); setWatching(true); }}
                                     className="btn-primary h-11 justify-between px-5 text-[14px]"
                                 >
                                     <span className="inline-flex items-center gap-2.5">

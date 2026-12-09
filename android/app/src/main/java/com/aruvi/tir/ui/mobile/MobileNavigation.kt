@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -61,18 +62,25 @@ fun MobileScaffold(
 startDestination: String = "dashboard", // Changed default to dashboard wrapper
 isLoggedIn: Boolean = true,
 deepLinkUrl: String? = null,
+deepLinkSeq: Int = 0,
 ) {
 val rootNavController = rememberNavController()
 
 // A shared aruvi://watch/<hash> link opens the public stream in the player.
 // If the viewer is signed out, wait for login instead of stacking the player
-// underneath the login screen. Consumed once per distinct link.
-var consumedDeepLink by remember { mutableStateOf<String?>(null) }
-LaunchedEffect(deepLinkUrl, isLoggedIn) {
+// underneath the login screen. Consumed once per delivery: the seq lets a
+// repeat tap of the same link reopen it, and saveable stops a recreated
+// host from reopening a link already backed out of.
+var consumedDeepLink by rememberSaveable { mutableStateOf<String?>(null) }
+LaunchedEffect(deepLinkUrl, deepLinkSeq, isLoggedIn) {
     val link = deepLinkUrl ?: return@LaunchedEffect
-    if (!isLoggedIn || consumedDeepLink == link) return@LaunchedEffect
-    consumedDeepLink = link
-    rootNavController.navigate(Screen.Player.createRoute(0, 0L, link))
+    val key = "$deepLinkSeq:$link"
+    if (!isLoggedIn || consumedDeepLink == key) return@LaunchedEffect
+    consumedDeepLink = key
+    // Replace (never stack) a player already open: two PlayerViewModels on
+    // the shared singleton ExoPlayer write each other's progress.
+    rootNavController.popBackStack(Screen.Player.route, inclusive = true)
+    rootNavController.navigate(Screen.Player.createRoute(0, -1L, link))
 }
 
 NavHost(
@@ -107,7 +115,7 @@ popUpTo("login") { inclusive = true }
 composable("dashboard") {
 MainAppScreen(
 onNavigateToPlayer = { fileId, directUrl ->
-rootNavController.navigate(Screen.Player.createRoute(fileId, 0L, directUrl))
+rootNavController.navigate(Screen.Player.createRoute(fileId, -1L, directUrl))
 },
 onLogout = {
 rootNavController.navigate("login") {
@@ -122,7 +130,7 @@ composable(
 route = Screen.Player.route,
 arguments = listOf(
 navArgument("fileId") { type = NavType.IntType },
-navArgument("startPosition") { type = NavType.LongType; defaultValue = 0L },
+navArgument("startPosition") { type = NavType.LongType; defaultValue = -1L },
 navArgument("directUrl") { type = NavType.StringType; nullable = true; defaultValue = null }
 ),
 enterTransition = { fadeIn(tween(250)) },
@@ -130,7 +138,7 @@ exitTransition = { fadeOut(tween(200)) },
 popEnterTransition = { fadeIn(tween(250)) },
 popExitTransition = { fadeOut(tween(200)) }
 ) { backStackEntry ->
-val startPosition = backStackEntry.arguments?.getLong("startPosition") ?: 0L
+val startPosition = backStackEntry.arguments?.getLong("startPosition") ?: -1L
 MobilePlayerScreen(
 startPosition = startPosition,
 onBack = { rootNavController.popBackStack() }

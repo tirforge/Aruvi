@@ -350,6 +350,9 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private var progressSaveJob: kotlinx.coroutines.Job? = null
+    // Last position handed to saveProgress (seconds). The tracking loop
+    // compares against it to notice seeks done while paused.
+    private var lastSavedPositionSec: Int = -1
     private var controlHideJob: kotlinx.coroutines.Job? = null
     private var seekIndicatorJob: kotlinx.coroutines.Job? = null
 
@@ -360,7 +363,11 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
      * last network write to land.
      */
     private val finalSaveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var resumePosition: Long = savedStateHandle.get<Long>("startPosition") ?: 0L
+    // -1 = "auto": resolve from server watch-progress. >= 0 is an explicit
+    // start position (0 = Play from Start). Conflating the two made
+    // "Play from Start" resume mid-movie and re-playing a completed movie
+    // seek to its saved end position and finish instantly.
+    private var resumePosition: Long = savedStateHandle.get<Long>("startPosition") ?: -1L
     private var consecutiveSeekCount: Int = 0
     private var lastSeekTime: Long = 0L
 
@@ -418,6 +425,15 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
     }
 
     init {
+        // Flush any progress queued by a previous session that died before
+        // its save landed (power cut / disconnect). Best-effort: entries
+        // stay queued if the network is still down.
+        viewModelScope.launch {
+            try {
+                filesRepository.flushPendingWatchProgress()
+            } catch (_: Throwable) {
+            }
+        }
         initCastPlayer()
         setupPlayerListener()
         loadAndPlay()
@@ -972,6 +988,9 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
                 val srcFactory = DefaultMediaSourceFactory(dataSourceFactory)
                 exoPlayer.setMediaSource(srcFactory.createMediaSource(mediaItem))
                 exoPlayer.prepare()
+                if (resumePosition > 0) {
+                    exoPlayer.seekTo(resumePosition)
+                }
                 exoPlayer.playWhenReady = true
                 // isLoading stays true until the player's listener sets it to false on STATE_READY
                 return@launch
@@ -983,7 +1002,7 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
             // lookup instead of one-after-another before playback can start.
             kotlinx.coroutines.coroutineScope {
                 val fileDeferred = async { filesRepository.getFile(currentFileId) }
-                val progressDeferred = if (resumePosition <= 0) {
+                val progressDeferred = if (resumePosition < 0) {
                     async { filesRepository.getWatchProgress(currentFileId) }
                 } else {
                     null
@@ -1021,8 +1040,12 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
                         }
 
                         progressDeferred?.await()?.onSuccess { progress ->
-                            progress?.let {
-                                resumePosition = it.position.toLong() * 1000L
+                            // A completed movie's saved position is its end:
+                            // resuming there finishes instantly on open.
+                            resumePosition = if (progress != null && !progress.completed) {
+                                progress.position.toLong() * 1000L
+                            } else {
+                                0L
                             }
                         }
 
@@ -1094,33 +1117,53 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
         }
 
         val legacyFile = downloadsDir?.let { File(it, file.fileName) }
-        if (legacyFile != null && legacyFile.exists() && legacyFile.length() > 0) {
+        if (legacyFile != null && legacyFile.exists() && legacyFile.length() > 0 &&
+            (file.fileSize <= 0 || legacyFile.length() == file.fileSize)
+        ) {
             return Uri.fromFile(legacyFile)
         }
 
         if (Build.VERSION.SDK_INT >= 29) {
             // Scoped storage: downloads are stored as MediaStore.Downloads rows,
-            // not raw files at the public Downloads path.
+            // not raw files at the public Downloads path. Match on DISPLAY_NAME
+            // alone is unsafe: a failed/older download of a same-named file can
+            // be queued first. Scan every non-pending row and prefer one whose
+            // size matches this file; fall back to any non-pending row only
+            // when the server reported no size.
             val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
             val selectionArgs = arrayOf(file.fileName)
             context.contentResolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.IS_PENDING),
+                arrayOf(
+                    MediaStore.Downloads._ID,
+                    MediaStore.Downloads.IS_PENDING,
+                    MediaStore.Downloads.SIZE
+                ),
                 selection,
                 selectionArgs,
                 null
             )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID))
-                    val isPending = cursor.getInt(
-                        cursor.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)
-                    ) == 1
-                    if (!isPending) {
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                val pendingCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.IS_PENDING)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
+                var fallbackId = -1L
+                while (cursor.moveToNext()) {
+                    if (cursor.getInt(pendingCol) == 1) continue
+                    val size = cursor.getLong(sizeCol)
+                    if (size <= 0) continue
+                    if (file.fileSize > 0 && size == file.fileSize) {
                         return Uri.withAppendedPath(
                             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                            id.toString()
+                            cursor.getLong(idCol).toString()
                         )
                     }
+                    if (fallbackId < 0) fallbackId = cursor.getLong(idCol)
+                }
+                if (file.fileSize <= 0 && fallbackId >= 0) {
+                    return Uri.withAppendedPath(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        fallbackId.toString()
+                    )
                 }
             }
         }
@@ -1133,13 +1176,14 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
             _uiState.value = _uiState.value.copy(isCasting = false)
         }
         currentFileId = newFileId
-        resumePosition = 0
+        resumePosition = -1L // auto: resolve this file's saved progress
         exoPlayer.stop()
         loadAndPlay()
     }
 
     fun retry() {
-        resumePosition = exoPlayer.currentPosition.coerceAtLeast(0)
+        // Active player, not the (paused, stale) local one while casting.
+        resumePosition = activePlayer().currentPosition.coerceAtLeast(0)
         saveProgress()
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
@@ -1655,6 +1699,20 @@ while (isActive) {
                     }
                 } else {
                     ticks = 0
+                    // Paused, but the playhead moved since the last save
+                    // (seek/scrub while paused, or the pause itself landed
+                    // between ticks): persist it within a second instead of
+                    // waiting for a resume that may never come — the
+                    // periodic save above only fires while playing, so a
+                    // power cut while paused used to lose the paused/seeked
+                    // position entirely.
+                    val p = activePlayer()
+                    val posSec = (p.currentPosition / 1000).toInt()
+                    if (p.playbackState == Player.STATE_READY &&
+                        posSec > 0 && posSec != lastSavedPositionSec
+                    ) {
+                        saveProgress(completed = false)
+                    }
                 }
 
                 delay(1000)
@@ -1687,16 +1745,27 @@ while (isActive) {
         if (position <= 0 && !completed) return
         if (currentFileId <= 0) return
 
+        // Capture the file id NOW: reading currentFileId inside the launched
+        // block attributed the save to a different movie when the user
+        // switched files before the IO coroutine ran.
+        val saveFileId = currentFileId
+        // Stamp the save NOW (not when the IO coroutine eventually runs):
+        // progressSaveJob?.cancel() below can leave a just-sent request to
+        // land after this newer one, and the server uses clientTs to drop
+        // that stale arrival.
+        val saveClientTs = System.currentTimeMillis()
+        lastSavedPositionSec = position
         progressSaveJob?.cancel()
         // Saved through a scope that is NOT tied to viewModelScope: onCleared()
         // calls saveProgress() after viewModelScope has already been cancelled,
         // so launching there silently dropped the final resume position.
         progressSaveJob = finalSaveScope.launch {
             filesRepository.updateWatchProgress(
-                fileId = currentFileId,
+                fileId = saveFileId,
                 position = position,
                 duration = duration,
-                completed = completed
+                completed = completed,
+                clientTs = saveClientTs
             )
         }
     }
@@ -1723,8 +1792,13 @@ while (isActive) {
 
     /** Pause local playback when the TV app is backgrounded (Home button). */
     fun onAppBackgrounded() {
-        if (supportsBackgroundPlayback) return
+        // Save BEFORE the flavor check: this used to return first on the
+        // phone flavor, so backgrounding (switch app / Home) never saved at
+        // background time on mobile — only the 15s periodic tick (which the
+        // OS may freeze in background) stood between the user and a stale
+        // resume point.
         saveProgress()
+        if (supportsBackgroundPlayback) return
         try { exoPlayer.pause() } catch (_: Throwable) {}
         stopBackgroundAudio()
     }
@@ -1763,6 +1837,10 @@ while (isActive) {
 
     override fun onCleared() {
         super.onCleared()
+        // Save BEFORE releasing CastPlayer: saveProgress reads activePlayer(),
+        // which is the CastPlayer while casting — after release() its
+        // position is gone/zero and the final resume point was lost.
+        saveProgress()
         exoPlayerListener?.let {
             try { exoPlayer.removeListener(it) } catch (_: Throwable) {}
         }
@@ -1780,7 +1858,6 @@ while (isActive) {
         }
         castSessionManagerListener = null
         castContext = null
-        saveProgress()
         if (!isBackgroundAudioActive) {
             // The ExoPlayer is a shared @Singleton. Only tear down the media
             // this session loaded — if a new session has already replaced the

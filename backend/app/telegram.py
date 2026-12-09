@@ -264,8 +264,12 @@ async def reconnect_client(client: Client) -> bool:
             if _reconnect_cooldown_until.get(idx, 0) > time.monotonic():
                 return False
             if client.is_connected:
-                await client.disconnect()
-            await client.start()
+                # Bound disconnect/start like start_one_client(): an unbounded
+                # hang here holds the per-client start lock forever, wedging
+                # every later reconnect/start retry queued behind it. The
+                # wait_for expiry lands in the cooldown branch below.
+                await asyncio.wait_for(client.disconnect(), timeout=15)
+            await asyncio.wait_for(client.start(), timeout=45)
         diag_log(
             f"Client {getattr(client, 'pool_index', '?')} re-authorized successfully"
         )

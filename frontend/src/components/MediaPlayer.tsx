@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMemo, useRef, useEffect, useCallback } from 'react';
 import { X, Play, Pause, SkipBack, SkipForward, Download, ExternalLink, AlertTriangle, Copy, Music, Film, ChevronDown, ChevronUp, Subtitles, Search, Loader2 } from 'lucide-react';
-import { TelegramFile, formatDuration, useUpdateProgress, useFile, getFileDownloadToken, useAccessToken, searchInternetSubtitles, fetchSubtitleContent, SubtitleCandidate, API_BASE, backendUrl, isTrustedBackendUrl } from '../lib/api';
+import { TelegramFile, formatDuration, useUpdateProgress, useFile, getFileDownloadToken, useAccessToken, searchInternetSubtitles, fetchSubtitleContent, SubtitleCandidate, API_BASE, backendUrl, isTrustedBackendUrl, queuePendingProgress, clearPendingProgress } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import AuthImage from './AuthImage';
 
@@ -58,8 +58,26 @@ function loadMoviPlayer(): Promise<boolean> {
         const s = document.createElement('script');
         s.type = 'module';
         s.src = MOVI_PLAYER_URL;
-        s.onload = () => resolve(true);
-        s.onerror = () => resolve(false);
+        s.onload = () => {
+            // A module can fire load without defining the element (blocked
+            // inner import, truncated body). Treat that as failure so the
+            // next open retries instead of wedging on a cached promise.
+            if (window.customElements.get('movi-player')) {
+                resolve(true);
+            } else {
+                moviLoadPromise = null;
+                s.remove();
+                resolve(false);
+            }
+        };
+        s.onerror = () => {
+            // Clear the cached promise: keeping a resolved-false promise
+            // meant one transient network blip broke playback for the whole
+            // page session — every later open instantly errored with no retry.
+            moviLoadPromise = null;
+            s.remove();
+            resolve(false);
+        };
         document.head.appendChild(s);
     });
     return moviLoadPromise;
@@ -122,6 +140,11 @@ function MediaPlayerContent({ file, onClose, isMinimized, setMinimized }: MediaP
     // cleanup effect below), otherwise a slow multi-MB read attaches the OLD
     // file's track after the user already switched files.
     const subtitleReaderRef = useRef<FileReader | null>(null);
+    // Bumped on unmount/file change (cleanup below): async subtitle work
+    // captures it and must not setState or create blob URLs after it went
+    // stale — those URLs would be created after the revoke cleanup ran and
+    // never freed.
+    const subtitleGenerationRef = useRef(0);
 
     // Internet subtitle search
     const [internetSubs, setInternetSubs] = useState<SubtitleCandidate[] | null>(null);
@@ -150,6 +173,7 @@ function MediaPlayerContent({ file, onClose, isMinimized, setMinimized }: MediaP
     // Revoke subtitle blob URLs on unmount / file change
     useEffect(() => {
         return () => {
+            subtitleGenerationRef.current += 1;
             // Cancel a pending local-subtitle read first: without this the
             // orphaned onload fires late and attaches the old file's track.
             if (subtitleReaderRef.current) {
@@ -241,15 +265,18 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
     // Search the internet (OpenSubtitles + keyless providers) for subtitles
     const handleInternetSearch = useCallback(async () => {
         if (internetLoading) return;
+        const generation = subtitleGenerationRef.current;
         setInternetLoading(true);
         setInternetError(null);
         try {
             const res = await searchInternetSubtitles(file.id);
+            if (subtitleGenerationRef.current !== generation) return;
             setInternetSubs(res.subtitles);
         } catch (err: any) {
+            if (subtitleGenerationRef.current !== generation) return;
             setInternetError(err?.response?.data?.detail || 'Subtitle search failed');
         } finally {
-            setInternetLoading(false);
+            if (subtitleGenerationRef.current === generation) setInternetLoading(false);
         }
     }, [file.id, internetLoading]);
 
@@ -268,27 +295,42 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         const chosen = internetSubs.filter((s) => selectedInternet.has(`${s.provider}:${s.id}`));
         if (chosen.length === 0) return;
         setAttachingSubs(true);
+        const generation = subtitleGenerationRef.current;
+        const attemptUrls: string[] = [];
         try {
             const tracks = await Promise.all(
                 chosen.map(async (s) => {
                     const content = await fetchSubtitleContent(file.id, s.provider, s.id, s.download_id);
+                    // Player closed / file switched while downloading: do not
+                    // create a blob URL now — the revoke cleanup already ran,
+                    // so it would leak for the rest of the session.
+                    if (subtitleGenerationRef.current !== generation) return null;
                     let text = content.text;
                     if (content.format === 'srt') text = srtToVtt(text);
                     const blob = new Blob([text], { type: 'text/vtt' });
                     const url = URL.createObjectURL(blob);
+                    attemptUrls.push(url);
                     subtitleBlobUrlsRef.current.push(url);
                     const label = s.name.length > 45 ? s.name.slice(0, 45) + '…' : s.name;
                     return { key: `${s.provider}:${s.id}`, label, url };
                 }),
             );
-            setSubtitleTracks((prev) => [...prev, ...tracks]);
-            if (tracks.length > 0) setActiveSubKey(tracks[0].key);
+            if (subtitleGenerationRef.current !== generation) return;
+            const validTracks = tracks.filter((t): t is NonNullable<typeof t> => t !== null);
+            setSubtitleTracks((prev) => [...prev, ...validTracks]);
+            if (validTracks.length > 0) setActiveSubKey(validTracks[0].key);
             setSelectedInternet(new Set());
             setShowSubPicker(false);
         } catch (err: any) {
+            // Partial failure: URLs created for the tracks that did download
+            // belong to no track (Promise.all rejected) — revoke them instead
+            // of holding them until the next file change.
+            for (const url of attemptUrls) URL.revokeObjectURL(url);
+            subtitleBlobUrlsRef.current = subtitleBlobUrlsRef.current.filter((u) => !attemptUrls.includes(u));
+            if (subtitleGenerationRef.current !== generation) return;
             setInternetError(err?.response?.data?.detail || 'Failed to attach subtitles');
         } finally {
-            setAttachingSubs(false);
+            if (subtitleGenerationRef.current === generation) setAttachingSubs(false);
         }
     }, [internetSubs, selectedInternet, attachingSubs, file.id]);
 
@@ -299,9 +341,11 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
     // fallback). Images render as a plain <img> — no engine needed.
     useEffect(() => {
         if (isImage) return;
+        let cancelled = false;
         setMoviStatus('loading');
         setIsLoading(true);
         loadMoviPlayer().then((ok) => {
+            if (cancelled) return;
             setMoviStatus(ok ? 'ready' : 'error');
             if (ok) {
                 setIsLoading(false);
@@ -309,11 +353,13 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                 setError('The playback engine failed to load. Check your connection and try again.');
             }
         }).catch((err) => {
+            if (cancelled) return;
             console.error('loadMoviPlayer failed:', err);
             setMoviStatus('error');
             setIsLoading(false);
             setError('The playback engine failed to load. Check your connection and try again.');
         });
+        return () => { cancelled = true; };
     }, [file.id, isImage]);
 
     // Resolve backend paths against API_BASE (split frontend/backend deploys
@@ -522,25 +568,61 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
     const errorRef = useRef<string | null>(null);
     useEffect(() => { errorRef.current = error; }, [error]);
 
-    // Save progress to the backend
-    const saveProgress = useCallback(() => {
+    // Snapshot the saveable playhead, applying the regress guards. Null when
+    // there is nothing legitimate to report.
+    const collectProgress = useCallback((): { position: number; duration: number } | null => {
         const el = elRef.current;
-        if (el && !errorRef.current) {
-            const position = Math.floor(el.currentTime || 0);
-            // Never report 0, never report a session that never started playing,
-            // and never regress a stored resume point to a smaller value (e.g.
-            // when the startat seek failed and playback restarted from 0) — that
-            // would wipe the user's saved watch position. Once the user has
-            // deliberately sought (allowRegressRef), smaller positions are valid.
-            if (position <= 0 || !hasPlayedRef.current) return;
-            if (resumeStartRef.current > 0 && position < resumeStartRef.current && !allowRegressRef.current) return;
-            updateProgress({
-                fileId: file.id,
-                position,
-                duration: el.duration || 0
-            });
-        }
-    }, [file.id, updateProgress]);
+        if (!el || errorRef.current) return null;
+        const position = Math.floor(el.currentTime || 0);
+        // Never report 0, never report a session that never started playing,
+        // and never regress a stored resume point to a smaller value (e.g.
+        // when the startat seek failed and playback restarted from 0) — that
+        // would wipe the user's saved watch position. Once the user has
+        // deliberately sought (allowRegressRef), smaller positions are valid.
+        if (position <= 0 || !hasPlayedRef.current) return null;
+        if (resumeStartRef.current > 0 && position < resumeStartRef.current && !allowRegressRef.current) return null;
+        return { position, duration: el.duration || 0 };
+    }, []);
+
+    // Save progress to the backend (queued write-ahead in api.ts, so a failed
+    // request is retried on the next flush instead of being dropped).
+    const saveProgress = useCallback(() => {
+        const data = collectProgress();
+        if (!data) return;
+        updateProgress({
+            fileId: file.id,
+            position: data.position,
+            duration: data.duration
+        });
+    }, [file.id, updateProgress, collectProgress]);
+
+    // Unload-safe save for tab hide / page teardown: an axios call dispatched
+    // during pagehide is aborted with the page, losing exactly the final
+    // position. Queue locally first (survives even if the fetch dies), then
+    // fire a keepalive fetch the browser lets finish after unload.
+    const saveProgressOnHide = useCallback(() => {
+        const data = collectProgress();
+        if (!data) return;
+        const pending = queuePendingProgress(file.id, data.position, data.duration);
+        try {
+            const token = localStorage.getItem('access_token');
+            void fetch(`${API_BASE}/api/files/${file.id}/progress`, {
+                method: 'POST',
+                keepalive: true,
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                },
+                body: JSON.stringify({
+                    position: data.position,
+                    duration: data.duration,
+                    client_ts: pending.clientTs,
+                }),
+            }).then((res) => {
+                if (res.ok) clearPendingProgress(file.id, pending.clientTs);
+            }).catch(() => { /* queued entry flushes on next launch */ });
+        } catch { /* queued entry flushes on next launch */ }
+    }, [file.id, collectProgress]);
 
     // movi-player: construct directly via `new Ctor()` and mount into a plain
     // holder div. The engine's constructor schedules a microtask that sets the
@@ -601,6 +683,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         // playhead with the new token. Switching tabs therefore never reloads
         // the film.
         let recoveryAttempts = 0;
+        let pendingRecoverRestore: (() => void) | null = null;
         const recoverStream = () => {
             if (recoveryAttempts >= 2) return false;
             const freshUrl = getAuthorizedUrl(file.stream_url || '', localStorage.getItem('access_token') || '');
@@ -611,13 +694,18 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
             try {
                 el.source({ video: { src: freshUrl, type: 'video/mp4' } });
             } catch { return false; }
+            // A still-pending restore from an earlier recovery must not fire
+            // against this source with its stale playhead.
+            if (pendingRecoverRestore) el.removeEventListener('loadeddata', pendingRecoverRestore);
             const restore = () => {
+                if (pendingRecoverRestore === restore) pendingRecoverRestore = null;
                 try { if (prevTime > 0) el.currentTime = prevTime; } catch { /* noop */ }
                 if (wasPlaying) {
                     try { el.play(); } catch { /* noop */ }
                 }
                 el.removeEventListener('loadeddata', restore);
             };
+            pendingRecoverRestore = restore;
             el.addEventListener('loadeddata', restore);
             return true;
         };
@@ -628,9 +716,15 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         // resume from the current playhead on return — never reset the source
         // or currentTime, which is what caused the fresh buffer plus A/V drift.
         let playingBeforeHide = false;
+        const onPageHide = () => saveProgressOnHide();
+        window.addEventListener('pagehide', onPageHide);
         const onVisibility = () => {
             if (document.visibilityState === 'hidden') {
                 playingBeforeHide = !el.paused;
+                // Backgrounding is the last reliable chance to save before
+                // the OS/browser kills the tab; hidden-tab timers are
+                // throttled, so the periodic save may not fire again.
+                saveProgressOnHide();
                 return;
             }
             if (!playingBeforeHide || !el.paused) return;
@@ -709,7 +803,12 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         };
         const onLoaded = () => { syncDuration(); setIsLoading(false); };
         const onPlay = () => { hasPlayedRef.current = true; setIsPlaying(true); };
-        const onPause = () => setIsPlaying(false);
+        // Pausing via the engine's own controls (not our togglePlay) never
+        // reached saveProgress, so the position at pause — and any seek done
+        // while paused — was only saved by the next periodic tick (which is
+        // gated on isPlaying and never fires while paused) or unmount. A
+        // power cut while paused lost it all. Save on every pause.
+        const onPause = () => { setIsPlaying(false); saveProgress(); };
         const onPlaying = () => { hasPlayedRef.current = true; setIsLoading(false); recoveryAttempts = 0; };
         const onWaiting = () => setIsLoading(true);
         const onEnded = () => { setIsPlaying(false); saveProgress(); };
@@ -756,6 +855,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
 
         return () => {
             saveProgress();
+            window.removeEventListener('pagehide', onPageHide);
             document.removeEventListener('fullscreenchange', onFullscreenChange);
             document.removeEventListener('visibilitychange', onVisibility);
             if (recoverStreamRef.current === recoverStream) recoverStreamRef.current = null;
@@ -770,11 +870,12 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
             el.removeEventListener('ended', onEnded);
             el.removeEventListener('statechange', onState);
             el.removeEventListener('error', onError);
+            if (pendingRecoverRestore) el.removeEventListener('loadeddata', pendingRecoverRestore);
             if (elRef.current === el) elRef.current = null;
             try { el.dispose?.(); } catch { /* noop */ }
             holder.replaceChildren();
         };
-    }, [moviStatus, file.id, authorizedStreamUrl, file.file_name, isVideo, isImage, saveProgress, extendedReadyForFile]);
+    }, [moviStatus, file.id, authorizedStreamUrl, file.file_name, isVideo, isImage, saveProgress, saveProgressOnHide, extendedReadyForFile]);
 
     // Save progress periodically
     useEffect(() => {
@@ -859,6 +960,10 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
             el.removeEventListener('loadeddata', restore);
         };
         el.addEventListener('loadeddata', restore);
+        // If the tracks change again (or we unmount) before loadeddata fires,
+        // this restore is stale — remove it so it cannot seek the NEW source
+        // back to the old playhead / re-select the old subtitle lang.
+        return () => { el.removeEventListener('loadeddata', restore); };
     }, [subtitleTracks, authorizedStreamUrl]);
 
     // Switch the active subtitle track (null = off). The track list snapshot
@@ -914,6 +1019,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                         alt={file.file_name}
                         className="max-h-full max-w-full object-contain"
                         referrerPolicy="no-referrer"
+                        onLoad={() => setError(null)}
                         onError={() => setError('Failed to load this image. The link may have expired — try reopening it.')}
                     />
                 ) : error ? (
@@ -983,7 +1089,10 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
             </div>
 
             {/* Slim top bar for the movi-player engine (it has its own bottom controls) */}
-            {(isImage || moviStatus === 'ready') && !error && !isMinimized && (
+            {/* Images keep their chrome even on error: the error panel is
+                unreachable for images (the <img> branch wins), so gating the
+                top bar on !error left a broken image with no way to close. */}
+            {(isImage || moviStatus === 'ready') && (!error || isImage) && !isMinimized && (
                 <div
                     className={`absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/80 to-transparent flex items-start justify-between z-40 transition-opacity duration-300 pointer-events-none ${
                         // `invisible` (visibility:hidden) pulls the buttons out

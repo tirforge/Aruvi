@@ -7,6 +7,22 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * A watch-progress save that has not been accepted by the server yet.
+ * Persisted (via ResponseStore) BEFORE the network call and removed only
+ * on success, so a power cut / dropped connection mid-save keeps the last
+ * position queued for the next launch instead of losing it. [clientTs] is
+ * the epoch-ms the save was generated at; it is resent verbatim on flush
+ * so the server can reject it if a newer save already landed.
+ */
+data class PendingWatchProgress(
+    val fileId: Int,
+    val position: Int,
+    val duration: Int?,
+    val completed: Boolean,
+    val clientTs: Long
+)
+
 /** Last successfully loaded mobile home root, cached for instant cold start. */
 data class MobileRootSnapshot(
     val folders: List<Folder> = emptyList(),
@@ -185,10 +201,109 @@ class FilesRepository @Inject constructor(
         }
     }
 
+    // ---- Pending (unsent) watch-progress saves ----------------------------
+
+    private val pendingType = object : TypeToken<List<PendingWatchProgress>>() {}.type
+    private val pendingLock = Any()
+
+    private fun readPending(): MutableMap<Int, PendingWatchProgress> =
+        responseStore.read<List<PendingWatchProgress>>(PENDING_PROGRESS_KEY, pendingType)
+            ?.associateBy { it.fileId }?.toMutableMap() ?: mutableMapOf()
+
+    private fun writePendingLocked(map: Map<Int, PendingWatchProgress>) {
+        if (map.isEmpty()) responseStore.remove(PENDING_PROGRESS_KEY)
+        else responseStore.write(PENDING_PROGRESS_KEY, map.values.toList())
+    }
+
+    private fun queuePending(pending: PendingWatchProgress) {
+        synchronized(pendingLock) {
+            val map = readPending()
+            map[pending.fileId] = pending
+            writePendingLocked(map)
+        }
+    }
+
+    private fun clearPending(fileId: Int, clientTs: Long) {
+        synchronized(pendingLock) {
+            val map = readPending()
+            // A newer save replaced this entry while this one was in flight.
+            if (map[fileId]?.clientTs != clientTs) return
+            map.remove(fileId)
+            writePendingLocked(map)
+        }
+    }
+
+    private fun pendingFor(fileId: Int): PendingWatchProgress? =
+        synchronized(pendingLock) { readPending()[fileId] }
+
+    /**
+     * Deliver a queued save with its ORIGINAL clientTs, clearing the queue
+     * entry only on success (and only if it is still the queued entry).
+     */
+    private suspend fun postPending(pending: PendingWatchProgress): Result<WatchProgress> {
+        return try {
+            val update = WatchProgressUpdate(
+                pending.position, pending.duration, pending.completed, pending.clientTs
+            )
+            val response = api.updateWatchProgress(pending.fileId, update)
+            if (response.isSuccessful) {
+                val body = response.body()
+                if (body != null) {
+                    if (pending.completed) progressCache.remove(pending.fileId)
+                    else progressCache[pending.fileId] = body
+                    clearPending(pending.fileId, pending.clientTs)
+                    Result.success(body)
+                } else Result.failure(Exception("Empty response from server"))
+            } else {
+                Result.failure(Exception("Failed to update progress: ${response.code()}"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Retry every queued save, oldest first. Stops at the first failure
+     * (still offline) except a 404, whose entry can never land (file gone).
+     */
+    suspend fun flushPendingWatchProgress() {
+        val snapshot = synchronized(pendingLock) { readPending().values.toList() }
+            .sortedBy { it.clientTs }
+        for (pending in snapshot) {
+            val result = postPending(pending)
+            if (result.isFailure) {
+                if (result.exceptionOrNull()?.message?.contains("404") == true) {
+                    clearPending(pending.fileId, pending.clientTs)
+                    continue
+                }
+                break
+            }
+        }
+    }
+
     /**
      * Get watch progress for a file.
      */
     suspend fun getWatchProgress(fileId: Int): Result<WatchProgress?> {
+        // An unsent queued save is newer than any cache/server value we
+        // could fetch. Try to flush it now; if the network is still down,
+        // resume from the queued position rather than the stale one.
+        pendingFor(fileId)?.let { pending ->
+            val flushed = postPending(pending)
+            flushed.onSuccess { return Result.success(it) }
+            return Result.success(
+                WatchProgress(
+                    id = 0,
+                    userId = 0,
+                    fileId = fileId,
+                    position = pending.position,
+                    duration = pending.duration,
+                    completed = pending.completed
+                )
+            )
+        }
         progressCache[fileId]?.let { return Result.success(it) }
         return try {
             val response = api.getWatchProgress(fileId)
@@ -216,25 +331,15 @@ class FilesRepository @Inject constructor(
         fileId: Int,
         position: Int,
         duration: Int?,
-        completed: Boolean = false
+        completed: Boolean = false,
+        clientTs: Long = System.currentTimeMillis()
     ): Result<WatchProgress> {
-        return try {
-            val update = WatchProgressUpdate(position, duration, completed)
-            val response = api.updateWatchProgress(fileId, update)
-            if (response.isSuccessful) {
-                val body = response.body()
-                if (body != null) {
-                    if (completed) progressCache.remove(fileId) else progressCache[fileId] = body
-                    Result.success(body)
-                } else Result.failure(Exception("Empty response from server"))
-            } else {
-                Result.failure(Exception("Failed to update progress"))
-            }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        // Write-ahead: persist before the network call so a power cut or
+        // disconnect mid-save (or a failed save the caller discards) keeps
+        // the position queued for flush on the next launch.
+        val pending = PendingWatchProgress(fileId, position, duration, completed, clientTs)
+        queuePending(pending)
+        return postPending(pending)
     }
 
     /**
@@ -409,5 +514,6 @@ class FilesRepository @Inject constructor(
     private companion object {
         const val TV_BROWSE_KEY = "tv_browse"
         const val MOBILE_ROOT_KEY = "mobile_root"
+        const val PENDING_PROGRESS_KEY = "pending_watch_progress"
     }
 }

@@ -12,7 +12,7 @@ import time
 import logging
 from collections import deque
 
-from .telegram_errors import is_auth_bytes_invalid, is_stale_session
+from .telegram_errors import flood_wait_seconds, is_auth_bytes_invalid, is_stale_session
 from concurrent.futures import ThreadPoolExecutor
 from typing import AsyncGenerator
 from contextlib import aclosing, asynccontextmanager
@@ -392,6 +392,8 @@ def _do_restart():
     _prefetch_size.clear()
     _prefetch_hwm.clear()
     _prefetch_cursor.clear()
+    _prefetch_last_activity.clear()
+    _whole_warm_last_activity.clear()
     _refill_fail_streak.clear()
     freed = _cache_manager.clear_all()
     logger.warning(
@@ -415,6 +417,11 @@ def _evict_idle_ram_caches():
     every distinct movie streamed this boot kept up to STREAM_RAM_PER_VIDEO_MB
     of RAM for the whole session. Called from the periodic disk sweep."""
     now = time.monotonic()
+    # Opportunistic prune of expired whole-warm markers (nothing else ever
+    # removes them, so distinct videos accumulate for the life of the process).
+    for key, done_at in list(_whole_warm_done.items()):
+        if now - done_at > _WHOLE_WARM_DONE_TTL:
+            _whole_warm_done.pop(key, None)
     for key, finished_at in list(_cache_finished_at.items()):
         if now - finished_at <= CACHE_TTL:
             continue
@@ -711,6 +718,23 @@ async def _prefetch_fetch_batch(
     return None
 
 
+def _prefetch_ahead_limit() -> int:
+    """Effective prefetch-ahead window (only-lowers adaptive scaling).
+
+    Full window normally; halved when recent chunk latency is poor (p90 over
+    the last 32 chunks > 2 s) so speculative prefetch stops competing with
+    live fetches exactly when Telegram/DC conditions degrade. Never raises
+    above PREFETCH_MAX_AHEAD_CHUNKS.
+    """
+    if not _recent_chunk_latencies:
+        return PREFETCH_MAX_AHEAD_CHUNKS
+    ordered = sorted(_recent_chunk_latencies)
+    p90 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.9))]
+    if p90 > 2.0:
+        return max(8, PREFETCH_MAX_AHEAD_CHUNKS // 2)
+    return PREFETCH_MAX_AHEAD_CHUNKS
+
+
 async def _ahead_prefetch_loop(key: tuple[int, int], file_size: int):
     chat_id, message_id = key
     total_chunks = (file_size + CHUNK_SIZE - 1) // CHUNK_SIZE
@@ -734,19 +758,22 @@ async def _ahead_prefetch_loop(key: tuple[int, int], file_size: int):
                 if _memory_pressure():
                     await asyncio.sleep(1.0)
                     continue
-                hwm = _prefetch_hwm.get(key, -1)
-                if hwm < 0:
-                    await asyncio.sleep(0.5)
-                    continue
+                # Idle check FIRST: _do_restart() clears hwm/cursor externally,
+                # and checking hwm first wedges this loop in a sleep-forever
+                # branch that never reaches the idle break (task leak).
                 if (
                     time.monotonic() - _prefetch_last_activity.get(key, 0)
                     > PREFETCH_IDLE_TIMEOUT
                 ):
                     break
+                hwm = _prefetch_hwm.get(key, -1)
+                if hwm < 0:
+                    await asyncio.sleep(0.5)
+                    continue
                 cur = _prefetch_cursor.get(key, hwm + 1)
                 if cur > total_chunks - 1:
                     break
-                if cur - hwm > PREFETCH_MAX_AHEAD_CHUNKS:
+                if cur - hwm > _prefetch_ahead_limit():
                     await asyncio.sleep(0.5)
                     continue
                 cache = _cache_manager.get_cache(chat_id, message_id)
@@ -1238,26 +1265,36 @@ async def _raw_get_chunk_direct(
         timeout = STREAM_MEDIA_REQUEST_TIMEOUT_S
     fid, location = _input_location(message)
     gate = _media_bg_inflight if background else _media_inflight
+    # Session creation/auth is deliberately OUTSIDE the short per-chunk
+    # timeout and evicts a half-started entry on failure (see
+    # _get_started_session). It must also be OUTSIDE the in-flight gate: a
+    # cold (client, DC) auth can legitimately take up to
+    # STREAM_SESSION_START_TIMEOUT_S (25 s), and holding a global GetFile
+    # slot for that whole wait starves live fetches that never touch auth.
+    # Only the actual GetFile RPC is capped by the gate below.
+    session = await _get_started_session(
+        cl, fid.dc_id, max(timeout, STREAM_SESSION_START_TIMEOUT_S)
+    )
     async with gate:
-        # Session creation/auth is deliberately OUTSIDE the short per-chunk
-        # timeout and evicts a half-started entry on failure (see
-        # _get_started_session). Only the actual GetFile RPC is capped.
-        session = await _get_started_session(
-            cl, fid.dc_id, max(timeout, STREAM_SESSION_START_TIMEOUT_S)
-        )
         try:
             async with asyncio.timeout(timeout):
                 # Time ONLY the GetFile transfer, not cold auth/get_session —
                 # the latter is a one-off per (bot, DC) and would otherwise
                 # poison the throughput scoreboard with 8-9 s "slow" samples.
                 t0 = time.perf_counter()
+                # sleep_threshold=3 (not 60): short floods are absorbed inside
+                # the RPC, but a real FLOOD_WAIT must RAISE so the pool can
+                # cool this bot down (report_failure below) instead of the
+                # scheduler flying blind while this slot sleeps it off.
+                # Session *creation* keeps its own tolerance — this only
+                # scopes the media chunk RPC.
                 r = await session.invoke(
                     raw.functions.upload.GetFile(
                         location=location,
                         offset=chunk_idx * CHUNK_SIZE,
                         limit=CHUNK_SIZE,
                     ),
-                    sleep_threshold=60,
+                    sleep_threshold=3,
                 )
                 elapsed = time.perf_counter() - t0
         except asyncio.TimeoutError:
@@ -1267,6 +1304,32 @@ async def _raw_get_chunk_direct(
             # ("Session stopped before an answer arrived") and cascaded into
             # 60-100 s batches. Let the waiter fail and the worker retry on a
             # different bot; the shielded request completes on its own.
+            raise
+        except Exception as e:
+            flood_s = flood_wait_seconds(e)
+            if flood_s is not None:
+                # Report the cooldown and fail THIS chunk fast (empty), so the
+                # caller retries on another bot while this one cools down —
+                # instead of sleeping through the flood holding a gate slot.
+                try:
+                    get_client_pool().report_failure(
+                        getattr(cl, "pool_index", 0),
+                        flood_wait=flood_s,
+                        error=f"FLOOD_WAIT_{flood_s}",
+                    )
+                except Exception:
+                    pass
+                logger.warning(
+                    "FLOOD_WAIT %ss on bot %s chunk %d — cooled down, rotating",
+                    flood_s,
+                    getattr(cl, "pool_index", "?"),
+                    chunk_idx,
+                )
+                try:
+                    _note_refill(message.chat.id, message.id, False)
+                except Exception:
+                    pass
+                return b""
             raise
     if isinstance(r, raw.types.upload.File):
         data = bytes(r.bytes or b"")
@@ -1279,9 +1342,13 @@ async def _raw_get_chunk_direct(
         return data
     if isinstance(r, raw.types.upload.FileCdnRedirect):
         # Rare for channel files; let Kurigram handle CDN auth + AES-CTR.
+        # Bound it: this runs INSIDE the in-flight gate, so an unbounded
+        # stream_media() on a wedged CDN session would pin a live-pool slot
+        # forever (no timeout surrounded it before).
         buf = bytearray()
-        async for part in cl.stream_media(message, limit=1, offset=chunk_idx):
-            buf.extend(part)
+        async with asyncio.timeout(max(timeout, STREAM_CHUNK_TIMEOUT_S)):
+            async for part in cl.stream_media(message, limit=1, offset=chunk_idx):
+                buf.extend(part)
         return bytes(buf)
     try:
         _note_refill(message.chat.id, message.id, False)
@@ -1473,7 +1540,7 @@ class ClientPool:
     def _score(self, idx: int, preferred_dc: int | None = None) -> float:
         client = self._clients[idx]
         if not client.is_connected:
-            return 0.0
+            return float("-inf")
         score = 100.0  # base for being connected
         score -= self._get_active(idx) * 10.0
         remaining = max(0, self._cooldown.get(idx, 0) - time.monotonic())
@@ -1503,7 +1570,13 @@ class ClientPool:
         rtt = self._rtt.get(idx)
         if rtt is not None:
             score -= min(rtt, 4.0) * 1.0
-        return max(score, 1.0)  # keep barely-positive so it's available
+        # Do NOT floor at 1.0: a bot in a long flood cooldown scores hugely
+        # negative, and flooring collapsed every penalised bot to the same
+        # 1.0, so acquire()'s first-wins tie-break funnelled all work onto
+        # bot 0 even when bot 0 was the cooled-down one. Returning the raw
+        # score keeps penalised bots *available* as a last resort (acquire
+        # accepts any finite score) while preserving least-bad ordering.
+        return score
 
     def mark_dc_warm(self, idx: int, dc_id: int | None) -> None:
         if dc_id is None:
@@ -1525,7 +1598,7 @@ class ClientPool:
         while True:
             async with self._lock:
                 best_idx = -1
-                best_score = -1.0
+                best_score = float("-inf")
                 for i in range(len(self._clients)):
                     if exclude is not None and i == exclude:
                         continue
@@ -1533,7 +1606,7 @@ class ClientPool:
                     if s > best_score:
                         best_score = s
                         best_idx = i
-                if best_idx >= 0 and best_score > 0:
+                if best_idx >= 0 and best_score != float("-inf"):
                     self._active[best_idx] = self._get_active(best_idx) + 1
                     return self._clients[best_idx], best_idx
             remaining = deadline - time.monotonic()

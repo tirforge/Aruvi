@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,7 +27,10 @@ class MobileMainActivity : FragmentActivity() {
 
     // aruvi://watch/<hash> — set from the launch intent and any later intents
     // (launchMode=singleTask), consumed by MobileScaffold once signed in.
+    // deepLinkSeq distinguishes repeated deliveries of the same link
+    // (equal-String state assignment alone would be a no-op).
     private var deepLinkUrl by mutableStateOf<String?>(null)
+    private var deepLinkSeq by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +89,7 @@ class MobileMainActivity : FragmentActivity() {
                 startDestination = startDestination,
                 isLoggedIn = isLoggedIn,
                 deepLinkUrl = deepLinkUrl,
+                deepLinkSeq = deepLinkSeq,
             )
         }
     }
@@ -93,5 +98,6 @@ class MobileMainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         deepLinkUrl = DeepLinks.streamUrl(intent)
+        if (deepLinkUrl != null) deepLinkSeq++
     }
 }

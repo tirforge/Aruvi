@@ -165,6 +165,13 @@ class WatchProgress(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)  # seconds
     duration: Mapped[Optional[int]] = mapped_column(Integer)
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Client wall-clock (epoch ms) of the newest progress save the server
+    # accepted for this row. Lets the progress endpoint reject a stale
+    # retry/queued flush (generated earlier, delivered later) instead of
+    # overwriting a newer position. Nullable: rows written by clients that
+    # don't send one yet keep NULL and stay unguarded. Added by the
+    # auto-migrator on boot (see database.init_db).
+    client_ts: Mapped[Optional[int]] = mapped_column(BigInteger)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=_utcnow, onupdate=_utcnow
     )

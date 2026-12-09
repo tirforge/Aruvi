@@ -111,7 +111,13 @@ elif url.drivername.startswith("sqlite"):
     def _set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.execute("PRAGMA synchronous=NORMAL")
+        # FULL (not NORMAL): with NORMAL a power cut can silently lose the
+        # most recent committed transactions — for this app those are exactly
+        # the watch-progress writes the user just watched. FULL fsyncs per
+        # commit; progress commits are ~1/10s so the cost is negligible.
+        # Production runs Neon Postgres, whose default synchronous_commit=on
+        # already gives this durability per commit.
+        cursor.execute("PRAGMA synchronous=FULL")
         cursor.execute("PRAGMA busy_timeout=5000")
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()

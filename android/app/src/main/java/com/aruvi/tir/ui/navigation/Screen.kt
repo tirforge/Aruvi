@@ -13,7 +13,8 @@ sealed class Screen(val route: String) {
         fun createRoute(fileId: Int) = "details/$fileId"
     }
     object Player : Screen("player/{fileId}?startPosition={startPosition}&directUrl={directUrl}") {
-        fun createRoute(fileId: Int, startPosition: Long = 0L, directUrl: String? = null) =
+        // startPosition -1 = auto-resume from server progress; >= 0 explicit (0 = from start).
+        fun createRoute(fileId: Int, startPosition: Long = -1L, directUrl: String? = null) =
             buildString {
                 append("player/$fileId?startPosition=$startPosition")
                 if (directUrl != null) append("&directUrl=").append(android.net.Uri.encode(directUrl))

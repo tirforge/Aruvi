@@ -84,6 +84,15 @@ class FileDownloader(
      * Enqueue a new download. Returns the download task ID.
      */
     fun enqueue(fileId: Int, fileName: String, url: String, mimeType: String? = null): Long {
+        // Double-taps (and the same file offered from several screens) must
+        // not create two writers for one destination name: the second
+        // MediaStore row shadows the first and both stream the whole file.
+        if (fileId > 0) {
+            _tasks.value.values.firstOrNull {
+                it.fileId == fileId && it.url == url &&
+                    (it.status == DownloadStatus.PENDING || it.status == DownloadStatus.RUNNING)
+            }?.let { return it.id }
+        }
         val id = nextId.getAndIncrement()
 
         // Register the task immediately so the UI sees it; the MediaStore
@@ -185,6 +194,28 @@ class FileDownloader(
             }
         } catch (_: Exception) {
             0L // Stale/phantom MediaStore row or unreadable file - treat as fresh start
+        }
+    }
+
+    /** Truncate the destination to [size] bytes (0 = restart from scratch). */
+    private fun truncateDestination(task: DownloadTask, size: Long) {
+        try {
+            if (isContentUri(task)) {
+                val uri = Uri.parse(task.localPath!!)
+                if (size == 0L) {
+                    context.contentResolver.openFileDescriptor(uri, "w")?.use { }
+                } else {
+                    context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                        java.io.FileOutputStream(pfd.fileDescriptor).channel.use { it.truncate(size) }
+                    }
+                }
+            } else {
+                val path = task.localPath ?: return
+                val file = File(path)
+                file.parentFile?.mkdirs()
+                RandomAccessFile(file, "rw").use { it.setLength(size) }
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -325,7 +356,10 @@ class FileDownloader(
                     }
                 }
             } finally {
-                activeJobs.remove(task.id)
+                // Remove only OUR job: after a quick pause()->resume() the map
+                // already holds the successor job, and removing it here left
+                // the new download un-cancellable by pause().
+                activeJobs.remove(task.id, coroutineContext[Job])
                 lastBytesMap.remove(task.id)
                 lastTimeMap.remove(task.id)
             }
@@ -363,6 +397,51 @@ class FileDownloader(
         var raf: RandomAccessFile? = null
         try {
             val response = okHttpClient.newCall(requestBuilder.build()).execute()
+
+            // 416: we already hold every byte (e.g. paused/killed after the
+            // last write but before COMPLETED was recorded). Marking this
+            // FAILED left resume() retrying the same unsatisfiable Range
+            // forever. Complete when the server total matches what we hold;
+            // otherwise the partial is stale — restart it from zero.
+            if (response.code == 416 && existing > 0) {
+                val total = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                response.close()
+                if (total != null && total <= existing) {
+                    if (total < existing) truncateDestination(task, total)
+                    if (contentUri != null) {
+                        try {
+                            context.contentResolver.update(
+                                Uri.parse(contentUri),
+                                ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
+                                null, null
+                            )
+                        } catch (_: Exception) {}
+                    }
+                    updateTask(_tasks.value[task.id]?.copy(
+                        status = DownloadStatus.COMPLETED,
+                        downloadedBytes = total,
+                        totalBytes = total,
+                        speed = 0L
+                    ) ?: return false)
+                    return true
+                }
+                truncateDestination(task, 0L)
+                throw DownloadRetryableException("HTTP 416: restarting download")
+            }
+
+            // A 206 whose range does not start at our partial size would
+            // append the wrong bytes and corrupt the file silently.
+            if (response.code == 206 && existing > 0) {
+                val rangeStart = response.header("Content-Range")
+                    ?.removePrefix("bytes ")
+                    ?.substringBefore('-')
+                    ?.toLongOrNull()
+                if (rangeStart != null && rangeStart != existing) {
+                    response.close()
+                    truncateDestination(task, 0L)
+                    throw DownloadRetryableException("Range start mismatch: restarting download")
+                }
+            }
 
             if (!response.isSuccessful && response.code != 206) {
                 val retryable = response.code == 429 || response.code >= 500

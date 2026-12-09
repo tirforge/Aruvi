@@ -71,6 +71,34 @@ def _file_row_get(user_id: int, file_id: int):
     return row
 
 
+def _head_range(range_header: str | None, file_size: int):
+    """Resolve a HEAD request's Range to (status, length, content_range|None).
+
+    Returns a 416 ``Response`` for an unsatisfiable/invalid single range.
+    Multipart ranges are treated as "no Range" (full object), matching the
+    GET routes: RFC 9110 lets a server decline multipart and serve 200.
+    HEAD must mirror GET headers, so a ranged HEAD answers 206 with the
+    partial Content-Length instead of the full-object 200 some players
+    then mis-probe.
+    """
+    file_size = file_size or 0
+    if not range_header or "," in range_header:
+        return (200, file_size, None)
+    parsed = parse_range_header(range_header, file_size)
+    if parsed is None:
+        return Response(
+            status_code=416,
+            content="416: Range not satisfiable",
+            headers={"Content-Range": f"bytes */{file_size}"},
+        )
+    from_bytes, until_bytes = parsed
+    return (
+        206,
+        until_bytes - from_bytes + 1,
+        f"bytes {from_bytes}-{until_bytes}/{file_size}",
+    )
+
+
 def _file_row_put(user_id: int, file_id: int, row) -> None:
     if len(_file_row_cache) >= _FILE_ROW_MAX:
         # Drop the oldest ~10% in one pass; no need for a perfect LRU here.
@@ -321,16 +349,22 @@ async def stream_file_head(
         if ("video/" in mime_type or "audio/" in mime_type or "image/" in mime_type)
         else "attachment"
     )
+    _head_result = _head_range(request.headers.get("range"), file.file_size)
+    if isinstance(_head_result, Response):
+        return _head_result
+    head_status, head_length, head_range = _head_result
     headers = {
         "Content-Type": mime_type,
         "Content-Disposition": content_disposition(disposition, file.file_name),
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, max-age=300",
-        "Content-Length": str(file.file_size),
+        "Content-Length": str(head_length),
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length, Content-Type",
     }
-    return Response(status_code=200, content=b"", headers=headers)
+    if head_range is not None:
+        headers["Content-Range"] = head_range
+    return Response(status_code=head_status, content=b"", headers=headers)
 
 
 @router.post("/{file_id}/warm")
@@ -430,13 +464,19 @@ async def stream_file(
 
     # Validate range
     if parsed is None:
-        # Multipart ranges (bytes=a-b,c-d) aren't supported; tell the client
-        # plainly instead of silently serving only the first range as a 206.
-        return Response(
-            status_code=416,
-            content="416: Range not satisfiable",
-            headers={"Content-Range": f"bytes */{file_size}"},
-        )
+        # Multipart ranges (bytes=a-b,c-d) aren't supported; per RFC 9110 a
+        # server may ignore Range entirely, so serve the full object (200)
+        # instead of failing a valid-but-multipart request with 416 (which
+        # players treat as a fatal error, not "range unsupported").
+        if range_header and "," in range_header:
+            parsed = (0, -1) if not file_size else (0, file_size - 1)
+            range_header = None
+        else:
+            return Response(
+                status_code=416,
+                content="416: Range not satisfiable",
+                headers={"Content-Range": f"bytes */{file_size}"},
+            )
     from_bytes, until_bytes = parsed
 
     if until_bytes == -1:
@@ -787,16 +827,22 @@ async def stream_public_file_head(
         if ("video/" in mime_type or "audio/" in mime_type or "image/" in mime_type)
         else "attachment"
     )
+    _head_result = _head_range(request.headers.get("range"), file.file_size)
+    if isinstance(_head_result, Response):
+        return _head_result
+    head_status, head_length, head_range = _head_result
     headers = {
         "Content-Type": mime_type,
         "Content-Disposition": content_disposition(disposition, file.file_name),
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, max-age=300",
-        "Content-Length": str(file.file_size),
+        "Content-Length": str(head_length),
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length, Content-Type",
     }
-    return Response(status_code=200, content=b"", headers=headers)
+    if head_range is not None:
+        headers["Content-Range"] = head_range
+    return Response(status_code=head_status, content=b"", headers=headers)
 
 
 @router.get("/s/{public_hash}")
@@ -827,13 +873,18 @@ async def stream_public_file(
 
     # Validate range
     if parsed is None:
-        # Multipart ranges (bytes=a-b,c-d) aren't supported; tell the client
-        # plainly instead of crashing with a TypeError on tuple unpacking.
-        return Response(
-            status_code=416,
-            content="416: Range not satisfiable",
-            headers={"Content-Range": f"bytes */{file_size}"},
-        )
+        # Multipart: ignore Range and serve the full object (200) per
+        # RFC 9110 instead of 416-ing a valid request; single invalid /
+        # unsatisfiable ranges still get 416.
+        if range_header and "," in range_header:
+            parsed = (0, -1) if not file_size else (0, file_size - 1)
+            range_header = None
+        else:
+            return Response(
+                status_code=416,
+                content="416: Range not satisfiable",
+                headers={"Content-Range": f"bytes */{file_size}"},
+            )
     from_bytes, until_bytes = parsed
 
     if until_bytes == -1:

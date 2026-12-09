@@ -327,6 +327,35 @@ async def update_progress(
     current_user: User = Depends(get_current_user),
 ):
     """Update watch progress. Supports both POST and PUT."""
+
+    # Stale-write guard: clients stamp every save with `client_ts` (epoch ms
+    # when the save was generated) and queue the last save locally when the
+    # network is down. Without this check a delayed retry/flush — generated
+    # BEFORE a newer save but delivered after it — overwrote the newer
+    # position with an older one. A write whose timestamp is not newer than
+    # the last accepted save is a no-op returning the stored row (idempotent
+    # retry). Intentional rewinds still work: they carry a NEWER timestamp.
+    # Clients that send no client_ts (old versions) keep the previous
+    # unconditional behaviour.
+    def _is_stale(existing: WatchProgress) -> bool:
+        return (
+            progress.client_ts is not None
+            and existing.client_ts is not None
+            and progress.client_ts <= existing.client_ts
+        )
+
+    def _apply(existing: WatchProgress) -> None:
+        existing.position = progress.position
+        if progress.duration:
+            existing.duration = int(progress.duration)
+        existing.completed = watch_completed(
+            progress.position,
+            existing.duration or file.duration,
+            progress.completed,
+        )
+        if progress.client_ts is not None:
+            existing.client_ts = progress.client_ts
+
     # Check file exists
     result = await db.execute(
         select(File).where(File.id == file_id, File.user_id == current_user.id)
@@ -349,15 +378,9 @@ async def update_progress(
     )
     watch_progress = result.scalar_one_or_none()
     if watch_progress:
-        watch_progress.position = progress.position
-        if progress.duration:
-            watch_progress.duration = int(progress.duration)
-        watch_progress.completed = watch_completed(
-            progress.position,
-            watch_progress.duration or file.duration,
-            progress.completed,
-        )
-        await db.commit()
+        if not _is_stale(watch_progress):
+            _apply(watch_progress)
+            await db.commit()
     else:
         watch_progress = WatchProgress(
             user_id=current_user.id,
@@ -365,6 +388,7 @@ async def update_progress(
             position=progress.position,
             duration=duration_val,
             completed=is_completed,
+            client_ts=progress.client_ts,
         )
         db.add(watch_progress)
         try:
@@ -379,21 +403,18 @@ async def update_progress(
             )
             watch_progress = result.scalar_one_or_none()
             if watch_progress:
-                watch_progress.position = progress.position
-                if progress.duration:
-                    watch_progress.duration = int(progress.duration)
-                watch_progress.completed = watch_completed(
-                    progress.position,
-                    watch_progress.duration or file.duration,
-                    progress.completed,
-                )
-                await db.commit()
+                if not _is_stale(watch_progress):
+                    _apply(watch_progress)
+                    await db.commit()
             else:
                 # The IntegrityError was NOT the (user, file) unique race —
                 # e.g. the file row was deleted between the ownership check
                 # and this commit (FK violation). refresh(None) would 500.
                 raise HTTPException(status_code=404, detail="File not found")
-    await db.refresh(watch_progress)
+    # No db.refresh(): expire_on_commit=False keeps the flushed values
+    # (incl. the onupdate timestamp set during the UPDATE) on the instance,
+    # so the extra SELECT per save — every ~10s while watching — was pure
+    # latency against the remote (Neon) database.
     return watch_progress
 
 
