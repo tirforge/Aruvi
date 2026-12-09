@@ -2,6 +2,7 @@ package com.aruvi.tir.ui.components
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -52,14 +53,7 @@ fun FolderCard(
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFocusFloatAsState(
-        targetValue = if (isFocused) 1.05f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "folderCardScale"
-    )
+    // Focus scale/border driven by the tv Card (single system, see MediaCard).
 
     Card(
         onClick = {
@@ -70,26 +64,22 @@ fun FolderCard(
             .width(180.dp)
             .height(120.dp)
             .zIndex(if (isFocused) 1f else 0f)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .onFocusChanged { state ->
                 if (state.isFocused && !isFocused) TvSound.navigate(context)
                 isFocused = state.isFocused
-            }
-            .border(
-                width = 2.dp,
-                // Single white focus ring; library border/scale disabled
-                // (see MediaCard — double rectangle + shake otherwise).
-                color = if (isFocused) Color.White else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
-            ),
+            },
         colors = CardDefaults.colors(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
         ),
-        border = CardDefaults.border(Border.None, Border.None, Border.None),
-        scale = CardDefaults.scale(1f, 1f, 1f),
+        scale = CardDefaults.scale(focusedScale = 1.05f),
+        border = CardDefaults.border(
+            Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(12.dp)
+            ),
+            Border.None,
+            Border.None
+        ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp))
     ) {
         Box(
