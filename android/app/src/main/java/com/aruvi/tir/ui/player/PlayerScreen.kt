@@ -340,7 +340,10 @@ fun PlayerScreen(
             visible = uiState.showSeekIndicator,
             enter = fadeIn(animationSpec = tween(150)) + scaleIn(
                 initialScale = 0.8f,
-                animationSpec = spring(stiffness = Spring.StiffnessHigh)
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessHigh
+                )
             ),
             exit = fadeOut(animationSpec = tween(300))
         ) {
@@ -761,11 +764,12 @@ private fun PlayerControls(
             // handler knows when to let the focused control own LEFT/RIGHT.
             .onFocusChanged { onFocusChanged(it.hasFocus) }
     ) {
-        // ── Top bar ──
+        // ── Top bar ── (48dp horizontal: same edge as the seek bar below
+        // and every other TV screen, so title/buttons line up with content)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp, vertical = 24.dp)
+                .padding(horizontal = 48.dp, vertical = 24.dp)
                 .align(Alignment.TopStart),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1067,7 +1071,10 @@ private fun PlayPauseButton(
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.1f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "playBtnScale"
     )
 
@@ -1127,7 +1134,9 @@ private fun ControlIconButton(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 2.dp else 0.dp,
+                // Always 2.dp (transparent unfocused): width swap on focus
+                // popped the ring geometry under the icon (v4 consistency).
+                width = 2.dp,
                 color = if (isFocused) TVFocusRing else Color.Transparent,
                 shape = CircleShape
             )
@@ -1168,7 +1177,7 @@ private fun JumpToPositionDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = Color(0xFF1A1D23),
+            color = TVCardBackground,
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .widthIn(max = 420.dp)
@@ -1425,7 +1434,7 @@ private fun SettingsPanel(
                 .fillMaxHeight()
                 .width(420.dp)
                 .align(Alignment.CenterEnd),
-            color = Color(0xFF141720),
+            color = TVSurfaceContainerLow,
             shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
         ) {
             Column(

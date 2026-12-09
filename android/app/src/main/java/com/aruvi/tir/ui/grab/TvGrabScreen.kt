@@ -308,7 +308,7 @@ onSearch: () -> Unit,
                 .height(56.dp)
                 .shadow(4.dp, MaterialTheme.shapes.medium)
                 .border(
-                    width = if (searchFocused) 3.dp else 1.dp,
+                    width = 3.dp,
                     color = if (searchFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.15f),
                     shape = MaterialTheme.shapes.medium
                 )

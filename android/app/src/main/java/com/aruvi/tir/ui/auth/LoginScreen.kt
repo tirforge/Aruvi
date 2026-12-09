@@ -63,7 +63,7 @@ fun LoginScreen(
                 Brush.verticalGradient(
                     colors = listOf(
                         TVBackground,
-                        Color(0xFF0A1628).copy(alpha = 0.3f + 0.2f * gradientOffset),
+                        TVSurface.copy(alpha = 0.3f + 0.2f * gradientOffset),
                         TVBackground
                     )
                 )
@@ -76,22 +76,16 @@ fun LoginScreen(
                 .padding(horizontal = 64.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
+            // Logo: trimmed inner tile (same asset as the home top bar) —
+            // the untrimmed app_logo shrinks inside its transparent margin.
+            Image(
+                painter = painterResource(id = com.aruvi.tir.R.drawable.app_logo_trimmed),
+                contentDescription = null,
                 modifier = Modifier
                     .size(56.dp)
-                    .background(
-                        color = TVPrimary.copy(alpha = 0.12f),
-                        shape = CircleShape
-                    )
-            ) {
-                Image(
-                    painter = painterResource(id = com.aruvi.tir.R.drawable.app_logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                    contentScale = ContentScale.Fit
-                )
-            }
+                    .clip(RoundedCornerShape(14.dp)),
+                contentScale = ContentScale.Crop
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -214,12 +208,15 @@ fun LoginScreen(
                                 ) {
                                     Text(
                                         text = uiState.loginCode!!,
+                                        // Digits stay in Manrope (UI face), not the
+                                        // Fraunces display style displayLarge now uses.
+                                        fontFamily = AruviUiFontFamily,
                                         style = MaterialTheme.typography.displayLarge.copy(
                                             fontSize = 52.sp,
                                             letterSpacing = 8.sp
                                         ),
                                         color = TVPrimary,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.ExtraBold
                                     )
                                 }
                             }
