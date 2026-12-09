@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -355,7 +356,7 @@ private fun TvGrabCard(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFocusFloatAsState(
-        targetValue = if (isFocused) 1.08f else 1f,
+        targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessHigh
@@ -377,19 +378,17 @@ private fun TvGrabCard(
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .width(200.dp)
+            .zIndex(if (isFocused) 1f else 0f)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 alpha = cardAlpha
             }
             .onFocusChanged { isFocused = it.isFocused }
-            .then(
-                if (isFocused) Modifier.shadow(
-                    elevation = 16.dp,
-                    shape = RoundedCornerShape(12.dp),
-                    ambientColor = TVAccentGlow,
-                    spotColor = TVPrimary.copy(alpha = 0.4f)
-                ) else Modifier
+            .border(
+                width = 2.dp,
+                color = if (isFocused) TVPrimary else Color.Transparent,
+                shape = RoundedCornerShape(12.dp)
             ),
     ) {
         Column(Modifier.padding(12.dp)) {

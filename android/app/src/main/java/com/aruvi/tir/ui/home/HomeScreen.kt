@@ -90,6 +90,24 @@ fun HomeScreen(
                 )
             )
     ) {
+        // Static top glow (v4): a faint accent wash under the top bar.
+        // Drawn once per frame like the gradient itself — no animation,
+        // no recomposition cost while scrolling.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(340.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            TVPrimary.copy(alpha = 0.10f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
         when {
             uiState.isLoading -> {
                 ModernLoadingState()
@@ -225,7 +243,7 @@ private fun ModernTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 40.dp, vertical = 20.dp),
+                .padding(horizontal = 48.dp, vertical = 24.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -310,7 +328,7 @@ private fun ModernActionButton(
             onClick()
         },
         color = if (isFocused) TVPrimary.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(50),
         modifier = Modifier
             .onFocusChanged { state ->
                 if (state.isFocused && !isFocused) TvSound.navigate(context)
@@ -321,11 +339,11 @@ private fun ModernActionButton(
                 // made the button's content shift on focus.
                 width = 2.dp,
                 color = if (isFocused) TVPrimary else Color.Transparent,
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(50)
             )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -363,14 +381,14 @@ private fun ContentSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 40.dp, vertical = 8.dp),
+                .padding(horizontal = 48.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Accent line
             Box(
                 modifier = Modifier
-                    .width(3.dp)
-                    .height(24.dp)
+                    .width(4.dp)
+                    .height(28.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(TVPrimary)
             )
@@ -392,15 +410,22 @@ private fun ContentSection(
                     style = MaterialTheme.typography.titleMedium,
                     color = TVTextPrimary,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
+                    fontSize = 18.sp,
                     letterSpacing = 0.sp
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TVTextSecondary.copy(alpha = 0.5f),
-                    fontSize = 11.sp
-                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Surface(
+                    color = Color.White.copy(alpha = 0.06f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TVTextSecondary.copy(alpha = 0.75f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
 

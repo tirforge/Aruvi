@@ -95,7 +95,7 @@ fun DetailsScreen(
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
-                        alpha = 0.25f
+                        alpha = 0.18f
                     )
 
                     // Gradient overlays
@@ -290,8 +290,8 @@ fun DetailsScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            shadowElevation = 12.dp,
+                            shape = RoundedCornerShape(20.dp),
+                            shadowElevation = 8.dp,
                             modifier = Modifier
                                 .fillMaxWidth(0.9f)
                                 .aspectRatio(16f / 9f)
@@ -311,8 +311,8 @@ fun DetailsScreen(
                                 progress = { watchProgress.progressPercent / 100f },
                                 modifier = Modifier
                                     .fillMaxWidth(0.9f)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp)),
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
                                 color = TVPrimary,
                                 trackColor = TVProgressBackground
                             )
@@ -393,7 +393,10 @@ private fun FocusablePlayButton(
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.05f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "btnScale"
     )
 
@@ -407,32 +410,25 @@ private fun FocusablePlayButton(
             isFocused -> TVCardFocused
             else -> Color.Transparent
         },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .onFocusChanged { isFocused = it.isFocused }
-            .then(
-                if (isFocused && isPrimary) Modifier.shadow(
-                    elevation = 12.dp,
-                    shape = RoundedCornerShape(14.dp),
-                    ambientColor = TVPrimary.copy(alpha = 0.3f)
-                ) else Modifier
-            )
             .border(
-                width = if (isFocused) 2.dp else 1.dp,
+                width = 2.dp,
                 color = when {
                     isFocused -> TVFocusRing
                     isPrimary -> Color.Transparent
                     else -> TVTextSecondary.copy(alpha = 0.15f)
                 },
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(18.dp)
             )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 17.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
