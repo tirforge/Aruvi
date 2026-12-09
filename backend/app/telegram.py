@@ -574,13 +574,14 @@ async def _warm_media_sessions():
         for bot in connected[: min(_WARM_PRIMARY_BOTS, len(connected))]:
             jobs.append((primary, mid, bot))
         secondary_dcs = dc_order[1:4]
+        secondary_jobs = []
         for sec_dc in secondary_dcs:
             for bot in connected[:3]:
-                jobs.append((sec_dc, dc_mids[sec_dc], bot))
+                secondary_jobs.append((sec_dc, dc_mids[sec_dc], bot))
         diag_log(
             f"Warming media sessions for primary DC {primary} "
             f"(+secondary DCs {secondary_dcs}) "
-            f"({len(connected)} bots, {len(jobs)} jobs)..."
+            f"({len(connected)} bots, {len(jobs)}+{len(secondary_jobs)} jobs)..."
         )
         warmed = 0
         # Run the per-(dc, bot) probes concurrently instead of serializing 14
@@ -645,6 +646,20 @@ async def _warm_media_sessions():
             diag_log(
                 f"Media-session warm-up: hit {_WARM_TOTAL_TIMEOUT}s deadline, releasing"
             )
+        # Secondary DCs get their OWN deadline in a second phase: serialized
+        # behind the session lock, the primary jobs alone can eat the first
+        # budget, and a single shared deadline silently dropped every
+        # secondary job (live-verified: 8/11 warmed, DC 1 untouched).
+        if secondary_jobs:
+            try:
+                async with asyncio.timeout(_WARM_TOTAL_TIMEOUT):
+                    await asyncio.gather(
+                        *(_warm_one(dc, mid, bot) for dc, mid, bot in secondary_jobs)
+                    )
+            except asyncio.TimeoutError:
+                diag_log(
+                    f"Secondary-DC warm-up: hit {_WARM_TOTAL_TIMEOUT}s deadline, releasing"
+                )
         diag_log(
             f"Media-session warm-up done: {warmed} session(s) warm across DCs {dc_order}"
         )
