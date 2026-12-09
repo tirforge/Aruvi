@@ -228,16 +228,22 @@ class _IvyPool:
                 slot.needs_rebuild = True
                 raise
             finally:
-                async with slot.start_lock:
-                    slot.active -= 1
-                    if (
-                        slot.active == 0
-                        and slot.needs_rebuild
-                        and slot.client is not None
-                    ):
-                        await _stop_client_safe(slot.client)
-                        slot.client = None
-                        slot.needs_rebuild = False
+                # Decrement synchronously first (atomic on the event loop):
+                # if acquiring start_lock below is cancelled, the count must
+                # not leak — a leaked active>0 would block rebuild forever.
+                slot.active -= 1
+                if slot.active == 0 and slot.needs_rebuild and slot.client is not None:
+                    async with slot.start_lock:
+                        # Re-check: another caller may have rebuilt the slot
+                        # (and become active) while we waited for the lock.
+                        if (
+                            slot.active == 0
+                            and slot.needs_rebuild
+                            and slot.client is not None
+                        ):
+                            await _stop_client_safe(slot.client)
+                            slot.client = None
+                            slot.needs_rebuild = False
 
 
 _ivy_pool = _IvyPool()

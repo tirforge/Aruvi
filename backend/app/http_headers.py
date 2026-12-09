@@ -90,6 +90,7 @@ def content_disposition(disposition: str, filename: str) -> str:
     the extended one, including ``/`` — the previous ``quote(name)`` left path
     separators raw.
     """
+    filename = filename or ""
     ascii_name = filename.encode("ascii", "replace").decode("ascii")
     return dump_options_header(
         disposition,

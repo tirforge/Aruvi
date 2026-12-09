@@ -169,7 +169,7 @@ async def start_one_client(i, c):
                 diag_log(
                     f"Client {i}: start() returned (is_connected={c.is_connected})"
                 )
-                me = await c.get_me()
+                me = await asyncio.wait_for(c.get_me(), timeout=15)
                 label = "Main" if i == 0 else "Helper"
                 diag_log(f"Client {i} ({label}) started → @{me.username}")
                 return
@@ -258,6 +258,11 @@ async def reconnect_client(client: Client) -> bool:
         # two concurrent starts strand the loser in connect()'s
         # "already connected" guard.
         async with get_start_lock(idx):
+            # Re-check inside the lock: a caller that waited here while
+            # another thread's reconnect failed must honour the cooldown it
+            # just set instead of immediately re-hammering Telegram auth.
+            if _reconnect_cooldown_until.get(idx, 0) > time.monotonic():
+                return False
             if client.is_connected:
                 await client.disconnect()
             await client.start()
@@ -269,7 +274,7 @@ async def reconnect_client(client: Client) -> bool:
         # Circuit breaker: failed reconnects are often Telegram-side auth
         # rate-limiting — retrying immediately across many workers just hammers
         # it. Back off before the next attempt.
-        _reconnect_cooldown_until[idx] = now + _RECONNECT_COOLDOWN
+        _reconnect_cooldown_until[idx] = time.monotonic() + _RECONNECT_COOLDOWN
         diag_log(
             f"Client {getattr(client, 'pool_index', '?')} re-auth failed: {e} (cooldown {_RECONNECT_COOLDOWN:.0f}s)"
         )
