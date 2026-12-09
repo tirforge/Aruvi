@@ -68,6 +68,8 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val focusRequester = remember { FocusRequester() }
+    val heroFocusRequester = remember { FocusRequester() }
+    var heroFocusRequested by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -162,7 +164,8 @@ fun HomeScreen(
                                 HeroBanner(
                                     file = uiState.continueWatching.first(),
                                     serverUrl = uiState.serverUrl,
-                                    onFileClick = onFileClick
+                                    onFileClick = onFileClick,
+                                    focusRequester = heroFocusRequester
                                 )
                             }
                         }
@@ -246,6 +249,22 @@ fun HomeScreen(
                 focusRequester.requestFocus()
             } catch (e: IllegalStateException) {
                 // Ignore
+            }
+        }
+    }
+
+    // Home opens ON the hero (demo spec): once the featured item exists,
+    // focus it directly instead of relying on the lazy-container search
+    // (which landed on Search). One-shot: auto-refresh changing the
+    // featured item later must not steal focus from where the user is.
+    LaunchedEffect(uiState.isLoading, uiState.continueWatching.firstOrNull()?.id) {
+        if (!uiState.isLoading && !heroFocusRequested && uiState.continueWatching.isNotEmpty()) {
+            heroFocusRequested = true
+            kotlinx.coroutines.delay(300)
+            try {
+                heroFocusRequester.requestFocus()
+            } catch (e: IllegalStateException) {
+                // Hero scrolled out / not composed yet — container focus stands.
             }
         }
     }
@@ -490,7 +509,8 @@ private fun ContentSection(
 private fun HeroBanner(
     file: FileItem,
     serverUrl: String,
-    onFileClick: (Int) -> Unit
+    onFileClick: (Int) -> Unit,
+    focusRequester: FocusRequester
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
@@ -512,6 +532,7 @@ private fun HeroBanner(
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .padding(horizontal = 48.dp, vertical = 8.dp)
+            .focusRequester(focusRequester)
             .fillMaxWidth()
             .height(300.dp)
             .zIndex(if (isFocused) 1f else 0f)
@@ -633,18 +654,15 @@ private fun HeroBanner(
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                // Progress track: height always reserved, but the white track
-                // itself only paints when there IS progress (an unwatched
-                // item showed a stray white bar — user-reported).
+                // Progress: only the azure fill paints (no white track bar,
+                // user-reported). Height stays reserved so the pill above
+                // never shifts between watched/unwatched items.
                 Box(
                     modifier = Modifier
                         .width(340.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(
-                            if (file.progressPercent > 0f) Color.White.copy(alpha = 0.28f)
-                            else Color.Transparent
-                        )
+                        .background(Color.Transparent)
                 ) {
                     if (file.progressPercent > 0f) {
                         Box(
