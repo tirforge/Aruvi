@@ -13,33 +13,33 @@ val Pink40 = Color(0xFF7D5260)
 
 // ── Modern TV Color System ──────────────────────────────────────────
 
-// Backgrounds
-val TVBackground = Color(0xFF0B0E13)
-val TVSurface = Color(0xFF12161F)
-val TVSurfaceVariant = Color(0xFF1E2230)
+// Backgrounds — deep navy (v4 demo tokens)
+val TVBackground = Color(0xFF0A0F1C)
+val TVSurface = Color(0xFF101828)
+val TVSurfaceVariant = Color(0xFF1D2B45)
 
-// Primary accent — vibrant blue
-val TVPrimary = Color(0xFF2979FF)
-val TVPrimaryVariant = Color(0xFF1565C0)
-val TVPrimaryLight = Color(0xFF82B1FF)
+// Primary accent — azure
+val TVPrimary = Color(0xFF3D8BFF)
+val TVPrimaryVariant = Color(0xFF1D4ED8)
+val TVPrimaryLight = Color(0xFF8FBBFF)
 
 // Secondary accent — cyan
-val TVSecondary = Color(0xFF00E5FF)
-val TVSecondaryVariant = Color(0xFF00B8D4)
+val TVSecondary = Color(0xFF22D3EE)
+val TVSecondaryVariant = Color(0xFF0891B2)
 
 // Cards
-val TVCardBackground = Color(0xFF171C26)
-val TVCardFocused = Color(0xFF252D3D)
-val TVCardSelected = Color(0xFF323842)
+val TVCardBackground = Color(0xFF17233A)
+val TVCardFocused = Color(0xFF22304F)
+val TVCardSelected = Color(0xFF2A3C5F)
 
 // Text
-val TVTextPrimary = Color(0xFFF0F0F0)
-val TVTextSecondary = Color(0xFFA8B2C1)
-val TVTextDisabled = Color(0xFF555B66)
+val TVTextPrimary = Color(0xFFEDF2FA)
+val TVTextSecondary = Color(0xFF9FB0C9)
+val TVTextDisabled = Color(0xFF5B6B84)
 
 // Progress
-val TVProgressBar = Color(0xFF2979FF)
-val TVProgressBackground = Color(0xFF1E2532)
+val TVProgressBar = Color(0xFF3D8BFF)
+val TVProgressBackground = Color(0xFF22304F)
 
 // Overlays
 val TVOverlayDark = Color(0xCC000000)
@@ -51,29 +51,29 @@ val TVSuccess = Color(0xFF69F0AE)
 val TVWarning = Color(0xFFFFD740)
 
 // Gradients
-val TVGradientStart = Color(0xFF2979FF)
-val TVGradientEnd = Color(0xFF00E5FF)
+val TVGradientStart = Color(0xFF3D8BFF)
+val TVGradientEnd = Color(0xFF22D3EE)
 
 // Focus glow
-val TVAccentGlow = Color(0x442979FF)
-val TVFocusRing = Color(0xFF82B1FF)
+val TVAccentGlow = Color(0x443D8BFF)
+val TVFocusRing = Color(0xFF8FBBFF)
 
 // Download states
-val TVDownloadProgress = Color(0xFF00E5FF)
+val TVDownloadProgress = Color(0xFF22D3EE)
 val TVDownloadComplete = Color(0xFF69F0AE)
 
 // ── Material 3 surface / outline roles (TV) ─────────────────────────
 // Material3 darkColorScheme() leaves these at its own baseline purple-grey values when
 // they are not provided, which is why stray components looked purple next to the blue UI.
-val TVSurfaceDim = Color(0xFF0A0C10)
-val TVSurfaceBright = Color(0xFF2A2F3A)
-val TVSurfaceContainerLowest = Color(0xFF090B0F)
-val TVSurfaceContainerLow = Color(0xFF11141A)
+val TVSurfaceDim = Color(0xFF080C15)
+val TVSurfaceBright = Color(0xFF2A3C5F)
+val TVSurfaceContainerLowest = Color(0xFF070B14)
+val TVSurfaceContainerLow = Color(0xFF0D1524)
 val TVSurfaceContainer = TVSurface
-val TVSurfaceContainerHigh = Color(0xFF1B1F28)
-val TVSurfaceContainerHighest = Color(0xFF222732)
-val TVOutline = Color(0xFF3A4150)
-val TVOutlineVariant = Color(0xFF262C37)
+val TVSurfaceContainerHigh = Color(0xFF1D2B45)
+val TVSurfaceContainerHighest = Color(0xFF22304F)
+val TVOutline = Color(0xFF3D4E6E)
+val TVOutlineVariant = Color(0xFF2A3C5F)
 val TVScrim = Color(0xFF000000)
 val TVInverseSurface = Color(0xFFE6E8EE)
 val TVInverseOnSurface = Color(0xFF151820)

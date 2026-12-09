@@ -122,6 +122,7 @@ fun FolderCard(
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = AruviDisplayFontFamily,
                     color = TVTextPrimary,
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1
@@ -206,6 +207,7 @@ fun FolderListItem(
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.bodyLarge,
+                    fontFamily = AruviDisplayFontFamily,
                     color = TVTextPrimary,
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal
                 )
