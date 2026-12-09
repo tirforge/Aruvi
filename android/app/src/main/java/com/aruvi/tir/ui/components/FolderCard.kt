@@ -73,12 +73,12 @@ fun FolderCard(
         ),
         scale = CardDefaults.scale(focusedScale = 1.05f),
         border = CardDefaults.border(
-            Border(
+            border = Border.None,
+            focusedBorder = Border(
                 border = BorderStroke(2.dp, Color.White),
                 shape = RoundedCornerShape(12.dp)
             ),
-            Border.None,
-            Border.None
+            pressedBorder = Border.None
         ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp))
     ) {

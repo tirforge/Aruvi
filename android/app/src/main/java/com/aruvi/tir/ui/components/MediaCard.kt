@@ -86,12 +86,12 @@ fun MediaCard(
         // together from the same focus state — compose-tv-rails pattern).
         scale = CardDefaults.scale(focusedScale = 1.06f),
         border = CardDefaults.border(
-            Border(
+            border = Border.None,
+            focusedBorder = Border(
                 border = BorderStroke(2.dp, Color.White),
                 shape = RoundedCornerShape(12.dp)
             ),
-            Border.None,
-            Border.None
+            pressedBorder = Border.None
         ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp))
     ) {
@@ -313,12 +313,12 @@ fun LargeMediaCard(
         ),
         scale = CardDefaults.scale(focusedScale = 1.04f),
         border = CardDefaults.border(
-            Border(
+            border = Border.None,
+            focusedBorder = Border(
                 border = BorderStroke(2.dp, Color.White),
                 shape = RoundedCornerShape(16.dp)
             ),
-            Border.None,
-            Border.None
+            pressedBorder = Border.None
         ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(16.dp))
     ) {
