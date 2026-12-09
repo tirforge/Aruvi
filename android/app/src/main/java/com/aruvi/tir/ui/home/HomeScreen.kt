@@ -1,5 +1,6 @@
 package com.aruvi.tir.ui.home
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -71,6 +72,8 @@ fun HomeScreen(
     val focusRequester = remember { FocusRequester() }
     val heroFocusRequester = remember { FocusRequester() }
     var heroFocusRequested by remember { mutableStateOf(false) }
+    // Immersive hero backdrop: last focused Continue Watching item.
+    var heroFile by remember { mutableStateOf<FileItem?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -163,12 +166,12 @@ fun HomeScreen(
                         // Lives INSIDE the lazy column so ↓ scrolls it away,
                         // like the original list. Static art + gradients only.
                         if (uiState.continueWatching.isNotEmpty()) {
-                            // Keyed by file id: if auto-refresh changes the
-                            // featured item, this is a NEW node (fresh focus
-                            // state) instead of silently retargeting the old one.
-                            item(key = "hero_${uiState.continueWatching.first().id}") {
+                            // Stable item key: the Surface persists while
+                            // Crossfade inside swaps art/title as focus moves
+                            // across the Continue Watching row (immersive).
+                            item(key = "hero") {
                                 HeroBanner(
-                                    file = uiState.continueWatching.first(),
+                                    file = heroFile ?: uiState.continueWatching.first(),
                                     serverUrl = uiState.serverUrl,
                                     onFileClick = onFileClick,
                                     focusRequester = heroFocusRequester
@@ -190,7 +193,8 @@ fun HomeScreen(
                                         files = uiState.continueWatching,
                                         serverUrl = uiState.serverUrl,
                                         onFileClick = onFileClick,
-                                        useLargeCards = true
+                                        useLargeCards = true,
+                                        onItemFocused = { heroFile = it }
                                     )
                                 }
                             }
@@ -558,14 +562,21 @@ private fun HeroBanner(
                 shape = RoundedCornerShape(20.dp)
             )
     ) {
+        // Immersive backdrop (compose-tv-rails pattern): crossfade art,
+        // title and meta to the focused Continue Watching item.
+        Crossfade(
+            targetState = file,
+            animationSpec = tween(durationMillis = 450),
+            modifier = Modifier.fillMaxSize()
+        ) { f ->
         Box(modifier = Modifier.fillMaxSize()) {
             // Diagonal-cut artwork (right side): polygon 52% 0 → 100% 0 →
             // 100% 100% → 36% 100%, same clip as the demo.
             AsyncImage(
-                model = "$serverUrl/api/stream/${file.id}/thumbnail",
-                contentDescription = file.fileName,
+                model = "$serverUrl/api/stream/${f.id}/thumbnail",
+                contentDescription = f.fileName,
                 onError = { result ->
-                    android.util.Log.w("AruviThumb", "Hero thumb failed: file=${file.fileName} err=${result.result.throwable}")
+                    android.util.Log.w("AruviThumb", "Hero thumb failed: file=${f.fileName} err=${result.result.throwable}")
                 },
                 modifier = Modifier
                     .fillMaxSize()
@@ -612,7 +623,7 @@ private fun HeroBanner(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = file.fileName,
+                    text = f.fileName,
                     fontFamily = AruviDisplayFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 34.sp,
@@ -627,9 +638,9 @@ private fun HeroBanner(
                 // the play pill never shift between items.
                 Text(
                     text = listOfNotNull(
-                        file.formattedSize,
-                        file.formattedDuration,
-                        file.resolution
+                        f.formattedSize,
+                        f.formattedDuration,
+                        f.resolution
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = TVTextSecondary,
@@ -653,7 +664,7 @@ private fun HeroBanner(
                     )
                     Spacer(modifier = Modifier.width(9.dp))
                     Text(
-                        text = if (file.progressPercent > 0f) "Resume" else "Play",
+                        text = if (f.progressPercent > 0f) "Resume" else "Play",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
@@ -670,11 +681,11 @@ private fun HeroBanner(
                         .clip(RoundedCornerShape(2.dp))
                         .background(Color.Transparent)
                 ) {
-                    if (file.progressPercent > 0f) {
+                    if (f.progressPercent > 0f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(file.progressPercent / 100f)
+                                .fillMaxWidth(f.progressPercent / 100f)
                                 .background(TVPrimary)
                         )
                     }
@@ -699,6 +710,7 @@ private fun HeroBanner(
                     x += 22.dp.toPx()
                 }
             }
+        }
         }
     }
 }
