@@ -132,7 +132,7 @@ fun FolderCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = AruviDisplayFontFamily,
                     color = TVTextPrimary,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
 

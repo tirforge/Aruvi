@@ -178,7 +178,7 @@ fun MediaCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = AruviDisplayFontFamily,
                     color = TVTextPrimary,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -412,7 +412,7 @@ fun LargeMediaCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontFamily = AruviDisplayFontFamily,
                     color = TVTextPrimary,
-                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
