@@ -525,7 +525,9 @@ private fun HeroBanner(
             }
             .border(
                 width = 2.dp,
-                color = if (isFocused) TVPrimary else Color.White.copy(alpha = 0.12f),
+                // Single white focus ring (matches cards; material3 Surface
+                // has no library border of its own).
+                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(20.dp)
             )
     ) {
@@ -535,6 +537,9 @@ private fun HeroBanner(
             AsyncImage(
                 model = "$serverUrl/api/stream/${file.id}/thumbnail",
                 contentDescription = file.fileName,
+                onError = { result ->
+                    android.util.Log.w("AruviThumb", "Hero thumb failed: file=${file.fileName} err=${result.result.throwable}")
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(
@@ -628,13 +633,18 @@ private fun HeroBanner(
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                // Progress track always reserved (empty track when unwatched)
+                // Progress track: height always reserved, but the white track
+                // itself only paints when there IS progress (an unwatched
+                // item showed a stray white bar — user-reported).
                 Box(
                     modifier = Modifier
                         .width(340.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.28f))
+                        .background(
+                            if (file.progressPercent > 0f) Color.White.copy(alpha = 0.28f)
+                            else Color.Transparent
+                        )
                 ) {
                     if (file.progressPercent > 0f) {
                         Box(

@@ -27,7 +27,7 @@ data class FileItem(
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("updated_at") val updatedAt: String,
     // Watch progress (optional, returned in TV browse responses)
-    @SerializedName("progress") val watchProgress: Int? = null,
+    @SerializedName(value = "progress", alternate = ["last_pos"]) val watchProgress: Int? = null,
     @SerializedName("progress_updated") val progressUpdated: String? = null
 ) {
     /**

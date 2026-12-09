@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -79,12 +80,16 @@ fun FolderCard(
             }
             .border(
                 width = 2.dp,
-                color = if (isFocused) TVPrimary else Color.Transparent,
+                // Single white focus ring; library border/scale disabled
+                // (see MediaCard — double rectangle + shake otherwise).
+                color = if (isFocused) Color.White else Color.Transparent,
                 shape = RoundedCornerShape(12.dp)
             ),
         colors = CardDefaults.colors(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
         ),
+        border = CardDefaults.border(Border.None, Border.None, Border.None),
+        scale = CardDefaults.scale(1f, 1f, 1f),
         shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp))
     ) {
         Box(
@@ -103,21 +108,24 @@ fun FolderCard(
                         )
                     )
                 )
-                .padding(16.dp)
+                .padding(12.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
+                // Icon+spacers sized so name+count fit the 120dp card:
+                // 48dp icon + 12dp spacer + 2 text lines + 32dp padding
+                // overflowed and clipped the count line at the bottom.
                 Icon(
                     imageVector = if (isFocused) Icons.Default.FolderOpen else Icons.Default.Folder,
                     contentDescription = folder.name,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(38.dp),
                     tint = if (isFocused) TVSecondary else TVTextSecondary
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = folder.name,

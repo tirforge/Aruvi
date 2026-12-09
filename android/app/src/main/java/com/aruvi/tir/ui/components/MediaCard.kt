@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -88,12 +89,20 @@ fun MediaCard(
             }
             .border(
                 width = 2.dp,
-                color = if (isFocused) TVPrimary else Color.Transparent,
+                // Single white focus ring (user-confirmed): the tv-material
+                // Card's own focused border is disabled below — having both
+                // drew two offset rectangles and doubled the focus animation.
+                color = if (isFocused) Color.White else Color.Transparent,
                 shape = RoundedCornerShape(12.dp)
             ),
         colors = CardDefaults.colors(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
         ),
+        // Library border + library scale OFF: our border above and the
+        // no-bounce graphicsLayer spring are the only focus animation.
+        // (Library scale+bouncy border animation caused the visible shake.)
+        border = CardDefaults.border(Border.None, Border.None, Border.None),
+        scale = CardDefaults.scale(1f, 1f, 1f),
         shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -116,6 +125,9 @@ fun MediaCard(
             AsyncImage(
                 model = thumbnailUrl,
                 contentDescription = file.fileName,
+                onError = { result ->
+                    android.util.Log.w("AruviThumb", "MediaCard thumb failed: url=$thumbnailUrl err=${result.result.throwable}")
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f),
@@ -319,12 +331,15 @@ fun LargeMediaCard(
             }
             .border(
                 width = 2.dp,
-                color = if (isFocused) TVPrimary else Color.Transparent,
+                // Single white focus ring; see MediaCard (library border off).
+                color = if (isFocused) Color.White else Color.Transparent,
                 shape = RoundedCornerShape(16.dp)
             ),
         colors = CardDefaults.colors(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
         ),
+        border = CardDefaults.border(Border.None, Border.None, Border.None),
+        scale = CardDefaults.scale(1f, 1f, 1f),
         shape = CardDefaults.shape(shape = RoundedCornerShape(16.dp))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -346,6 +361,9 @@ fun LargeMediaCard(
             AsyncImage(
                 model = thumbnailUrl,
                 contentDescription = file.fileName,
+                onError = { result ->
+                    android.util.Log.w("AruviThumb", "LargeMediaCard thumb failed: url=$thumbnailUrl err=${result.result.throwable}")
+                },
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )

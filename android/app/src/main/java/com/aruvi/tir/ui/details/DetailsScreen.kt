@@ -93,6 +93,9 @@ fun DetailsScreen(
                     AsyncImage(
                         model = viewModel.getThumbnailUrl(),
                         contentDescription = null,
+                        onError = { result ->
+                            android.util.Log.w("AruviThumb", "Details bg thumb failed: err=${result.result.throwable}")
+                        },
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                         alpha = 0.18f
@@ -307,6 +310,9 @@ fun DetailsScreen(
                             AsyncImage(
                                 model = viewModel.getThumbnailUrl(),
                                 contentDescription = file.fileName,
+                                onError = { result ->
+                                    android.util.Log.w("AruviThumb", "Details poster thumb failed: err=${result.result.throwable}")
+                                },
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
