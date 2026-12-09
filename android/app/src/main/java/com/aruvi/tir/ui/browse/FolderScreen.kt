@@ -90,7 +90,7 @@ fun FolderScreen(
                         contentPadding = PaddingValues(48.dp),
                         // No pivot pull: grid scrolls only when the focused
                         // card would leave the viewport (see HomeScreen).
-                        pivotOffsets = PivotOffsets(0f, 0f),
+                        pivotOffsets = PivotOffsets(0.03f, 0.03f),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {

@@ -43,7 +43,7 @@ fun ContentRow(
             // No pivot pull: rows scroll only when the focused card would
             // leave the viewport (default 0.25/0.1 pivots scrolled the
             // whole row on every move — perceived as screen shake).
-            pivotOffsets = PivotOffsets(0f, 0f),
+            pivotOffsets = PivotOffsets(0.03f, 0.03f),
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             items(files, key = { it.id }) { file ->
@@ -94,7 +94,7 @@ fun FolderRow(
             // No pivot pull: rows scroll only when the focused card would
             // leave the viewport (default 0.25/0.1 pivots scrolled the
             // whole row on every move — perceived as screen shake).
-            pivotOffsets = PivotOffsets(0f, 0f),
+            pivotOffsets = PivotOffsets(0.03f, 0.03f),
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             items(folders, key = { it.id }) { folder ->
