@@ -235,29 +235,24 @@ async def tv_folder_detail(
     )
     total_files = total_result.scalar() or 0
 
-    # Build parent path for breadcrumb navigation — single query
+    # Build parent path by climbing parent_id one PK lookup at a time.
+    # (Was: load EVERY folder the user owns into a dict -- O(library size)
+    # per folder open, the main cost when folder loading felt slow with
+    # large libraries. Depth is playlist nesting depth, typically < 10.)
     parent_path = []
     if folder.parent_id:
-        all_folders_result = await db.execute(
-            select(Folder).where(Folder.user_id == current_user.id)
-        )
-        folder_map: dict[int, Folder] = {
-            f.id: f for f in all_folders_result.scalars().all()
-        }
-        current = folder
-        chain: list[int] = []
+        chain: list[Folder] = []
         seen: set[int] = {folder.id}
-        while (
-            current.parent_id
-            and current.parent_id in folder_map
-            and current.parent_id not in seen
-        ):
+        current = folder
+        while current.parent_id and current.parent_id not in seen:
             # `seen` guards against a corrupted parent chain looping forever.
             seen.add(current.parent_id)
-            chain.append(current.parent_id)
-            current = folder_map[current.parent_id]
-        for pid in reversed(chain):
-            a = folder_map[pid]
+            parent = await db.get(Folder, current.parent_id)
+            if parent is None or parent.user_id != current_user.id:
+                break
+            chain.append(parent)
+            current = parent
+        for a in reversed(chain):
             parent_path.append(
                 {
                     "id": a.id,
