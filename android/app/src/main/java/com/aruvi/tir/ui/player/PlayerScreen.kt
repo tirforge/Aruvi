@@ -149,7 +149,11 @@ fun PlayerScreen(
                             if (uiState.showSettings || uiState.showJumpDialog || uiState.error != null || uiState.showControls) {
                                 false
                             } else {
-                                viewModel.toggleSettings()
+                                // v4: ↑ with hidden controls OPENS the controls
+                                // (seek bar takes focus via the showControls
+                                // effect) — like the original app. Previously
+                                // this opened the Settings panel instead.
+                                viewModel.showControls()
                                 true
                             }
                         }

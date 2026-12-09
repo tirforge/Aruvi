@@ -164,6 +164,7 @@ fun MediaCard(
                 Text(
                     text = file.fileName,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = AruviDisplayFontFamily,
                     color = TVTextPrimary,
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 2,
@@ -191,18 +192,18 @@ fun MediaCard(
                 }
             }
 
-            // Watch progress bar
-            if (file.progressPercent > 0f) {
-                LinearProgressIndicator(
-                    progress = { file.progressPercent / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .align(Alignment.BottomCenter),
-                    color = TVPrimary,
-                    trackColor = TVProgressBackground
-                )
-            }
+            // Watch progress bar — track always rendered (reserved space, v4):
+            // an unwatched card shows the empty track so meta rows line up
+            // across the whole rail instead of shifting per card.
+            LinearProgressIndicator(
+                progress = { file.progressPercent / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .align(Alignment.BottomCenter),
+                color = TVPrimary,
+                trackColor = TVProgressBackground
+            )
 
             // Focus indication is the 2dp border on the Card modifier above.
             // (TelePlay's "glow" Box filled the whole card with a translucent
@@ -391,6 +392,7 @@ fun LargeMediaCard(
                 Text(
                     text = file.fileName,
                     style = MaterialTheme.typography.titleMedium,
+                    fontFamily = AruviDisplayFontFamily,
                     color = TVTextPrimary,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 2,
@@ -422,18 +424,16 @@ fun LargeMediaCard(
                 }
             }
 
-            // Progress bar
-            if (file.progressPercent > 0f) {
-                LinearProgressIndicator(
-                    progress = { file.progressPercent / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .align(Alignment.BottomCenter),
-                    color = TVPrimary,
-                    trackColor = TVProgressBackground
-                )
-            }
+            // Progress bar — track always rendered (reserved space, v4)
+            LinearProgressIndicator(
+                progress = { file.progressPercent / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .align(Alignment.BottomCenter),
+                color = TVPrimary,
+                trackColor = TVProgressBackground
+            )
         }
     }
 }
