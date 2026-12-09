@@ -1,7 +1,7 @@
 /**
  * Main FileBrowser component - the core of the web interface
  */
-import { useEffect, useCallback, useRef, useState } from 'react';
+import { useEffect, useCallback, useRef, useState, lazy, Suspense } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FolderPlus, Grid, List, Search, ChevronRight, Home, RefreshCw, Clipboard, Film, Menu, Trash2, FolderInput, X, ArrowUpRight } from 'lucide-react';
 import { useFiles, useFolders, useUpdateFile, useUpdateFolder, useDeleteFolder, useDeleteFiles, useMoveFiles, TelegramFile, Folder, useRecentFiles, useContinueWatching, useDeleteFolders, useMoveFolders } from '../lib/api';
@@ -14,10 +14,12 @@ import DeleteConfirmModal from './DeleteConfirmModal';
 import RenameModal from './RenameModal';
 import Sidebar from './Sidebar';
 import Toasts from './Toasts';
-import AdminPanel from './AdminPanel';
-import GrabSearch from './GrabSearch';
 import HomeView from './HomeView';
-import StatsView from './StatsView';
+
+// Section-only views: parsed on first visit instead of on every app load.
+const AdminPanel = lazy(() => import('./AdminPanel'));
+const GrabSearch = lazy(() => import('./GrabSearch'));
+const StatsView = lazy(() => import('./StatsView'));
 import SearchOverlay from './SearchOverlay';
 
 /** The catalogue's filter chips. `null` is everything. */
@@ -615,7 +617,11 @@ export default function FileBrowser() {
     }, [filesList, activeSection, filesError]);
 
     if (showAdminPanel) {
-        return <AdminPanel onBack={() => setShowAdminPanel(false)} />;
+        return (
+            <Suspense fallback={null}>
+                <AdminPanel onBack={() => setShowAdminPanel(false)} />
+            </Suspense>
+        );
     }
 
     // Selection objects for the floating action bar.
@@ -767,9 +773,13 @@ export default function FileBrowser() {
                             onOpenVideos={() => { setFileTypeFilter('video'); setActiveSection('files'); }}
                         />
                     ) : activeSection === 'grab' ? (
-                        <GrabSearch />
+                        <Suspense fallback={null}>
+                            <GrabSearch />
+                        </Suspense>
                     ) : activeSection === 'stats' ? (
-                        <StatsView />
+                        <Suspense fallback={null}>
+                            <StatsView />
+                        </Suspense>
                     ) : (
                         <div className="mx-auto w-full max-w-[1400px]">
                             {/* Page head */}

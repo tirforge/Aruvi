@@ -315,46 +315,36 @@ async def start_telegram_client():
 
 
 async def _warmup_messages():
-    """Pre-fetch recent messages from the storage channel using ALL bots
-    to warm message cache, connection pool, and channel entities.
-    Every connected bot fetches the same set so each one has an active
-    connection to the channel with cached file references."""
+    """Pre-fetch recent messages on the MAIN bot to fill the message cache.
+
+    Only bot 0's results were ever cached (get_message_from_channel reads
+    tg_client's pool_index only), so fetching the same set on every helper
+    was pure boot RPC traffic plus flood-wait risk. Helper *media* sessions
+    are warmed separately by _warm_media_sessions/_kick_dc_warm.
+    """
     channel_id = settings.telegram_storage_channel_id
     if not channel_id:
         return
-    connected = [c for c in clients if c.is_connected]
-    if not connected:
+    primary = next(
+        (c for c in clients if getattr(c, "pool_index", 0) == 0 and c.is_connected),
+        next((c for c in clients if c.is_connected), None),
+    )
+    if primary is None:
         return
     try:
-        diag_log(f"Warming up {len(connected)} bot(s)...")
         mids = list(range(1, 21))
-
-        async def _warm_one(client):
-            count = 0
-            try:
-                # One batched RPC instead of 20 sequential get_messages calls —
-                # Pyrogram accepts an id list and returns them in order
-                # (non-existent ids come back as empty Message objects).
-                msgs = await client.get_messages(channel_id, mids)
-            except Exception:
-                return count
-            for msg in msgs or []:
-                # Only cache keys the reader can actually hit —
-                # get_message_from_channel reads tg_client's pool_index
-                # only, so per-helper keys would be dead weight.
-                if msg and not getattr(msg, "empty", False):
-                    if getattr(client, "pool_index", 0) == getattr(
-                        tg_client, "pool_index", 0
-                    ):
-                        key = (getattr(client, "pool_index", 0), msg.id)
-                        if _msg_cache.get(key) is None:
-                            _msg_cache.insert(key, msg)
-                            count += 1
-            return count
-
-        results = await asyncio.gather(*[_warm_one(c) for c in connected])
-        total = sum(results)
-        diag_log(f"Warmup done — all bots, {len(_msg_cache)} cached ({total} new)")
+        # One batched RPC instead of 20 sequential get_messages calls —
+        # Pyrogram accepts an id list and returns them in order
+        # (non-existent ids come back as empty Message objects).
+        msgs = await primary.get_messages(channel_id, mids)
+        count = 0
+        for msg in msgs or []:
+            if msg and not getattr(msg, "empty", False):
+                key = (getattr(primary, "pool_index", 0), msg.id)
+                if _msg_cache.get(key) is None:
+                    _msg_cache.insert(key, msg)
+                    count += 1
+        diag_log(f"Warmup done — main bot, {len(_msg_cache)} cached ({count} new)")
     except Exception:
         pass  # Warmup is best-effort
 
@@ -371,10 +361,19 @@ async def _finish_startup():
         for i, c in enumerate(clients[1:], 1):
             _spawn(start_one_client(i, c))
 
-        # Poll until at least MIN_HELPERS are connected (or 30s timeout).
-        # Clamp to the actual helper count so a low-bot deployment doesn't
-        # always burn the full 30s poll window waiting for an unreachable cap.
-        MIN_HELPERS = min(16, len(clients) - 1)  # TW
+        # Poll until enough helpers are connected (or 30s timeout), then move
+        # on: remaining helpers finish starting in background and spread via
+        # _kick_dc_warm. Waiting for EVERY helper burned the full 30s whenever
+        # one bot hit a slow/locked session start, delaying channel checks and
+        # media-session warm-up behind a single straggler.
+        total_helpers = len(clients) - 1
+        MIN_HELPERS = max(
+            1,
+            min(
+                total_helpers,
+                int(os.environ.get("TELEGRAM_MIN_HELPERS_AT_BOOT", "5")),
+            ),
+        )
         for _ in range(60):
             connected = sum(
                 1
@@ -386,30 +385,38 @@ async def _finish_startup():
             await asyncio.sleep(0.5)
         diag_log(f"Helper check: {connected}/{len(clients) - 1} connected")
 
-    # Verify each bot can access the storage channel
+    # Verify each bot can access the storage channel (in parallel — these are
+    # independent 2-RPC checks; serially they added ~1-2s per bot to boot).
     channel_id = settings.telegram_storage_channel_id
     if channel_id:
-        for i, c in enumerate(clients):
-            if not c.is_connected:
-                diag_log(f"Client {i}: skipped channel check (not connected)")
-                continue
-            try:
-                me = await c.get_me()
-                msg = await c.get_messages(channel_id, 1)
-                if msg:
-                    diag_log(f"Client {i} (@{me.username}): channel access OK")
-                else:
+        _check_sem = asyncio.Semaphore(4)
+
+        async def _check_client(i, c):
+            async with _check_sem:
+                if not c.is_connected:
+                    diag_log(f"Client {i}: skipped channel check (not connected)")
+                    return
+                me = None
+                try:
+                    me = await c.get_me()
+                    msg = await c.get_messages(channel_id, 1)
+                    if msg:
+                        diag_log(f"Client {i} (@{me.username}): channel access OK")
+                    else:
+                        diag_log(
+                            f"Client {i} (@{me.username}): channel returned empty — add bot as admin"
+                        )
+                except Exception as e:
+                    label = f"@{me.username}" if me is not None else "?"
                     diag_log(
-                        f"Client {i} (@{me.username}): channel returned empty — add bot as admin"
+                        f"Client {i} ({label}): CHANNEL_INVALID — add this bot as admin to channel {channel_id}"
                     )
-            except Exception as e:
-                diag_log(
-                    f"Client {i} (@{me.username}): CHANNEL_INVALID — add this bot as admin to channel {channel_id}"
-                )
-                diag_log(
-                    f"  Bot token starts with: {getattr(c, 'bot_token', '?')[:8]}..."
-                )
-                diag_log(f"  Error: {e}")
+                    diag_log(
+                        f"  Bot token starts with: {getattr(c, 'bot_token', '?')[:8]}..."
+                    )
+                    diag_log(f"  Error: {e}")
+
+        await asyncio.gather(*(_check_client(i, c) for i, c in enumerate(clients)))
 
     # Retry bot 0 if it failed earlier (transient Telegram DC issue)
     if not clients[0].is_connected:

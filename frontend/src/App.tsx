@@ -1,12 +1,16 @@
 import { Routes, Route, Navigate, useSearchParams, useNavigate } from 'react-router-dom';
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, lazy, Suspense } from 'react';
 import { ArrowUpRight, ShieldAlert } from 'lucide-react';
 import { useCurrentUser, useLoginWithCode, useBotInfo, useGenerateLoginCode, useVerifyLoginCode, useAccessToken } from './lib/api';
 import { getStoredLoginCode, storeLoginCode, clearStoredLoginCode, parseExpiry } from './lib/loginCode';
 import FileBrowser from './components/FileBrowser';
 import GlobalContextMenu from './components/GlobalContextMenu';
-import MediaPlayer from './components/MediaPlayer';
 import PublicWatch from './components/PublicWatch';
+
+// The player is ~66KB of source plus its engine glue and renders nothing
+// until a film is opened, so keep it (and its parse cost) out of the
+// initial bundle; it is fetched on first play instead.
+const MediaPlayer = lazy(() => import('./components/MediaPlayer'));
 import { useAppStore } from './lib/store';
 import logo from './assets/logo.png';
 
@@ -451,7 +455,11 @@ function App() {
   return (
     <>
       <GlobalContextMenu />
-      <MediaPlayer key={previewFile?.id ?? 'none'} />
+      {previewFile && (
+        <Suspense fallback={null}>
+          <MediaPlayer key={previewFile.id} />
+        </Suspense>
+      )}
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/auth" element={<AuthCallback />} />
