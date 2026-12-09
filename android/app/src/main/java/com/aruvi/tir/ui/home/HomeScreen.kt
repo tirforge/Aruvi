@@ -40,6 +40,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.tv.foundation.PivotOffsets
 import androidx.tv.foundation.lazy.list.TvLazyColumn
 import coil.compose.AsyncImage
 import com.aruvi.tir.data.model.FileItem
@@ -151,6 +152,11 @@ fun HomeScreen(
                             .fillMaxSize()
                             .focusRequester(focusRequester),
                         contentPadding = PaddingValues(bottom = 48.dp),
+                        // No pivot pull (default 0.25/0.1 scrolled the whole
+                        // screen on every focus move = shake): the column
+                        // now scrolls only when the focused item would
+                        // actually leave the viewport.
+                        pivotOffsets = PivotOffsets(0f, 0f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // Hero banner (v4): featured continue-watching item.

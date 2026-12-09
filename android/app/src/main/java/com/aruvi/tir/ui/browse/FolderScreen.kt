@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.tv.foundation.PivotOffsets
 import androidx.tv.foundation.lazy.grid.TvGridCells
 import androidx.tv.foundation.lazy.grid.TvLazyVerticalGrid
 import androidx.tv.foundation.lazy.grid.items
@@ -87,6 +88,9 @@ fun FolderScreen(
                             .fillMaxSize()
                             .focusRequester(focusRequester),
                         contentPadding = PaddingValues(48.dp),
+                        // No pivot pull: grid scrolls only when the focused
+                        // card would leave the viewport (see HomeScreen).
+                        pivotOffsets = PivotOffsets(0f, 0f),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
