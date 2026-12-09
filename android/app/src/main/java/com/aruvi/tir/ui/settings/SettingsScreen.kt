@@ -91,7 +91,10 @@ fun SettingsScreen(
                 var logoutFocused by remember { mutableStateOf(false) }
                 val logoutScale by animateFocusFloatAsState(
                     targetValue = if (logoutFocused) 1.03f else 1f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
                     label = "logoutScale"
                 )
                 Box(
@@ -103,7 +106,7 @@ fun SettingsScreen(
                             scaleY = logoutScale
                         }
                         .border(
-                            width = if (logoutFocused) 2.dp else 1.dp,
+                            width = 2.dp,
                             color = if (logoutFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.15f),
                             shape = RoundedCornerShape(8.dp)
                         )
@@ -234,7 +237,10 @@ private fun SettingsToggle(
     var toggleFocused by remember { mutableStateOf(false) }
     val toggleScale by animateFocusFloatAsState(
         targetValue = if (toggleFocused) 1.03f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "toggleScale"
     )
     Row(

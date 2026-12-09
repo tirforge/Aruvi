@@ -208,7 +208,7 @@ private fun SearchHeader(
                 .weight(1f)
                 .height(56.dp)
                 .border(
-                    width = if (searchFocused) 3.dp else 1.dp,
+                    width = 3.dp,
                     color = if (searchFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.15f),
                     shape = MaterialTheme.shapes.medium
                 )
