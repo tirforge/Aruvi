@@ -950,11 +950,14 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
     }
 
     fun toggleSettings() {
+        val opening = !_uiState.value.showSettings
         _uiState.value = _uiState.value.copy(
-            showSettings = !_uiState.value.showSettings,
+            showSettings = opening,
+            // Overlays are mutually exclusive: opening Settings closes Jump.
+            showJumpDialog = if (opening) false else _uiState.value.showJumpDialog,
             showControls = true
         )
-        if (_uiState.value.showSettings) {
+        if (opening) {
             controlHideJob?.cancel()
         } else {
             scheduleControlsHide()
@@ -988,6 +991,8 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
                 val srcFactory = DefaultMediaSourceFactory(dataSourceFactory)
                 exoPlayer.setMediaSource(srcFactory.createMediaSource(mediaItem))
                 exoPlayer.prepare()
+                // Direct-URL path (incl. retry) honors the resume position,
+                // same as the regular file path below.
                 if (resumePosition > 0) {
                     exoPlayer.seekTo(resumePosition)
                 }
@@ -1615,10 +1620,13 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
     }
 
     fun toggleJumpDialog() {
+        val opening = !_uiState.value.showJumpDialog
         _uiState.value = _uiState.value.copy(
-            showJumpDialog = !_uiState.value.showJumpDialog
+            showJumpDialog = opening,
+            // Overlays are mutually exclusive: opening Jump closes Settings.
+            showSettings = if (opening) false else _uiState.value.showSettings
         )
-        if (_uiState.value.showJumpDialog) {
+        if (opening) {
             controlHideJob?.cancel()
         } else if (_uiState.value.isPlaying) {
             scheduleControlsHide()
@@ -1664,13 +1672,13 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
 
     fun showControls() {
         _uiState.value = _uiState.value.copy(showControls = true)
-        if (!_uiState.value.showSettings) {
+        if (!_uiState.value.showSettings && !_uiState.value.showJumpDialog) {
             scheduleControlsHide()
         }
     }
 
     fun hideControls() {
-        if (_uiState.value.isPlaying && !_uiState.value.showSettings) {
+        if (_uiState.value.isPlaying && !_uiState.value.showSettings && !_uiState.value.showJumpDialog) {
             _uiState.value = _uiState.value.copy(showControls = false)
         }
     }
@@ -1679,7 +1687,8 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
         controlHideJob?.cancel()
         controlHideJob = viewModelScope.launch {
             delay(5000)
-            if (_uiState.value.isPlaying && !_uiState.value.showSettings) {
+            if (_uiState.value.isPlaying && !_uiState.value.showSettings &&
+                !_uiState.value.showJumpDialog && _uiState.value.error == null) {
                 _uiState.value = _uiState.value.copy(showControls = false)
             }
         }

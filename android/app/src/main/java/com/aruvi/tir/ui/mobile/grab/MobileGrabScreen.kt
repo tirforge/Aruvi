@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aruvi.tir.data.model.GrabSearchResult
 import com.aruvi.tir.ui.theme.*
 
@@ -43,7 +44,7 @@ onBackClick: () -> Unit,
 onPlayStream: (String) -> Unit,
 viewModel: GrabViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(
@@ -355,6 +356,10 @@ private fun GrabMovieCard(
     isGrabbing: Boolean,
     onGrab: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val sizeText = remember(item.fileSize, context) {
+        Formatter.formatFileSize(context, item.fileSize)
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -388,7 +393,7 @@ private fun GrabMovieCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    Formatter.formatFileSize(LocalContext.current, item.fileSize),
+                    sizeText,
                     color = MobileTextSecondary,
                     style = MaterialTheme.typography.bodySmall
                 )

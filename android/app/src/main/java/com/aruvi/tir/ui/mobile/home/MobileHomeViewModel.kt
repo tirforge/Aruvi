@@ -9,7 +9,9 @@ import com.aruvi.tir.data.repository.FilesRepository
 import com.aruvi.tir.data.repository.FoldersRepository
 import com.aruvi.tir.data.repository.MobileRootSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +59,13 @@ class MobileHomeViewModel @Inject constructor(
     // Navigation stack for folders
     private val folderStack = ArrayDeque<Pair<Int?, String>>()
 
+    // In-flight content load. Rapid folder navigation / refresh previously
+    // launched overlapping loads whose results landed in completion order,
+    // so a slower earlier response could overwrite the folder the user had
+    // already navigated away from (currentFolderId pointing at the new
+    // folder, content showing the old one). Latest load wins.
+    private var loadJob: Job? = null
+
     init {
         // Observe folderId and folderName from SavedStateHandle to handle deep links
         // and navigation arguments (e.g. "Go to Folder" from Search).
@@ -92,7 +101,8 @@ class MobileHomeViewModel @Inject constructor(
     }
 
     fun loadContent(folderId: Int? = null, folderName: String = "Home") {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             // Root payload from the last successful load, shown immediately on
             // cold start (in-memory or persisted) while the network refreshes.
             val cachedRoot = if (folderId == null) filesRepository.getCachedRoot() else null
@@ -141,6 +151,7 @@ class MobileHomeViewModel @Inject constructor(
                     val filesResult = filesDeferred.await()
                     val continueResult = continueDeferred.await()
                     val recentResult = recentDeferred.await()
+                    ensureActive()
 
                     if (foldersResult.isSuccess && filesResult.isSuccess) {
                         val allFiles = filesResult.getOrNull()?.items ?: emptyList()
@@ -197,6 +208,7 @@ class MobileHomeViewModel @Inject constructor(
                 }
 
                 val folderResult = foldersRepository.getFolder(folderId)
+                ensureActive()
                 if (folderResult.isSuccess) {
                     val detail = folderResult.getOrThrow()
                     _uiState.value = _uiState.value.copy(

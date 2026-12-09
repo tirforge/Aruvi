@@ -5,7 +5,7 @@ import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,26 +38,32 @@ class MobileMainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
-            // Cast discovery needs NEARBY_WIFI_DEVICES (13+) or FINE_LOCATION (12 and below)
-            val castPermission = if (android.os.Build.VERSION.SDK_INT >= 33) {
-                android.Manifest.permission.NEARBY_WIFI_DEVICES
-            } else {
-                android.Manifest.permission.ACCESS_FINE_LOCATION
-            }
-            val permissions = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                arrayOf(
-                    android.Manifest.permission.READ_MEDIA_IMAGES,
-                    android.Manifest.permission.READ_MEDIA_VIDEO,
-                    android.Manifest.permission.READ_MEDIA_AUDIO,
-                    android.Manifest.permission.POST_NOTIFICATIONS,
-                    castPermission
-                )
-            } else {
-                arrayOf(
-                    android.Manifest.permission.READ_EXTERNAL_STORAGE,
-                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                    castPermission
-                )
+            // Remembered as a stable list: previously a fresh array was built
+            // on every recomposition, so remember(permissions) below always
+            // missed and re-ran the permission filtering. Permission set is
+            // fixed for the process lifetime (depends only on SDK level).
+            val permissions = remember {
+                // Cast discovery needs NEARBY_WIFI_DEVICES (13+) or FINE_LOCATION (12 and below)
+                val castPermission = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    android.Manifest.permission.NEARBY_WIFI_DEVICES
+                } else {
+                    android.Manifest.permission.ACCESS_FINE_LOCATION
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    listOf(
+                        android.Manifest.permission.READ_MEDIA_IMAGES,
+                        android.Manifest.permission.READ_MEDIA_VIDEO,
+                        android.Manifest.permission.READ_MEDIA_AUDIO,
+                        android.Manifest.permission.POST_NOTIFICATIONS,
+                        castPermission
+                    )
+                } else {
+                    listOf(
+                        android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                        castPermission
+                    )
+                }
             }
 
             // Only request permissions that haven't been granted yet, so we
@@ -82,7 +88,7 @@ class MobileMainActivity : FragmentActivity() {
                 }
             }
 
-            val isLoggedIn by authRepository.isLoggedIn.collectAsState(initial = false)
+            val isLoggedIn by authRepository.isLoggedIn.collectAsStateWithLifecycle(initialValue = false)
             val startDestination = if (isLoggedIn) "dashboard" else "login"
 
             MobileApp(
