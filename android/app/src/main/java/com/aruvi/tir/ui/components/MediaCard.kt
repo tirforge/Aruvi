@@ -2,6 +2,7 @@ package com.aruvi.tir.ui.components
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -61,14 +62,9 @@ fun MediaCard(
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFocusFloatAsState(
-        targetValue = if (isFocused) 1.06f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "cardScale"
-    )
+    // Focus scale/border are driven by the tv Card itself (single animation
+    // system, per compose-tv-rails pattern) — no separate graphicsLayer
+    // spring/tween fighting the list scroll. See Card params below.
 
     Card(
         onClick = {
@@ -79,30 +75,24 @@ fun MediaCard(
             .width(220.dp)
             .height(180.dp)
             .zIndex(if (isFocused) 1f else 0f)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .onFocusChanged { state ->
                 if (state.isFocused && !isFocused) TvSound.navigate(context)
                 isFocused = state.isFocused
-            }
-            .border(
-                width = 2.dp,
-                // Single white focus ring (user-confirmed): the tv-material
-                // Card's own focused border is disabled below — having both
-                // drew two offset rectangles and doubled the focus animation.
-                color = if (isFocused) Color.White else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
-            ),
+            },
         colors = CardDefaults.colors(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
         ),
-        // Library border + library scale OFF: our border above and the
-        // no-bounce graphicsLayer spring are the only focus animation.
-        // (Library scale+bouncy border animation caused the visible shake.)
-        border = CardDefaults.border(Border.None, Border.None, Border.None),
-        scale = CardDefaults.scale(1f, 1f, 1f),
+        // Single animation system inside the Card (scale + border animate
+        // together from the same focus state — compose-tv-rails pattern).
+        scale = CardDefaults.scale(focusedScale = 1.06f),
+        border = CardDefaults.border(
+            Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(12.dp)
+            ),
+            Border.None,
+            Border.None
+        ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -303,14 +293,7 @@ fun LargeMediaCard(
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFocusFloatAsState(
-        targetValue = if (isFocused) 1.04f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "cardScale"
-    )
+    // Focus scale/border driven by the tv Card (single system, see MediaCard).
 
     Card(
         onClick = {
@@ -321,25 +304,22 @@ fun LargeMediaCard(
             .width(320.dp)
             .height(220.dp)
             .zIndex(if (isFocused) 1f else 0f)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .onFocusChanged { state ->
                 if (state.isFocused && !isFocused) TvSound.navigate(context)
                 isFocused = state.isFocused
-            }
-            .border(
-                width = 2.dp,
-                // Single white focus ring; see MediaCard (library border off).
-                color = if (isFocused) Color.White else Color.Transparent,
-                shape = RoundedCornerShape(16.dp)
-            ),
+            },
         colors = CardDefaults.colors(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
         ),
-        border = CardDefaults.border(Border.None, Border.None, Border.None),
-        scale = CardDefaults.scale(1f, 1f, 1f),
+        scale = CardDefaults.scale(focusedScale = 1.04f),
+        border = CardDefaults.border(
+            Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(16.dp)
+            ),
+            Border.None,
+            Border.None
+        ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(16.dp))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
