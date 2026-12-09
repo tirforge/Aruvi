@@ -35,6 +35,7 @@ import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.Glow
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import coil.compose.AsyncImage
 import com.aruvi.tir.data.model.FileItem
@@ -58,7 +59,8 @@ fun MediaCard(
     file: FileItem,
     thumbnailUrl: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFocused: ((FileItem) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
@@ -76,7 +78,10 @@ fun MediaCard(
             .height(180.dp)
             .zIndex(if (isFocused) 1f else 0f)
             .onFocusChanged { state ->
-                if (state.isFocused && !isFocused) TvSound.navigate(context)
+                if (state.isFocused && !isFocused) {
+                    TvSound.navigate(context)
+                    onFocused?.invoke(file)
+                }
                 isFocused = state.isFocused
             },
         colors = CardDefaults.colors(
@@ -85,6 +90,9 @@ fun MediaCard(
         // Single animation system inside the Card (scale + border animate
         // together from the same focus state — compose-tv-rails pattern).
         scale = CardDefaults.scale(focusedScale = 1.06f),
+        glow = CardDefaults.glow(
+            focusedGlow = Glow(elevationColor = TVPrimary.copy(alpha = 0.45f), elevation = 14.dp)
+        ),
         border = CardDefaults.border(
             Border(
                 border = BorderStroke(2.dp, Color.White),
@@ -289,7 +297,8 @@ fun LargeMediaCard(
     file: FileItem,
     thumbnailUrl: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFocused: ((FileItem) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
@@ -305,13 +314,19 @@ fun LargeMediaCard(
             .height(220.dp)
             .zIndex(if (isFocused) 1f else 0f)
             .onFocusChanged { state ->
-                if (state.isFocused && !isFocused) TvSound.navigate(context)
+                if (state.isFocused && !isFocused) {
+                    TvSound.navigate(context)
+                    onFocused?.invoke(file)
+                }
                 isFocused = state.isFocused
             },
         colors = CardDefaults.colors(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
         ),
         scale = CardDefaults.scale(focusedScale = 1.04f),
+        glow = CardDefaults.glow(
+            focusedGlow = Glow(elevationColor = TVPrimary.copy(alpha = 0.45f), elevation = 14.dp)
+        ),
         border = CardDefaults.border(
             Border(
                 border = BorderStroke(2.dp, Color.White),

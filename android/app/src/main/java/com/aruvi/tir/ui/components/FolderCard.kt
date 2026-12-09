@@ -31,6 +31,7 @@ import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.Glow
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.aruvi.tir.data.model.Folder
 import com.aruvi.tir.ui.animation.animateFocusFloatAsState
@@ -72,6 +73,9 @@ fun FolderCard(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
         ),
         scale = CardDefaults.scale(focusedScale = 1.05f),
+        glow = CardDefaults.glow(
+            focusedGlow = Glow(elevationColor = TVPrimary.copy(alpha = 0.45f), elevation = 14.dp)
+        ),
         border = CardDefaults.border(
             Border(
                 border = BorderStroke(2.dp, Color.White),
