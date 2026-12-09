@@ -889,6 +889,26 @@ def _msg_dc_id(msg):
         return None
 
 
+async def _dc_for(chat_id: int, message_id: int):
+    """Resolve a file's DC id once (via the per-client message cache).
+
+    Warmers use this to hand the pool a ``preferred_dc`` so chunks are fetched
+    by bots whose media session for that DC is already warm, instead of
+    randomly picking cold bots that queue serialized Export/Import auth
+    (10-25 s) and often abort before the head window is cached.
+    """
+    for c in clients:
+        if not getattr(c, "is_connected", False):
+            continue
+        try:
+            msg = await _fetch_message(c, chat_id, message_id)
+        except Exception:
+            continue
+        if msg:
+            return _msg_dc_id(msg)
+    return None
+
+
 def _session_ready(cl, dc_id) -> bool:
     """True only when the cached media session has actually finished starting.
 
@@ -1949,7 +1969,17 @@ async def prefetch_by_ids(chat_id: int, message_id: int, from_bytes: int = 0):
     connected = [c for c in clients if c.is_connected]
     if not connected:
         return
-    ordered = sorted(connected, key=lambda c: getattr(c, "pool_index", 0) == 0)
+    # Prefer a bot already warm for this file's DC, then helpers over bot 0.
+    # Running the serial first-batch prefetch on a cold bot queues the whole
+    # HEAD->GET handoff behind serialized session auth (10-25 s).
+    dc_id = await _dc_for(chat_id, message_id)
+    ordered = sorted(
+        connected,
+        key=lambda c: (
+            not _session_ready(c, dc_id) if dc_id is not None else False,
+            getattr(c, "pool_index", 0) == 0,
+        ),
+    )
     for prefetch_client in ordered:
         try:
             c_idx = getattr(prefetch_client, "pool_index", 0)
@@ -2009,6 +2039,7 @@ async def warm_file_cache(
     head_bytes: int | None = None,
     tail_bytes: int | None = None,
     resume_start: int | None = None,
+    yield_to_live: bool = True,
 ) -> int:
     """Pre-roll a film's chunks into the disk cache.
 
@@ -2021,13 +2052,18 @@ async def warm_file_cache(
     header the player may never ask for. Chunks are pulled in parallel across
     ``STREAM_WARM_PARALLEL`` bots and the whole warm aborts the moment a real
     playback stream appears.
+
+    ``yield_to_live=False`` (new uploads/grabs) keeps warming at background
+    priority even while another film is playing: background fetches draw from
+    the separate ``_media_bg_inflight`` gate, so live playback still wins, but
+    the new film's head window actually lands before its first viewer arrives.
     """
     if not file_size or file_size <= 0:
         return 0
     # A live viewer outranks speculative pre-roll (hover or boot). Playback is
     # already served by the ahead-prefetcher; running head/tail probes at the
     # same time just steals bot slots and DC bandwidth.
-    if _forward_streams:
+    if _forward_streams and yield_to_live:
         return 0
     chunk = 1024 * 1024
     head_bytes = _PREROLL_HEAD_BYTES if head_bytes is None else head_bytes
@@ -2058,6 +2094,11 @@ async def warm_file_cache(
             wanted.extend(range(total_chunks - tail_n, total_chunks))
     wanted = list(dict.fromkeys(wanted))  # dedupe when the file is tiny
 
+    # Fetch on bots already warm for this file's DC (see _dc_for): cold bots
+    # would serialize on the media-session lock and the warm often aborted
+    # with an empty head window.
+    dc_id = await _dc_for(chat_id, message_id)
+
     touched = 0
     queue: asyncio.Queue[int] = asyncio.Queue()
     for idx_chunk in wanted:
@@ -2067,8 +2108,9 @@ async def warm_file_cache(
     async def _worker():
         nonlocal touched
         while True:
-            # A real stream always outranks speculative warm.
-            if _forward_streams:
+            # A real stream always outranks speculative warm (unless this is
+            # an explicit new-file warm running at background priority).
+            if _forward_streams and yield_to_live:
                 return
             try:
                 idx_chunk = queue.get_nowait()
@@ -2083,7 +2125,9 @@ async def warm_file_cache(
             if present:
                 continue
             try:
-                async with get_client_pool().use_client(timeout=5) as (wcl, _):
+                async with get_client_pool().use_client(
+                    timeout=5, preferred_dc=dc_id
+                ) as (wcl, _):
                     # File references are account-bound: each bot must fetch
                     # its own Message or Telegram rejects the chunk with
                     # FILE_REFERENCE_INVALID (which used to leave only the
@@ -2177,12 +2221,23 @@ def warm_new_file_background(chat_id: int, message_id: int, file_size: int) -> N
 
     async def _run():
         try:
+            # Establish media sessions for this file's DC on more bots in the
+            # background, so the first playback fans out over warm bots
+            # instead of paying serialized cold auth on the critical path.
+            try:
+                dc_id = await _dc_for(chat_id, message_id)
+                if dc_id is not None:
+                    _kick_dc_warm(dc_id, delay=0.0)
+            except Exception:
+                pass
             head = (
                 min(STREAM_NEW_WARM_HEAD_BYTES, file_size)
                 if STREAM_NEW_WARM_HEAD_BYTES
                 else None
             )
-            await warm_file_cache(chat_id, message_id, file_size, head_bytes=head)
+            await warm_file_cache(
+                chat_id, message_id, file_size, head_bytes=head, yield_to_live=False
+            )
         except Exception:
             pass
         finally:
@@ -2237,6 +2292,7 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
     total = (file_size + CHUNK_SIZE - 1) // CHUNK_SIZE
     this_task = asyncio.current_task()
     pool = get_client_pool()
+    dc_id = await _dc_for(chat_id, message_id)
     # Leave the window ahead of the playhead to the ahead-prefetcher, which is
     # playhead-aware. The whole-file pass starts beyond it, then wraps to the
     # part of the film before the playhead so a later open from the start is
@@ -2301,7 +2357,9 @@ async def _whole_file_warm_loop(key: tuple[int, int], file_size: int, start_chun
                 data = None
                 for _attempt in range(2):
                     try:
-                        async with pool.use_client(timeout=5.0) as (wcl, widx):
+                        async with pool.use_client(
+                            timeout=5.0, preferred_dc=dc_id
+                        ) as (wcl, widx):
                             wmsg = await _fetch_message(wcl, chat_id, message_id)
                             if not wmsg:
                                 return
@@ -2375,6 +2433,7 @@ async def _warm_index_tail(chat_id: int, message_id: int, file_size: int) -> Non
     first = max(0, (file_size - STREAM_TAIL_INDEX_BYTES) // CHUNK_SIZE)
     last = (file_size - 1) // CHUNK_SIZE
     pool = get_client_pool()
+    dc_id = await _dc_for(chat_id, message_id)
     wrote = 0
     for cur in range(first, last + 1):
         try:
@@ -2386,7 +2445,7 @@ async def _warm_index_tail(chat_id: int, message_id: int, file_size: int) -> Non
             pass
         for _attempt in range(2):
             try:
-                async with pool.use_client(timeout=5.0) as (cl, idx):
+                async with pool.use_client(timeout=5.0, preferred_dc=dc_id) as (cl, idx):
                     msg = await _fetch_message(cl, chat_id, message_id)
                     if not msg:
                         return

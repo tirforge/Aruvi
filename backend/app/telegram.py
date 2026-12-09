@@ -559,18 +559,27 @@ async def _warm_media_sessions():
 
         dc_order = list(dc_mids)  # order reflects DB recency (primary DC first)
         jobs = []
-        # Boot only warms the PRIMARY DC (the one most files live on), and only
-        # on a few bots. Warming all ten bots plus every secondary DC is what
-        # made boot take 45-120 s and starve the first viewer. Secondary DCs
-        # now cold-start lazily under the runtime lock, which is a couple of
-        # seconds per (bot, DC) with no viewport blocked (live fetches wait at
-        # most _WARMUP_WAIT=5 s for this task, then proceed).
+        # Boot warms the PRIMARY DC on several bots, plus a few bots on each
+        # secondary DC (up to 3), all in this background task. Warming every
+        # bot on every DC is what made boot take 45-120 s and starved the
+        # first viewer, but warming ONLY the primary left files on secondary
+        # DCs paying serialized cold auth (10-25 s, seen as 14-16 s first
+        # batches) on their very first play — notably new uploads/grabs,
+        # whose DC is whichever Telegram assigned. Three warm bots per
+        # secondary DC (spreading via _kick_dc_warm on first use) removes
+        # most of that without holding the boot window: live fetches wait at
+        # most _WARMUP_WAIT=5 s for this task, then proceed under the lock.
         primary = dc_order[0]
         mid = dc_mids[primary]
         for bot in connected[: min(_WARM_PRIMARY_BOTS, len(connected))]:
             jobs.append((primary, mid, bot))
+        secondary_dcs = dc_order[1:4]
+        for sec_dc in secondary_dcs:
+            for bot in connected[:3]:
+                jobs.append((sec_dc, dc_mids[sec_dc], bot))
         diag_log(
             f"Warming media sessions for primary DC {primary} "
+            f"(+secondary DCs {secondary_dcs}) "
             f"({len(connected)} bots, {len(jobs)} jobs)..."
         )
         warmed = 0
