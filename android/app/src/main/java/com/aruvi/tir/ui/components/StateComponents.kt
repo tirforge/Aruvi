@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.aruvi.tir.ui.animation.rememberSystemMotionEnabled
 import com.aruvi.tir.ui.theme.*
 
 /**
@@ -63,8 +64,12 @@ fun ShimmerCard(
         TVCardFocused,
         TVCardBackground
     )
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val translateAnim by transition.animateFloat(
+    // Reduced-motion safe (like LoginScreen's gradient): with animator
+    // scale 0 an infinite transition restarts every frame. Static offset
+    // when the user disabled animations; the card still paints a gradient.
+    val motionEnabled = rememberSystemMotionEnabled()
+    val transition = if (motionEnabled) rememberInfiniteTransition(label = "shimmer") else null
+    val translateAnim = transition?.animateFloat(
         initialValue = 0f,
         targetValue = 1000f,
         animationSpec = infiniteRepeatable(
@@ -72,7 +77,7 @@ fun ShimmerCard(
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmerOffset"
-    )
+    )?.value ?: 500f
 
     Box(
         modifier = modifier

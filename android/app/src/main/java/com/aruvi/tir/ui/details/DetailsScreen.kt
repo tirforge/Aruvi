@@ -241,33 +241,41 @@ fun DetailsScreen(
                                     )
                                 }
                                 uiState.isFileLocal -> {
-                                    // File is downloaded — show local file management
+                                    // File is downloaded — show local file management.
+                                    // Size lookup touches disk/MediaStore: memoize it
+                                    // instead of re-running on every recomposition
+                                    // (download ticks recompose this screen at 1 Hz).
+                                    val localFileSize = remember(uiState.localFilePath, uiState.totalBytes) {
+                                        uiState.totalBytes.takeIf { it > 0 }
+                                            ?: run {
+                                                val localPath = uiState.localFilePath ?: ""
+                                                if (localPath.startsWith("content://")) {
+                                                    try {
+                                                        context.contentResolver.openFileDescriptor(android.net.Uri.parse(localPath), "r")?.use { it.statSize } ?: 0L
+                                                    } catch (e: Exception) {
+                                                        0L
+                                                    }
+                                                } else {
+                                                    val f = File(localPath)
+                                                    if (f.exists()) f.length() else 0L
+                                                }
+                                            }
+                                    }
                                     LocalFileCard(
                                         fileName = file.fileName,
                                         filePath = uiState.localFilePath ?: "",
-                                        fileSize = viewModel.formatBytes(
-                                            uiState.totalBytes.takeIf { it > 0 }
-                                                ?: run {
-                                                    val localPath = uiState.localFilePath ?: ""
-                                                    if (localPath.startsWith("content://")) {
-                                                        try {
-                                                            context.contentResolver.openFileDescriptor(android.net.Uri.parse(localPath), "r")?.use { it.statSize } ?: 0L
-                                                        } catch (e: Exception) {
-                                                            0L
-                                                        }
-                                                    } else {
-                                                        val f = File(localPath)
-                                                        if (f.exists()) f.length() else 0L
-                                                    }
-                                                }
-                                        ),
+                                        fileSize = viewModel.formatBytes(localFileSize),
                                         onPlayOffline = { onPlayClick(fileId, 0L) },
                                         onDelete = { viewModel.deleteLocalFile(context) }
                                     )
                                 }
                                 else -> {
                                     FocusablePlayButton(
-                                        text = "Download",
+                                        text = if (uiState.downloadStatus == DownloadManager.STATUS_PAUSED) {
+                                            "Resume Download"
+                                        } else {
+                                            "Download"
+                                        },
                                         icon = Icons.Default.CloudDownload,
                                         isPrimary = false,
                                         onClick = { viewModel.startDownload(context) }

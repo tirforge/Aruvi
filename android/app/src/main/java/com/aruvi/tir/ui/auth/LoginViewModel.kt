@@ -83,6 +83,11 @@ class LoginViewModel @Inject constructor(
                 if (!resumePendingCode()) {
                     generateLoginCode()
                 }
+            } else {
+                // No stored URL (fresh install, or a blank that used to be
+                // persisted): generate against the build default instead of
+                // leaving the login screen idle/spinning forever.
+                generateLoginCode()
             }
         }
     }

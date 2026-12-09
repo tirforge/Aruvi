@@ -23,7 +23,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aruvi.tir.ui.search.SearchViewModel
 import com.aruvi.tir.ui.theme.*
 import com.aruvi.tir.ui.mobile.components.*
@@ -36,7 +38,7 @@ fun MobileSearchScreen(
     onPlayFile: (Int) -> Unit,
     onGoToFolder: (Int, String) -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var showRenameFileDialog by remember { mutableStateOf<FileItem?>(null) }
@@ -146,9 +148,10 @@ fun MobileSearchScreen(
                         onRevokePublic = { viewModel.revokePublicLink(it) },
                         onCopyDownload = { viewModel.copyDownloadLink(it) },
                         onGoToFolder = {
-                            // folderId might be null for root files, but user wants to 'go to folder'
-                            // Let's assume folderName is "Home" if folderId is null
-                            onGoToFolder(file.folderId ?: -1, "Files")
+                            // FileItem carries no folder name: root files open
+                            // "Home"; for files in a folder the name is unknown
+                            // here, so a neutral label is used (reported).
+                            onGoToFolder(file.folderId ?: -1, if (file.folderId == null) "Home" else "Files")
                         }
                     )
                 }
@@ -219,6 +222,17 @@ fun SearchFileCard(
     onCopyDownload: (FileItem) -> Unit,
     onGoToFolder: () -> Unit
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val thumbnailRequest = remember(file.id, serverUrl, context, density) {
+        with(density) {
+            coil.request.ImageRequest.Builder(context)
+                .data("$serverUrl/api/stream/${file.id}/thumbnail")
+                .size(300.dp.roundToPx(), 169.dp.roundToPx())
+                .crossfade(true)
+                .build()
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -233,10 +247,7 @@ fun SearchFileCard(
                 colors = CardDefaults.cardColors(containerColor = MobileSurface)
             ) {
                  coil.compose.AsyncImage(
-                    model = coil.request.ImageRequest.Builder(LocalContext.current)
-                        .data("$serverUrl/api/stream/${file.id}/thumbnail")
-                        .crossfade(true)
-                        .build(),
+                    model = thumbnailRequest,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

@@ -430,7 +430,7 @@ fun PlayerScreen(
     // When controls appear, move focus to the seek bar so the D-pad scrubs
     // immediately (standard streaming-app behavior). UP/DOWN then navigates
     // to the control buttons.
-    LaunchedEffect(uiState.showControls, uiState.showSettings, uiState.showJumpDialog, uiState.error) {
+    LaunchedEffect(uiState.showControls, uiState.showSettings, uiState.showJumpDialog, uiState.error, uiState.duration) {
         val canFocusControls = uiState.showControls &&
             !uiState.showSettings &&
             !uiState.showJumpDialog &&
@@ -653,7 +653,9 @@ private fun ErrorOverlay(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     onClick = onBack,
                     isPrimary = !error.canRetry,
-                    modifier = Modifier.focusRequester(focusRequester)
+                    // Initial focus goes to the primary action: Retry when
+                    // retryable, otherwise Go Back.
+                    modifier = if (!error.canRetry) Modifier.focusRequester(focusRequester) else Modifier
                 )
                 
                 PlayerActionButton(
@@ -668,7 +670,8 @@ private fun ErrorOverlay(
                         text = "Retry",
                         icon = Icons.Default.Refresh,
                         onClick = onRetry,
-                        isPrimary = true
+                        isPrimary = true,
+                        modifier = Modifier.focusRequester(focusRequester)
                     )
                 }
             }
@@ -1318,7 +1321,7 @@ private fun TimeInputField(
             modifier = Modifier
                 .size(72.dp)
                 .border(
-                    width = if (isFocused) 2.dp else 1.dp,
+                    width = 2.dp,
                     color = if (isFocused) TVPrimary else TVTextSecondary.copy(alpha = 0.2f),
                     shape = RoundedCornerShape(12.dp)
                 )
@@ -1372,7 +1375,7 @@ private fun QuickJumpChip(
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 2.dp else 0.dp,
+                width = 2.dp,
                 color = if (isFocused) TVPrimary else Color.Transparent,
                 shape = RoundedCornerShape(10.dp)
             )
@@ -1669,7 +1672,7 @@ private fun SettingsPanel(
                         .height(52.dp)
                         .onFocusChanged { extFocus = it.isFocused }
                         .border(
-                            width = if (extFocus) 2.dp else 0.dp,
+                            width = 2.dp,
                             color = if (extFocus) Color.White else Color.Transparent,
                             shape = RoundedCornerShape(12.dp)
                         )
@@ -1770,7 +1773,7 @@ private fun FocusableCloseButton(onClick: () -> Unit) {
             .clip(CircleShape)
             .background(if (isFocused) TVPrimary else Color.White.copy(alpha = 0.08f))
             .border(
-                width = if (isFocused) 3.dp else 0.dp,
+                width = 3.dp,
                 color = if (isFocused) Color.White else Color.Transparent,
                 shape = CircleShape
             )
@@ -1828,7 +1831,7 @@ private fun FocusableTrackItem(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 3.dp else if (isSelected) 1.dp else 0.dp,
+                width = 3.dp,
                 color = animatedBorderColor,
                 shape = RoundedCornerShape(12.dp)
             )
@@ -1903,7 +1906,7 @@ private fun FocusableSizeOption(
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 3.dp else if (isSelected) 1.dp else 0.dp,
+                width = 3.dp,
                 color = if (isFocused) Color.White else if (isSelected) TVPrimary else Color.Transparent,
                 shape = RoundedCornerShape(10.dp)
             )
@@ -1950,7 +1953,7 @@ private fun FocusableSpeedOption(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 3.dp else if (isSelected) 1.dp else 0.dp,
+                width = 3.dp,
                 color = if (isFocused) Color.White else if (isSelected) TVPrimary else Color.Transparent,
                 shape = RoundedCornerShape(10.dp)
             )

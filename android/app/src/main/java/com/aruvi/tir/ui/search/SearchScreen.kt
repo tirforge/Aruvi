@@ -99,7 +99,7 @@ fun SearchScreen(
 
                     // Results grid
                     TvLazyVerticalGrid(
-                        columns = TvGridCells.Adaptive(200.dp),
+                        columns = TvGridCells.Adaptive(220.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .focusRequester(gridFocus),

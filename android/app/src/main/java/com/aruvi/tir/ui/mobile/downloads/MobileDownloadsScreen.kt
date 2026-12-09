@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aruvi.tir.download.DownloadStatus
 import com.aruvi.tir.ui.theme.*
 
@@ -31,7 +32,7 @@ import com.aruvi.tir.ui.theme.*
 fun MobileDownloadsScreen(
     viewModel: DownloadsViewModel = hiltViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var deleteId by remember { mutableStateOf<Long?>(null) }
 
     if (deleteId != null) {
@@ -98,11 +99,17 @@ fun MobileDownloadsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(uiState.downloads, key = { it.id }) { item ->
+                    // Stable per-item lambdas: progress ticks re-emit the whole
+                    // list; fresh lambdas would defeat skipping for every card,
+                    // not just the downloading one.
+                    val onDelete = remember(item.id) { { deleteId = item.id } }
+                    val onPause = remember(item.id, viewModel) { { viewModel.pauseDownload(item.id) } }
+                    val onResume = remember(item.id, viewModel) { { viewModel.resumeDownload(item.id) } }
                     DownloadItemCard(
                         item = item,
-                        onDelete = { deleteId = item.id },
-                        onPause = { viewModel.pauseDownload(item.id) },
-                        onResume = { viewModel.resumeDownload(item.id) }
+                        onDelete = onDelete,
+                        onPause = onPause,
+                        onResume = onResume
                     )
                 }
             }
@@ -182,7 +189,7 @@ fun DownloadItemCard(
                          Text(
                              text = "${Formatter.formatFileSize(context, item.downloadedSize)} / ${Formatter.formatFileSize(context, item.totalSize)}",
                              style = MaterialTheme.typography.labelSmall,
-                             color = Color.White.copy(alpha = 0.5f)
+                             color = MaterialTheme.colorScheme.onSurfaceVariant
                          )
                      }
                 } else if (item.status == DownloadStatus.PAUSED && item.totalSize > 0) {

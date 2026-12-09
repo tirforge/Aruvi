@@ -44,6 +44,7 @@ import androidx.tv.foundation.lazy.list.TvLazyColumn
 import coil.compose.AsyncImage
 import com.aruvi.tir.data.model.FileItem
 import com.aruvi.tir.ui.animation.animateFocusFloatAsState
+import com.aruvi.tir.ui.animation.rememberSystemMotionEnabled
 import com.aruvi.tir.ui.components.*
 import com.aruvi.tir.ui.theme.*
 
@@ -154,7 +155,10 @@ fun HomeScreen(
                         // Lives INSIDE the lazy column so ↓ scrolls it away,
                         // like the original list. Static art + gradients only.
                         if (uiState.continueWatching.isNotEmpty()) {
-                            item {
+                            // Keyed by file id: if auto-refresh changes the
+                            // featured item, this is a NEW node (fresh focus
+                            // state) instead of silently retargeting the old one.
+                            item(key = "hero_${uiState.continueWatching.first().id}") {
                                 HeroBanner(
                                     file = uiState.continueWatching.first(),
                                     serverUrl = uiState.serverUrl,
@@ -748,14 +752,16 @@ private fun ShimmerBlock(
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)
 ) {
     val shimmerColors = listOf(TVCardBackground, TVCardFocused, TVCardBackground)
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val translateAnim by transition.animateFloat(
+    // Reduced-motion safe: static offset when animations are disabled.
+    val motionEnabled = rememberSystemMotionEnabled()
+    val transition = if (motionEnabled) rememberInfiniteTransition(label = "shimmer") else null
+    val translateAnim = transition?.animateFloat(
         initialValue = 0f, targetValue = 1000f,
         animationSpec = infiniteRepeatable(
             animation = tween(1200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ), label = "offset"
-    )
+    )?.value ?: 500f
     Box(
         modifier = Modifier
             .width(width)

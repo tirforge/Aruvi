@@ -83,6 +83,22 @@ LaunchedEffect(deepLinkUrl, deepLinkSeq, isLoggedIn) {
     rootNavController.navigate(Screen.Player.createRoute(0, -1L, link))
 }
 
+// Session expiry: NavHost startDestination is not reactive after the graph
+// is built, so a mid-session logout (token revoked/expired) must bounce
+// to login explicitly. Skipped when already on login (cold start reports
+// isLoggedIn=false before the auth flow emits its real value).
+LaunchedEffect(isLoggedIn) {
+    if (!isLoggedIn) {
+        val route = rootNavController.currentDestination?.route
+        if (route != null && route != "login") {
+            rootNavController.navigate("login") {
+                popUpTo(rootNavController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+}
+
 NavHost(
 navController = rootNavController,
 startDestination = startDestination,
@@ -120,6 +136,7 @@ rootNavController.navigate(Screen.Player.createRoute(fileId, -1L, directUrl))
 onLogout = {
 rootNavController.navigate("login") {
 popUpTo("dashboard") { inclusive = true }
+launchSingleTop = true
 }
 }
 )

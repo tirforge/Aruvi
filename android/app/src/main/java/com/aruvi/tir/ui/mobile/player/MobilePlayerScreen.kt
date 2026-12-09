@@ -51,6 +51,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.aruvi.tir.ui.player.PlayerViewModel
@@ -73,7 +74,7 @@ fun MobilePlayerScreen(
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     // Message for gesture feedback (Volume/Brightness)
@@ -130,6 +131,12 @@ fun MobilePlayerScreen(
         onDispose {
             activity?.requestedOrientation = originalOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             if (window != null) {
+                // Brightness gesture overrides window brightness; clear the
+                // override so the system auto-brightness resumes after leaving.
+                window.attributes?.let { attrs ->
+                    attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    window.attributes = attrs
+                }
                 WindowCompat.setDecorFitsSystemWindows(window, false)
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 val insetsController = WindowCompat.getInsetsController(window, window.decorView)
@@ -265,7 +272,9 @@ fun MobilePlayerScreen(
                     }
                 }
                 .pointerInput(Unit) {
-                    val containerSize = size
+                    // NOTE: do not capture `size` into a val here — this block
+                    // runs once (Unit key), so a captured size goes stale after
+                    // rotation/resize. Read size.width/height at drag time below.
                     var accumulatedDragX = 0f
                     var accumulatedDragY = 0f
                     var touchMode = 0 // 0=NONE, 1=SEEK, 2=VOLUME, 3=BRIGHTNESS
@@ -297,8 +306,8 @@ fun MobilePlayerScreen(
                              touchMode = 0
                         }
                     ) { _, dragAmount ->
-                        val width = containerSize.width.toFloat()
-                        val height = containerSize.height.toFloat()
+                        val width = size.width.toFloat()
+                        val height = size.height.toFloat()
 
                         accumulatedDragX += dragAmount.x
                         accumulatedDragY += dragAmount.y
@@ -527,6 +536,19 @@ fun MobilePlayerControls(
     orientationMode: Int,
     isAudioFile: Boolean = false
 ) {
+    // Scrub position while the user drags the slider. Seeking ExoPlayer on
+    // every onValueChange tick causes a seek/buffer storm; preview locally
+    // and seek once on release (same pattern as the swipe-seek gesture,
+    // which uses updateCurrentPosition + onSeekEnd).
+    var scrubPosition by remember { mutableStateOf<Float?>(null) }
+    // Controls recompose on every position tick (1/sec); constant gradients
+    // would otherwise be reallocated each recomposition.
+    val topGradient = remember {
+        Brush.verticalGradient(colors = listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent))
+    }
+    val bottomGradient = remember {
+        Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)))
+    }
     AnimatedVisibility(
         visible = isVisible,
         enter = fadeIn(),
@@ -543,11 +565,7 @@ fun MobilePlayerControls(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)
-                        )
-                    )
+                    .background(topGradient)
                     .padding(16.dp)
             ) {
                 Row(
@@ -670,11 +688,7 @@ fun MobilePlayerControls(
                  modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))
-                        )
-                    )
+                    .background(bottomGradient)
                     .padding(horizontal = 24.dp, vertical = 20.dp)
             ) {
                 Column {
@@ -684,7 +698,7 @@ fun MobilePlayerControls(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            formatTime(currentPosition),
+                            formatTime(scrubPosition?.toLong() ?: currentPosition),
                             color = Color.White.copy(alpha = 0.9f),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium
@@ -700,8 +714,13 @@ fun MobilePlayerControls(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Slider(
-                        value = currentPosition.toFloat(),
-                        onValueChange = { onSeek(it.toLong()) },
+                        value = (scrubPosition ?: currentPosition.toFloat())
+                            .coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
+                        onValueChange = { scrubPosition = it },
+                        onValueChangeFinished = {
+                            scrubPosition?.let { onSeek(it.toLong()) }
+                            scrubPosition = null
+                        },
                         valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,
@@ -716,6 +735,31 @@ fun MobilePlayerControls(
     }
 }
 
+// Constant option lists, hoisted out of composition: the sheet recomposes
+// on every player position tick (whole uiState is passed in), so building
+// these lists inline allocated on each recomposition.
+private val PLAYER_SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+private val PLAYER_TABS = listOf("Speed", "Audio", "Subtitles", "Display", "Quality")
+private val PLAYER_QUALITIES = listOf("auto", "1080p", "720p", "480p", "360p")
+private val PLAYER_QUALITY_LABELS = mapOf(
+    "auto" to "Auto",
+    "1080p" to "1080p",
+    "720p" to "720p",
+    "480p" to "480p",
+    "360p" to "360p"
+)
+private val PLAYER_RESIZE_MODES = listOf(
+    "Fit" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    "Fill" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL,
+    "Zoom" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+)
+private val PLAYER_ORIENTATION_MODES = listOf(
+    "Auto" to 0,
+    "Landscape" to 1,
+    "Portrait" to 2
+)
+private val PLAYER_SUBTITLE_SIZES: List<SubtitleSize> = SubtitleSize.values().toList()
+
 @Composable
 fun PlayerSettingsSheet(
     uiState: com.aruvi.tir.ui.player.PlayerUiState,
@@ -729,7 +773,7 @@ fun PlayerSettingsSheet(
     onQualityChange: (String) -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(0) }
-    val tabs = listOf("Speed", "Audio", "Subtitles", "Display", "Quality")
+    val tabs = PLAYER_TABS
 
     Column(
         modifier = Modifier
@@ -768,9 +812,8 @@ fun PlayerSettingsSheet(
 
         when (selectedTab) {
             0 -> { // Speed
-                val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
                 LazyColumn(modifier = Modifier.height(250.dp)) {
-                    items(speeds) { speed ->
+                    items(PLAYER_SPEEDS, key = { it }) { speed ->
                         SettingsItem(
                             text = "${speed}x",
                             subText = if (speed == 1.0f) "Normal" else null,
@@ -809,7 +852,7 @@ fun PlayerSettingsSheet(
                             )
                         }
                         LazyColumn(modifier = Modifier.height(210.dp)) {
-                            items(uiState.audioTracks) { track ->
+                            items(uiState.audioTracks, key = { "${it.groupIndex}-${it.index}" }) { track ->
                                 SettingsItem(
                                     text = track.name,
                                     isSelected = track.isSelected,
@@ -848,7 +891,7 @@ fun PlayerSettingsSheet(
                             icon = Icons.Filled.Close
                         )
                     }
-                    items(uiState.subtitleTracks) { track ->
+                    items(uiState.subtitleTracks, key = { "${it.groupIndex}-${it.index}" }) { track ->
                         SettingsItem(
                             text = track.name,
                             isSelected = track.isSelected && uiState.subtitlesEnabled,
@@ -875,7 +918,7 @@ fun PlayerSettingsSheet(
                         }
                     }
 
-                    items(SubtitleSize.values()) { size ->
+                    items(PLAYER_SUBTITLE_SIZES, key = { it.name }) { size ->
                         SettingsItem(
                             text = size.displayName,
                             isSelected = uiState.subtitleSize == size,
@@ -885,18 +928,10 @@ fun PlayerSettingsSheet(
                 }
             }
             4 -> { // Quality
-                val qualities = listOf("auto", "1080p", "720p", "480p", "360p")
-                val qualityLabels = mapOf(
-                    "auto" to "Auto",
-                    "1080p" to "1080p",
-                    "720p" to "720p",
-                    "480p" to "480p",
-                    "360p" to "360p"
-                )
                 LazyColumn(modifier = Modifier.height(250.dp)) {
-                    items(qualities) { quality ->
+                    items(PLAYER_QUALITIES, key = { it }) { quality ->
                         SettingsItem(
-                            text = qualityLabels[quality] ?: quality,
+                            text = PLAYER_QUALITY_LABELS[quality] ?: quality,
                             subText = if (quality == "auto") "Let player decide" else null,
                             isSelected = uiState.preferredQuality == quality,
                             onClick = { onQualityChange(quality) }
@@ -927,17 +962,11 @@ fun PlayerSettingsSheet(
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
 
-                    val modes = listOf(
-                         "Fit" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
-                         "Fill" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL,
-                         "Zoom" to androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    )
-
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        modes.forEach { (name, mode) ->
+                        PLAYER_RESIZE_MODES.forEach { (name, mode) ->
                             FilterChip(
                                 selected = uiState.toggleResizeMode == mode,
                                 onClick = { onResizeModeChange(mode) },
@@ -983,17 +1012,11 @@ fun PlayerSettingsSheet(
                         modifier = Modifier.padding(bottom = 12.dp)
                     )
 
-                    val orientationModes = listOf(
-                        "Auto" to 0,
-                        "Landscape" to 1,
-                        "Portrait" to 2
-                    )
-
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        orientationModes.forEach { (name, mode) ->
+                        PLAYER_ORIENTATION_MODES.forEach { (name, mode) ->
                             FilterChip(
                                 selected = uiState.orientationLock == mode,
                                 onClick = { onOrientationChange(mode) },

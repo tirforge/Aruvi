@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aruvi.tir.data.repository.AuthRepository
 import com.aruvi.tir.data.repository.SettingsRepository
@@ -56,8 +57,8 @@ fun MobileProfileScreen(
     viewModel: MobileProfileViewModel = hiltViewModel(),
     onLogout: () -> Unit
 ) {
-    val userName by viewModel.userName.collectAsState()
-    val serverUrl by viewModel.serverUrl.collectAsState()
+    val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val serverUrl by viewModel.serverUrl.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
