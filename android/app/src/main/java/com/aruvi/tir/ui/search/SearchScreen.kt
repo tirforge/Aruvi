@@ -105,7 +105,7 @@ fun SearchScreen(
                             .fillMaxSize()
                             .focusRequester(gridFocus),
                         contentPadding = PaddingValues(horizontal = 48.dp, vertical = 16.dp),
-                        pivotOffsets = PivotOffsets(0f, 0f),
+                        pivotOffsets = PivotOffsets(0.03f, 0.03f),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {

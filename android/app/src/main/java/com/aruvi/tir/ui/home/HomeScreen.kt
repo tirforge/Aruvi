@@ -156,7 +156,7 @@ fun HomeScreen(
                         // screen on every focus move = shake): the column
                         // now scrolls only when the focused item would
                         // actually leave the viewport.
-                        pivotOffsets = PivotOffsets(0f, 0f),
+                        pivotOffsets = PivotOffsets(0.03f, 0.03f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // Hero banner (v4): featured continue-watching item.
