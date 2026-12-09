@@ -109,8 +109,11 @@ const setPreviewFile = useAppStore((s) => s.setPreviewFile);
         file_name: item.file_name,
       });
       setGrabbed(result);
-      // Refresh file list so the new file shows up
+      // Refresh file list so the new file shows up. Folder counts are a
+      // separate ['folders'] query (60s staleTime) — without invalidating it
+      // the grabbed film's folder kept showing the old file_count.
       queryClient.invalidateQueries({ queryKey: ['files'] });
+      queryClient.invalidateQueries({ queryKey: ['folders'] });
             queryClient.invalidateQueries({ queryKey: ['storage'] });
       addToast('Movie grabbed!', 'success');
     } catch (err: any) {

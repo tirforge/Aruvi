@@ -11,6 +11,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -37,18 +38,27 @@ fun NavGraph(
     navController: NavHostController,
     authRepository: AuthRepository,
     deepLinkUrl: String? = null,
+    deepLinkSeq: Int = 0,
 ) {
     val isLoggedIn by authRepository.isLoggedIn.collectAsState(initial = false)
     
     val startDestination = if (isLoggedIn) Screen.Home.route else Screen.Login.route
 
-    // Open a shared aruvi://watch/<hash> stream once signed in, once per link.
-    var consumedDeepLink by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(deepLinkUrl, isLoggedIn) {
+    // Open a shared aruvi://watch/<hash> stream once signed in, once per
+    // delivery. The seq in the key lets a repeat tap of the same link open
+    // it again; saveable keeps a recreated host from reopening a link the
+    // user already backed out of.
+    var consumedDeepLink by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(deepLinkUrl, deepLinkSeq, isLoggedIn) {
         val link = deepLinkUrl ?: return@LaunchedEffect
-        if (!isLoggedIn || consumedDeepLink == link) return@LaunchedEffect
-        consumedDeepLink = link
-        navController.navigate(Screen.Player.createRoute(0, 0L, link))
+        val key = "$deepLinkSeq:$link"
+        if (!isLoggedIn || consumedDeepLink == key) return@LaunchedEffect
+        consumedDeepLink = key
+        // A link arriving while a player is open must replace it, not stack
+        // a second PlayerViewModel on the shared singleton ExoPlayer
+        // (two progress trackers then write each other's positions).
+        navController.popBackStack(Screen.Player.route, inclusive = true)
+        navController.navigate(Screen.Player.createRoute(0, -1L, link))
     }
 
     NavHost(
@@ -144,7 +154,7 @@ composable(Screen.Home.route) {
             route = Screen.Player.route,
             arguments = listOf(
                 navArgument("fileId") { type = NavType.IntType },
-                navArgument("startPosition") { type = NavType.LongType; defaultValue = 0L },
+                navArgument("startPosition") { type = NavType.LongType; defaultValue = -1L },
                 navArgument("directUrl") { type = NavType.StringType; nullable = true; defaultValue = null }
             ),
             // Player opens with a simple fade: sliding a full-screen video

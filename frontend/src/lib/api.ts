@@ -706,12 +706,133 @@ return failureCount < 2;
 const WATCH_COMPLETE_RATIO = 0.9;
 const WATCH_COMPLETE_SECONDS = 2 * 60 * 60;
 
+// ============== Watch-progress offline queue ==============
+//
+// A power cut or a dropped connection used to lose whatever hadn't reached
+// the server yet — the last periodic post may have failed, and nothing
+// retried it. Every save is now written to localStorage BEFORE the network
+// call (write-ahead, newest per file wins) and removed only after the
+// server accepts it. On failure the entry survives reload/power loss and is
+// flushed on the next launch, `online` event, or tab-visible. Each entry
+// carries the client_ts it was generated with so the server can reject the
+// flush if a NEWER save (e.g. from another device/tab) already landed.
+export interface PendingProgress {
+position: number;
+duration?: number;
+clientTs: number;
+}
+
+const PENDING_PROGRESS_KEY = 'aruvi-pending-progress-v1';
+type PendingProgressMap = Record<string, PendingProgress>;
+
+const readPendingProgress = (): PendingProgressMap => {
+try {
+const raw = localStorage.getItem(PENDING_PROGRESS_KEY);
+if (!raw) return {};
+const parsed = JSON.parse(raw) as unknown;
+return parsed && typeof parsed === 'object' ? (parsed as PendingProgressMap) : {};
+} catch {
+return {};
+}
+};
+
+const writePendingProgress = (map: PendingProgressMap): void => {
+try {
+if (Object.keys(map).length === 0) localStorage.removeItem(PENDING_PROGRESS_KEY);
+else localStorage.setItem(PENDING_PROGRESS_KEY, JSON.stringify(map));
+} catch {
+// Storage blocked/full — the network save still proceeds; only the
+// offline-recovery guarantee is lost.
+}
+};
+
+export const queuePendingProgress = (fileId: number, position: number, duration?: number): PendingProgress => {
+const entry: PendingProgress = {
+position,
+...(duration ? { duration } : {}),
+clientTs: Date.now(),
+};
+const map = readPendingProgress();
+map[String(fileId)] = entry;
+writePendingProgress(map);
+return entry;
+};
+
+export const clearPendingProgress = (fileId: number, clientTs?: number): void => {
+const map = readPendingProgress();
+const existing = map[String(fileId)];
+if (!existing) return;
+// A newer save replaced this entry while the older one was in flight —
+// clearing now would drop the unsent newer position.
+if (clientTs !== undefined && existing.clientTs !== clientTs) return;
+delete map[String(fileId)];
+writePendingProgress(map);
+};
+
+let flushingPendingProgress = false;
+export const flushPendingProgress = async (): Promise<void> => {
+if (flushingPendingProgress || typeof window === 'undefined') return;
+if (!localStorage.getItem('access_token')) return; // logged out: flushing would bounce to /login via the 401 interceptor
+flushingPendingProgress = true;
+try {
+const entries = Object.entries(readPendingProgress())
+.filter(([, e]) => typeof e?.position === 'number' && typeof e?.clientTs === 'number')
+.sort((a, b) => a[1].clientTs - b[1].clientTs);
+for (const [fileIdStr, entry] of entries) {
+const fileId = Number(fileIdStr);
+if (!Number.isFinite(fileId)) {
+clearPendingProgress(NaN, entry.clientTs);
+continue;
+}
+try {
+await api.post(`/files/${fileId}/progress`, {
+position: entry.position,
+duration: entry.duration,
+client_ts: entry.clientTs,
+}, { timeout: 15000 });
+clearPendingProgress(fileId, entry.clientTs);
+} catch (err: any) {
+if (err?.response?.status === 404) {
+// File deleted while offline — the queued entry can never land.
+clearPendingProgress(fileId, entry.clientTs);
+continue;
+}
+// Still offline (or auth refresh in flight): keep the queue intact
+// and wait for the next online/visible/launch flush.
+break;
+}
+}
+} finally {
+flushingPendingProgress = false;
+}
+};
+
+if (typeof window !== 'undefined') {
+window.addEventListener('online', () => { void flushPendingProgress(); });
+document.addEventListener('visibilitychange', () => {
+if (document.visibilityState === 'visible') void flushPendingProgress();
+});
+// Next-launch flush: a queued entry that survived a power cut reloads
+// with the page.
+window.setTimeout(() => { void flushPendingProgress(); }, 3000);
+}
+
 export const useUpdateProgress = () => {
 const queryClient = useQueryClient();
 return useMutation({
 mutationFn: async ({ fileId, position, duration }: { fileId: number; position: number; duration?: number }) => {
-await api.post(`/files/${fileId}/progress`, { position, duration });
+// Write-ahead: persist locally first so a disconnect/power cut during
+// the request (or a failed request) keeps the position queued for the
+// next flush instead of dropping it (mutations do not retry by
+// default, and the player discards the returned promise).
+const pending = queuePendingProgress(fileId, position, duration);
+await api.post(`/files/${fileId}/progress`, { position, duration, client_ts: pending.clientTs }, { timeout: 15000 });
+clearPendingProgress(fileId, pending.clientTs);
 },
+// Brief blips (wifi roam, server restart) recover in place; longer
+// outages fall back to the persisted queue above.
+retry: 2,
+retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
 onSuccess: (_data, { fileId, position, duration }) => {
 // Update caches in place instead of invalidating: progress is posted every
 // ~10s during playback, so a refetch of every continue-watching card on

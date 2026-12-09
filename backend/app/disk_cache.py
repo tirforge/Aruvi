@@ -85,6 +85,16 @@ DISK_CACHE_PER_VIDEO_BYTES = parse_byte_size(
     6 * 1024**3,
     name="DISK_CACHE_PER_VIDEO_BYTES",
 )  # 6 GB per video (a full 3-5 GB film fits)
+# A newly added film is likely to be watched the same day: protect it from
+# eviction for 24 h after its first chunk lands (persisted across restarts).
+# Protection is skipped only when every candidate is protected — the cap
+# always wins over the pin.
+DISK_CACHE_NEW_PIN_S = int(os.environ.get("DISK_CACHE_NEW_PIN_S", "86400"))  # 1 day
+# High/low water marks for the global cap: above 90% full, clearing starts
+# (unprotected LRU videos first) and continues down to 85%, instead of
+# silently filling to 100% and then failing writes.
+DISK_CACHE_HIGH_WATER = 0.90
+DISK_CACHE_LOW_WATER = 0.85
 ENABLED = os.environ.get("DISK_CACHE_ENABLED", "1") == "1"
 
 # How often a video's activity marker is rewritten. Without this every 1 MB
@@ -102,6 +112,10 @@ _TIMESTAMP = struct.Struct("<d")
 
 _CHUNK_PREFIX = "chunk:"
 _ACTIVITY_PREFIX = "@act:"
+# First-seen (added) timestamp per video, same _TIMESTAMP encoding, stored in
+# the activity DB alongside @act: markers so the 24h new-film pin survives
+# restarts. Legacy videos without a marker fall back to their last activity.
+_CREATED_PREFIX = "@new:"
 # Persisted aggregates live in the same ``meta`` DB as the chunk sizes, so a
 # restart can restore used_bytes/per-video totals in O(videos) instead of
 # walking every chunk. Keys never collide with ``chunk:`` ranges.
@@ -139,6 +153,22 @@ def _video_key(chat_id: int, message_id: int) -> str:
 
 def _activity_key(chat_id: int, message_id: int) -> str:
     return f"{_ACTIVITY_PREFIX}{chat_id}:{message_id}"
+
+
+def _created_key(chat_id: int, message_id: int) -> str:
+    return f"{_CREATED_PREFIX}{chat_id}:{message_id}"
+
+
+def _split_created_key(key: str) -> tuple[int, int] | None:
+    if not key.startswith(_CREATED_PREFIX):
+        return None
+    parts = key[len(_CREATED_PREFIX) :].split(":")
+    if len(parts) != 2:
+        return None
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        return None
 
 
 def _vsize_key(chat_id: int, message_id: int) -> str:
@@ -195,6 +225,7 @@ class DiskChunkCache:
         self.cache_dir = Path(cache_dir or CACHE_DIR)
         self._lock = threading.RLock()
         self._last_active: dict[tuple[int, int], float] = {}
+        self._added_at: dict[tuple[int, int], float] = {}
         self._last_flush: dict[tuple[int, int], float] = {}
         self._video_bytes: dict[tuple[int, int], int] = {}
         self._chunk_sizes: dict[str, int] = {}
@@ -380,11 +411,16 @@ class DiskChunkCache:
                 try:
                     with self._env.begin(db=self._activity) as txn:
                         for raw_key, raw_value in txn.cursor():
+                            if len(raw_value) != _TIMESTAMP.size:
+                                continue
                             key = raw_key.decode("ascii", "ignore")
                             parsed = _split_activity_key(key)
-                            if parsed is None or len(raw_value) != _TIMESTAMP.size:
+                            if parsed is not None:
+                                self._last_active[parsed] = _TIMESTAMP.unpack(raw_value)[0]
                                 continue
-                            self._last_active[parsed] = _TIMESTAMP.unpack(raw_value)[0]
+                            created = _split_created_key(key)
+                            if created is not None:
+                                self._added_at[created] = _TIMESTAMP.unpack(raw_value)[0]
                 except Exception:  # noqa: BLE001
                     pass
 
@@ -392,11 +428,23 @@ class DiskChunkCache:
             now = time.time()
             for video in self._video_bytes:
                 self._last_active.setdefault(video, now)
+                # Legacy videos have no @new: marker — approximate their add
+                # time with last activity (bounded, one-time underestimate).
+                self._added_at.setdefault(video, self._last_active[video])
             logger.info(
                 "Disk cache: restored %d video(s), %.1f MB from persisted totals",
                 len(self._video_bytes),
                 self._total_bytes / 1024 / 1024,
             )
+            free = disk_free_bytes()
+            if free and DISK_CACHE_MAX_BYTES > free:
+                logger.warning(
+                    "Disk cache: cap %.1f GB exceeds free disk %.1f GB — "
+                    "writes will start failing instead of evicting; lower "
+                    "DISK_CACHE_MAX_BYTES",
+                    DISK_CACHE_MAX_BYTES / 1024**3,
+                    free / 1024**3,
+                )
         else:
             self._rebuild_index()
             self._persist_stats()
@@ -470,11 +518,16 @@ class DiskChunkCache:
                     chunks += 1
             with self._env.begin(db=self._activity) as txn:
                 for raw_key, raw_value in txn.cursor():
+                    if len(raw_value) != _TIMESTAMP.size:
+                        continue
                     key = raw_key.decode("ascii", "ignore")
                     parsed = _split_activity_key(key)
-                    if parsed is None or len(raw_value) != _TIMESTAMP.size:
+                    if parsed is not None:
+                        self._last_active[parsed] = _TIMESTAMP.unpack(raw_value)[0]
                         continue
-                    self._last_active[parsed] = _TIMESTAMP.unpack(raw_value)[0]
+                    created = _split_created_key(key)
+                    if created is not None:
+                        self._added_at[created] = _TIMESTAMP.unpack(raw_value)[0]
 
         now = time.time()
         for video in self._video_bytes:
@@ -482,6 +535,7 @@ class DiskChunkCache:
             # would leave no marker; treat it as just-used instead of instantly
             # expiring a video the user is still watching.
             self._last_active.setdefault(video, now)
+            self._added_at.setdefault(video, self._last_active[video])
         if chunks:
             logger.info(
                 "Disk cache: recovered %d chunks (%.1f MB) from LMDB",
@@ -635,6 +689,9 @@ class DiskChunkCache:
         key = (chat_id, message_id)
         with self._lock:
             self._last_active[key] = now
+            is_new = key not in self._added_at
+            if is_new:
+                self._added_at[key] = now
             flush = now - self._last_flush.get(key, 0.0) >= _ACTIVITY_FLUSH_S
             if flush:
                 self._last_flush[key] = now
@@ -645,8 +702,25 @@ class DiskChunkCache:
                             _TIMESTAMP.pack(now),
                             db=self._activity,
                         )
+                        if is_new:
+                            # Once per video ever — negligible cost, and the
+                            # 24h new-film pin survives restarts.
+                            txn.put(
+                                _created_key(*key).encode(),
+                                _TIMESTAMP.pack(now),
+                                db=self._activity,
+                            )
                 except Exception:  # noqa: BLE001 - a lost marker is not fatal
                     pass
+
+    def _is_new_pinned(self, key: tuple[int, int], now: float | None = None) -> bool:
+        """True while a video is inside its first-day pin window."""
+        if DISK_CACHE_NEW_PIN_S <= 0:
+            return False
+        added = self._added_at.get(key)
+        if added is None:
+            return False
+        return (time.time() if now is None else now) - added < DISK_CACHE_NEW_PIN_S
 
     def _record(self, chat_id: int, message_id: int, chunk_idx: int, nbytes: int):
         key = (chat_id, message_id)
@@ -657,6 +731,45 @@ class DiskChunkCache:
             self._chunk_sizes[ck] = nbytes
             self._video_bytes[key] = self._video_bytes.get(key, 0) + nbytes
             self._total_bytes += nbytes
+
+    # Head/tail chunks are pinned during cap eviction: for any film larger
+    # than the per-video cap, lowest-index-first eviction permanently pushed
+    # the container header (and opening minutes) out of cache while the tail
+    # stayed — every replay-from-start then paid a cold Telegram fetch for
+    # exactly the bytes players probe first. The pin window is tiny (16 MiB
+    # head + 4 MiB tail) versus a 6 GiB cap, and pinned chunks are still
+    # evictable as a last resort when nothing else remains.
+    _PIN_HEAD_CHUNKS = 16
+    _PIN_TAIL_CHUNKS = 4
+
+    def _eviction_victims(self, cached, over: int):
+        """Pick chunk victims to free `over` bytes from one video's chunks.
+
+        `cached` is [(chunk_idx, chunk_key), ...] sorted ascending. Middle
+        chunks (furthest from either end) go first; pinned head/tail chunks
+        are only taken when nothing else is left.
+        """
+        if not cached or over <= 0:
+            return []
+        max_idx = cached[-1][0]
+        tail_start = max_idx - self._PIN_TAIL_CHUNKS + 1
+
+        def _pinned(idx: int) -> bool:
+            return idx < self._PIN_HEAD_CHUNKS or idx >= tail_start
+
+        middle = [(idx, ck) for idx, ck in cached if not _pinned(idx)]
+        # Furthest from the nearer end first; ties go to the higher index
+        # (later chunks are re-warmable by the whole-file warmer anyway).
+        middle.sort(key=lambda ic: (min(ic[0], max_idx - ic[0]), ic[0]), reverse=True)
+        pinned = [(idx, ck) for idx, ck in cached if _pinned(idx)]
+        victims: list[tuple[str, int]] = []
+        for _, ck in [*middle, *pinned]:
+            if over <= 0:
+                break
+            size = self._chunk_sizes.get(ck, 0)
+            victims.append((ck, size))
+            over -= size
+        return victims
 
     def _enforce_per_video_cap(self, chat_id: int, message_id: int) -> int:
         """Evict the oldest chunks of one video once it exceeds the per-video
@@ -677,33 +790,50 @@ class DiskChunkCache:
                         cached.append((int(ck[len(prefix) :]), ck))
                     except ValueError:
                         continue
-            cached.sort()  # oldest chunk index first == oldest written chunk
-            victims: list[tuple[str, int]] = []
-            for _, ck in cached:
-                if over <= 0:
-                    break
-                size = self._chunk_sizes.get(ck, 0)
-                victims.append((ck, size))
-                over -= size
+            cached.sort()
+            victims = self._eviction_victims(cached, over)
         return self._delete_chunks(victims)
 
     def _enforce_global_cap(self) -> int:
-        """Evict whole videos (least-recently-used first) until under the cap."""
+        """Evict whole videos (least-recently-used first) until under the cap.
+
+        Clearing policy: above 90% of the cap, drop unprotected videos down
+        to 85% so the cache rarely sits at 100% failing writes. Videos added
+        in the last day (the new-film pin) are skipped while any unprotected
+        candidate remains; if everything is pinned, the pin yields to the
+        cap (LRU overall). Every step must strictly reduce the byte total —
+        LMDB errors make eviction return 0 without changing the counter, and
+        looping on the total alone would spin forever holding the cache lock.
+        """
         freed = 0
         with self._lock:
+            now = time.time()
+            high = DISK_CACHE_MAX_BYTES * DISK_CACHE_HIGH_WATER
+            low = DISK_CACHE_MAX_BYTES * DISK_CACHE_LOW_WATER
+            if self._total_bytes > high:
+                target = low
+                while self._total_bytes > target:
+                    before = self._total_bytes
+                    cands = [
+                        vk
+                        for vk, n in self._video_bytes.items()
+                        if n > 0 and not self._is_new_pinned(vk, now)
+                    ]
+                    if not cands:
+                        break  # everything left is in its first-day pin
+                    cands.sort(key=lambda vk: self._last_active.get(vk, 0.0))
+                    freed += self._evict_video(*cands[0])
+                    if self._total_bytes >= before:
+                        break
             while self._total_bytes > DISK_CACHE_MAX_BYTES:
-                # Every eviction step must strictly reduce _total_bytes. LMDB
-                # errors make _evict_video/_delete_chunks return 0 *without*
-                # changing the counter, so looping on the byte total alone
-                # would spin forever while holding the cache lock — blocking
-                # every get/put/sweep in the process. Break when a step makes
-                # no progress instead.
                 before = self._total_bytes
                 candidates = [vk for vk, n in self._video_bytes.items() if n > 0]
                 if not candidates:
                     break
-                candidates.sort(key=lambda vk: self._last_active.get(vk, 0.0))
-                oldest = candidates[0]
+                unprotected = [vk for vk in candidates if not self._is_new_pinned(vk, now)]
+                pool = unprotected or candidates
+                pool.sort(key=lambda vk: self._last_active.get(vk, 0.0))
+                oldest = pool[0]
                 if len(candidates) > 1:
                     freed += self._evict_video(*oldest)
                 else:
@@ -717,13 +847,7 @@ class DiskChunkCache:
                         for ck in self._chunk_sizes
                         if ck.startswith(prefix)
                     )
-                    victims: list[tuple[str, int]] = []
-                    for _, ck in cached:
-                        if over <= 0:
-                            break
-                        size = self._chunk_sizes.get(ck, 0)
-                        victims.append((ck, size))
-                        over -= size
+                    victims = self._eviction_victims(cached, over)
                     if not victims:
                         break
                     freed += self._delete_chunks(victims)
@@ -782,6 +906,10 @@ class DiskChunkCache:
                         _activity_key(chat_id, message_id).encode(),
                         db=self._activity,
                     )
+                    txn.delete(
+                        _created_key(chat_id, message_id).encode(),
+                        db=self._activity,
+                    )
             except lmdb.Error:
                 return 0
 
@@ -793,6 +921,7 @@ class DiskChunkCache:
                 freed += size
             self._video_bytes.pop((chat_id, message_id), None)
             self._last_active.pop((chat_id, message_id), None)
+            self._added_at.pop((chat_id, message_id), None)
             self._last_flush.pop((chat_id, message_id), None)
             if self._total_bytes < 0:
                 self._total_bytes = 0
@@ -803,9 +932,14 @@ class DiskChunkCache:
         """Cheap existence check (one B+tree probe, no payload copy)."""
         if self._env is None:
             return False
+        raw_key = _chunk_key(chat_id, message_id, chunk_idx).encode()
         try:
             with self._env.begin(db=self._chunks) as txn:
-                return txn.get(_chunk_key(chat_id, message_id, chunk_idx).encode()) is not None
+                # cursor.set_range + key compare: txn.get() would copy the
+                # full 1 MiB payload out of the mmap just to test existence,
+                # and this probe runs per chunk in the prefetcher/warmers.
+                cursor = txn.cursor()
+                return bool(cursor.set_range(raw_key)) and cursor.key() == raw_key
         except Exception:  # noqa: BLE001
             return False
 
@@ -896,7 +1030,12 @@ class DiskChunkCache:
                 # (e.g. already evicted) so the map cannot grow unbounded.
                 if key not in self._video_bytes:
                     self._last_active.pop(key, None)
+                    self._added_at.pop(key, None)
                     self._last_flush.pop(key, None)
+            # Same orphan prune for add-time markers with no activity row.
+            for key in list(self._added_at):
+                if key not in self._video_bytes:
+                    self._added_at.pop(key, None)
 
             # 2. Remove legacy `{chat}_{msg}/{idx}.bin` dirs from the
             #    pre-diskcache layout. Never follow a symlink (see _remove_dir).

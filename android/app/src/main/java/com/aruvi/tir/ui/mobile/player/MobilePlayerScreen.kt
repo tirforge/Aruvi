@@ -41,6 +41,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -139,6 +142,20 @@ fun MobilePlayerScreen(
     // Stop background audio when returning to the player screen
     LaunchedEffect(Unit) {
         viewModel.stopBackgroundAudio()
+    }
+
+    // Backgrounding (Home / app switch) does NOT dispose this screen, so
+    // onLeavePlayer never ran and the resume point was left to the 15s
+    // periodic tick — which the OS can freeze once backgrounded. Save at
+    // ON_STOP, mirroring PlayerScreen (TV). The phone flavor keeps playing
+    // audio in background; onAppBackgrounded only adds the save there.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.onAppBackgrounded()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // While casting, phone must be silent – TV is the renderer.

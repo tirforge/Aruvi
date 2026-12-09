@@ -47,5 +47,10 @@ data class WatchProgress(
 data class WatchProgressUpdate(
     @SerializedName("position") val position: Int,
     @SerializedName("duration") val duration: Int?,
-    @SerializedName("completed") val completed: Boolean = false
+    @SerializedName("completed") val completed: Boolean = false,
+    // Epoch ms when this save was generated. The server drops a write that
+    // is not newer than the last accepted save, so a queued flush delivered
+    // late cannot overwrite a newer position. Null fields are omitted by
+    // Gson by default.
+    @SerializedName("client_ts") val clientTs: Long? = null
 )

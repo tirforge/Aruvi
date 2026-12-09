@@ -67,10 +67,16 @@ class AuthRepository @Inject constructor(
      * Get access token from storage.
      */
     suspend fun getAccessToken(): String? {
+        val before = accessTokenCache.get()
         val token = context.dataStore.data.first()[PreferencesKeys.ACCESS_TOKEN]
-        accessTokenCache.set(token)
+        // Publish only if nobody updated the cache while the read was in
+        // flight: a refresh (saveTokens) or logout (clearAuth) racing this
+        // read must not be overwritten by the older snapshot read here.
+        if (accessTokenCache.get() == before) {
+            accessTokenCache.set(token)
+        }
         tokenPrimed = true
-        return token
+        return accessTokenCache.get()
     }
 
     /**
@@ -166,9 +172,14 @@ class AuthRepository @Inject constructor(
                         clearAuth()
                         null
                     }
-                } else {
+                } else if (response.code() == 401 || response.code() == 403) {
                     // Refresh rejected (invalid/expired session) - clear auth
                     clearAuth()
+                    null
+                } else {
+                    // Transient server failure (429/5xx): keep the stored
+                    // tokens so a later refresh can retry instead of forcing
+                    // a full re-login on a server hiccup.
                     null
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {

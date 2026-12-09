@@ -570,7 +570,15 @@ export default function FileBrowser() {
                 const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
                 if (scrollTop + clientHeight >= scrollHeight - 100) {
                     pageLoadingRef.current = true;
-                    setPage(prev => prev + 1);
+                    if (filesError) {
+                        // The CURRENT page failed: retry it instead of
+                        // advancing. Advancing permanently skipped the failed
+                        // page — its files never loaded (append dedupe only
+                        // removes overlaps, it cannot fill the gap).
+                        void refetchFiles();
+                    } else {
+                        setPage(prev => prev + 1);
+                    }
                 }
             }
         };
@@ -580,7 +588,7 @@ export default function FileBrowser() {
             container.addEventListener('scroll', handleScroll, { passive: true });
             return () => container.removeEventListener('scroll', handleScroll);
         }
-    }, [isLoading, hasMore, activeSection]);
+    }, [isLoading, hasMore, activeSection, filesError, refetchFiles]);
 
     // Reset pagination when filters change
     useEffect(() => {
@@ -916,6 +924,28 @@ export default function FileBrowser() {
                                         </div>
                                     )}
                                 </div>
+                            ) : filesError && filesSectionActive && !hasFiles ? (
+                                // A failed first-page fetch used to fall through
+                                // to the "Nothing on this shelf" empty state —
+                                // indistinguishable from an empty library, with
+                                // no retry offered.
+                                <div className="grid min-h-[48vh] place-items-center animate-fade-in">
+                                    <div className="max-w-sm text-center">
+                                        <span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-md border border-red-500/25 bg-red-500/10">
+                                            <Film className="h-6 w-6 text-red-400" />
+                                        </span>
+                                        <h2 className="display text-[30px] text-white">Couldn’t read the shelf</h2>
+                                        <p className="mt-2 text-[15.5px] leading-relaxed text-dark-400">
+                                            The library didn’t answer. Your films are still there — try again.
+                                        </p>
+                                        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                                            <button onClick={() => void refetchFiles()} className="btn-primary">
+                                                <RefreshCw className="h-4 w-4" />
+                                                Retry
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
                             ) : hasFiles ? (
                                 viewMode === 'list' ? (
                                     <div className="mt-5">
@@ -996,7 +1026,12 @@ export default function FileBrowser() {
                                             ? 'Reading the shelf…'
                                             : `Showing ${allFiles.length}${filesList ? ` of ${filesList.total}` : ''}`}
                                     </span>
-                                    {isLoading && hasMore ? (
+                                    {filesError && hasFiles ? (
+                                        <button onClick={() => void refetchFiles()} className="inline-flex items-center gap-1.5 text-red-400 transition-colors hover:text-red-300">
+                                            <RefreshCw className="h-3.5 w-3.5" />
+                                            Failed to load more — retry
+                                        </button>
+                                    ) : isLoading && hasMore ? (
                                         <span className="h-3 w-3 animate-spin rounded-full border border-primary-500/30 border-t-primary-500" />
                                     ) : !hasMore && allFiles.length > 0 ? (
                                         <span>End of catalogue</span>

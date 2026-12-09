@@ -143,10 +143,15 @@ class WatchProgressUpdate(BaseModel):  # QB
     position: int = Field(ge=0)  # PT
     duration: Optional[int] = Field(default=None, ge=0)  # XB
     completed: Optional[bool] = None  # QZ
+    # Epoch ms when the client generated this save. The endpoint drops the
+    # write when it is not newer than the last accepted save for the row, so
+    # a delayed retry cannot rewind progress past a newer save. Optional for
+    # backward compatibility with older clients.
+    client_ts: Optional[int] = Field(default=None, ge=0)
 
     model_config = ConfigDict(extra="ignore")  # Android client sends extra fields
 
-    @field_validator("position", "duration", mode="before")
+    @field_validator("position", "duration", "client_ts", mode="before")
     @classmethod
     def _int_from_float(cls, v):
         if isinstance(v, bool):
