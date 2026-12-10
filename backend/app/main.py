@@ -400,7 +400,7 @@ async def ilovearuvi(request: Request, format: str = "json"):
 
 
 @app.get("/iloveyou", include_in_schema=False)
-async def iloveyou(request: Request, format: str = "json", name: str | None = None):
+async def iloveyou(request: Request, format: str = "text", name: str | None = None):
     """Hidden gem: a personal love-letter scroll. No auth — some letters
     are meant to be found by anyone curious enough to look."""
     from .love_letter import generate_personal_letter, scrollify_sacred
@@ -422,9 +422,10 @@ async def iloveyou(request: Request, format: str = "json", name: str | None = No
         name=name or "", films=files, users=users, mood=mood
     )
     scroll = scrollify_sacred(plain)
-    # Tools only (curl/Postman): no website UI for this endpoint —
-    # browsers get the same plain JSON/text as every other client.
-    if format == "text":
+    # Tools only (curl/Postman): no website UI for this endpoint.
+    # Default is the plain-text scroll so a bare `curl /iloveyou` reads
+    # beautifully in a terminal; ?format=json gives structured data.
+    if format != "json":
         from fastapi.responses import PlainTextResponse
 
         return PlainTextResponse(scroll)
