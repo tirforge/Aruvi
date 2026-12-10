@@ -15,19 +15,19 @@
 
 ```
 Aruvi/
-+-- .env                  # repo root .env for Docker (env_file:.env)
-+-- data/                 # -> /app/data in container: teleplay.db + .jwt_secret + vcache
-+-- session/              # -> /app/session: Telegram .session files (gitignored, bind-mounted)
-+-- backend/
-|   +-- app/              # FastAPI code
-|   +-- run.py            # `python run.py` (Linux-only `run_nouvloop.py` fallback exists; do not use it on Windows)
-|   +-- .env              # alternative for manual: backend/.env
-|   +-- requirements.txt
-+-- frontend/             # React source -> builds to backend/app/static
-+-- docker-compose.yml
+├── .env                  # repo root .env for Docker (env_file:.env)
+├── data/                 # → /app/data in container: teleplay.db + .jwt_secret + vcache
+├── session/              # → /app/session: Telegram .session files (gitignored, bind-mounted)
+├── backend/
+│   ├── app/              # FastAPI code
+│   ├── run.py            # `python run.py` (Linux-only `run_nouvloop.py` fallback exists; do not use it on Windows)
+│   ├── .env              # alternative for manual: backend/.env
+│   └── requirements.txt
+├── frontend/             # React source → builds to backend/app/static
+└── docker-compose.yml
 ```
 
-**Live deploy (internal):** `/home/container/grabber-deploy/backend/` + `/home/container/grabber.log` -- see runbook below.
+**Live deploy (internal):** `/home/container/grabber-deploy/backend/` + `/home/container/grabber.log` — see runbook below.
 
 ---
 
@@ -62,15 +62,15 @@ GRAB_BOT_USERNAMES=bot1,bot2
 
 ### Add your storage channel (local self-host)
 
-This channel is **your library** -- Aruvi only streams files you put there.
+This channel is **your library** — Aruvi only streams files you put there.
 
-1. Telegram -> **New Channel** (private, e.g. `My Aruvi Storage`).
-2. **Add bot as admin**: open channel -> `Manage channel -> Administrators -> Add admin` -> select `@YourBot` -> enable `Post messages`.
-3. **Get the channel ID**: send any message to the channel, forward it to [`@userinfobot`](https://t.me/userinfobot) -- it replies `ID: -100...`. Copy the full `-100...` number.
-   - Alt: `https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getUpdates` -> find `chat.id`.
+1. Telegram → **New Channel** (private, e.g. `My Aruvi Storage`).
+2. **Add bot as admin**: open channel → `Manage channel -> Administrators -> Add admin` → select `@YourBot` → enable `Post messages`.
+3. **Get the channel ID**: send any message to the channel, forward it to [`@userinfobot`](https://t.me/userinfobot) — it replies `ID: -100...`. Copy the full `-100...` number.
+   - Alt: `https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getUpdates` → find `chat.id`.
 4. **Set in `.env`**: `TELEGRAM_STORAGE_CHANNEL_ID=-100...` (keep the `-100` prefix).
 5. **Restart**: `python run.py` or `docker compose restart`; watch logs for `Client 0 (@YourBot): channel access OK`.
-6. **Verify**: upload a test file to the channel -> appears in `Home -> Your Files` in seconds. If not, check `grabber.log` for `FLOOD_WAIT` or `channel access` errors.
+6. **Verify**: upload a test file to the channel → appears in `Home -> Your Files` in seconds. If not, check `grabber.log` for `FLOOD_WAIT` or `channel access` errors.
 
 ---
 
@@ -98,7 +98,7 @@ tail -20 /home/container/grabber.log
 
 ## Daily Auto-Restart (3:30 AM IST)
 
-- Cron does: `git clone --depth=1 origin/main` -> fresh deploy
+- Cron does: `git clone --depth=1 origin/main` → fresh deploy
 - **Uncommitted/unpushed changes are LOST**
 - **Always `git push` before 3:30 AM** if you fixed something manually
 

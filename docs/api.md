@@ -31,7 +31,7 @@ All routes live under `/api` except `/privacy`, `/terms`, and `/health`. Auth-pr
 |--------|------|------|-------------|
 | GET | `/auth/bot/info` | None | Bot username for login deep-links |
 | POST | `/auth/generate-code` | None | Create TV pairing code (10 min TTL) |
-| POST | `/auth/verify-code` | None | Poll: code claimed? -> returns token pair |
+| POST | `/auth/verify-code` | None | Poll: code claimed? → returns token pair |
 | POST | `/auth/code` | None | Legacy alias for verify-code |
 | POST | `/auth/refresh` | Refresh token | **Rotates** refresh token; replay = 401 |
 | POST | `/auth/exchange-ticket` | Single-use ticket | Exchange a single-use bot web-login ticket for the access/refresh token pair |
@@ -105,7 +105,7 @@ plus copy-invite / copy-direct actions. The raw `.../s/{hash}` URL remains the
 VLC/download endpoint; revoking the share (`DELETE /files/{id}/share`) kills
 all three.
 
-**Range behavior:** single range -> `206 Partial Content`; multi-range -> coalesced into one; open-ended (`bytes=100-`) and suffix (`bytes=-500`) supported; zero-byte files -> plain `200`. Both the authenticated and public stream routes answer `HEAD` with `Content-Length` and `Accept-Ranges: bytes`, which the web player probes before ranged playback.
+**Range behavior:** single range → `206 Partial Content`; multi-range → coalesced into one; open-ended (`bytes=100-`) and suffix (`bytes=-500`) supported; zero-byte files → plain `200`. Both the authenticated and public stream routes answer `HEAD` with `Content-Length` and `Accept-Ranges: bytes`, which the web player probes before ranged playback.
 
 ---
 
@@ -209,8 +209,8 @@ One-shot Telegram login helper for self-hosters. Request fields verified in `rou
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/setup/send-code` | `setup_key` in body | Body `{setup_key, api_id, api_hash, phone}` -> `{token}` |
-| POST | `/setup/sign-in` | `setup_key` in body | Body `{setup_key, token, code, password?}` -> `{session_string}` (401 `need_password` when 2FA is on) |
+| POST | `/setup/send-code` | `setup_key` in body | Body `{setup_key, api_id, api_hash, phone}` → `{token}` |
+| POST | `/setup/sign-in` | `setup_key` in body | Body `{setup_key, token, code, password?}` → `{session_string}` (401 `need_password` when 2FA is on) |
 
 ## Health & status
 
@@ -247,6 +247,6 @@ All errors return FastAPI defaults:
 | 401 | Missing/expired access token, or replayed refresh token |
 | 403 | Download token bound to different file, or stale `ver` claim |
 | 404 | Resource not found (or not yours) |
-| 429 | Upstream Telegram flood (rare -- absorbed by sleep_threshold) |
+| 429 | Upstream Telegram flood (rare — absorbed by sleep_threshold) |
 
 Interactive docs are disabled in production (`docs_url=None` in `main.py`); there is no Swagger UI at `/docs`.

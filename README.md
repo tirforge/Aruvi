@@ -12,7 +12,7 @@ Telegram channel to the browser, Android phone, Android TV, and desktop --
 powered by multi-bot parallel streaming with a two-tier (RAM + disk) cache.
 
 > **New to hosting Aruvi?** Start with the step-by-step
-> **[Installation & Self-Hosting Guide](docs/installation.md)** -- what you
+> **[Installation & Self-Hosting Guide](docs/installation.md)** — what you
 > need, Docker / manual / Codespaces options, the storage-channel setup,
 > exposing your server publicly, backup and troubleshooting.
 
@@ -29,19 +29,19 @@ aruvi/
 - Stream large media directly from your private Telegram channel to any device
 - Multi-bot parallel chunk fetching (1 main + up to 10 helper bots) with a
   **RAM hot tier + an 18 GB disk cache** (survives restarts, 7-day TTL)
-- **Warm-on-add** -- new uploads/grabs are cached before the first play, and
+- **Warm-on-add** — new uploads/grabs are cached before the first play, and
   "Continue watching" warms around your saved position instead of byte 0
 - Internet subtitle search + download (OpenSubtitles.com + keyless providers)
 - Native clients: Android app (phone + TV) and Windows/Linux desktop apps,
   plus Chromecast casting from the Android phone/tablet app
-- **Branded share pages** -- send a link, not a raw stream: watch in browser,
+- **Branded share pages** — send a link, not a raw stream: watch in browser,
   open in the Aruvi app, or open in VLC (see [Sharing a Film](#sharing-a-film))
 - Movie grabber: search your connected Telegram groups and import a match
   into your library (see [docs/grabber.md](docs/grabber.md))
 - Google Drive integration, thumbnails, continue-watching, folder management
 - Cinematic **dark/light** web UI (repertory-cinema design) for phones,
   laptops and TVs; Android TV UI in Material 3 with an Agrave Pro display font
-- Demo-friendly public rate limits on shared links -- no account needed to watch
+- Demo-friendly public rate limits on shared links — no account needed to watch
 
 ## Web UI
 
@@ -102,7 +102,7 @@ design mockups (HTML + PNG) are in [docs/design](docs/design).
 
 ## Installation & hosting
 
-**Full guide: [docs/installation.md](docs/installation.md)** -- prerequisites,
+**Full guide: [docs/installation.md](docs/installation.md)** — prerequisites,
 all three install options, environment variables, storage-channel setup,
 public exposure, updates, backup and troubleshooting. The short version:
 
@@ -130,7 +130,7 @@ python run.py
 
 The web UI is served from the prebuilt SPA bundle in `backend/app/static`;
 rebuild it only if you change frontend code (`cd frontend && npm run build`).
-On Windows just use `python run.py` -- uvloop is excluded on Windows and
+On Windows just use `python run.py` — uvloop is excluded on Windows and
 `run.py` falls back automatically.
 
 ### Option C -- Get your IDs in the browser (beginners)
@@ -154,8 +154,8 @@ Two flavor dimensions: **device** (`mobile` / `tv`) x **edition**
 (`demo` / `selfhost`). The baked-in default server URL
 (`BuildConfig.DEFAULT_SERVER_URL`) is chosen at build time:
 
-- **demo** -- `ARUVI_DEMO_SERVER_URL` env, else `https://movie.aaruvi.space`
-- **selfhost** -- `ARUVI_SERVER_URL` env (or `-PARUVI_SERVER_URL=...`), else the
+- **demo** — `ARUVI_DEMO_SERVER_URL` env, else `https://movie.aaruvi.space`
+- **selfhost** — `ARUVI_SERVER_URL` env (or `-PARUVI_SERVER_URL=...`), else the
   legacy `TELEGRAM_TV_SERVER_URL` from `local.properties`
 
 ```bash
@@ -169,7 +169,7 @@ $env:ARUVI_SERVER_URL = "https://movie.your-domain.com"
 .\gradlew :app:assembleMobileSelfhostRelease :app:assembleTvSelfhostRelease
 ```
 
-Users can override it in-app at any time (login -> Server Settings, or
+Users can override it in-app at any time (login → Server Settings, or
 Profile), so an empty baked URL still works out of the box.
 
 ## How it works -- you bring your own storage
@@ -177,12 +177,12 @@ Profile), so an empty baked URL still works out of the box.
 Aruvi ships **no content**. Each deployment is fully self-hosted against
 *your own* private Telegram channel:
 
-1. **Create your storage** -- make a private Telegram channel, set its ID in `.env`
-2. **Add your files** -- upload directly in Telegram or via the bot
-3. **Stream anywhere** -- web player, Android phone/tablet, Android TV, or
+1. **Create your storage** — make a private Telegram channel, set its ID in `.env`
+2. **Add your files** — upload directly in Telegram or via the bot
+3. **Stream anywhere** — web player, Android phone/tablet, Android TV, or
    the Windows/Linux desktop apps
 
-Your server never talks to anyone else's instance -- files live only in
+Your server never talks to anyone else's instance — files live only in
 channels you control. Step-by-step channel setup:
 [docs/installation.md](docs/installation.md#6-add-your-storage-channel-step-by-step).
 
@@ -210,17 +210,17 @@ Your TV / Browser --(port 7680)--> Aruvi API (FastAPI) --> Your Telegram channel
 
 - **11 bots** (1 main + 10 helpers) download chunks in parallel
 - **MTProto AES via [kuricrypt](https://github.com/kurigram-org/kuricrypt)**
-  (Rust, pinned `0.1.2`) -- upstream's pure-python fallback is ~2000x slower,
+  (Rust, pinned `0.1.2`) — upstream's pure-python fallback is ~2000x slower,
   so it is pinned directly, not left to the `kurigram[fast]` extra
 - **RAM cache**: 300 MB/video code default (`.env.example` ships 64 MB tuned
-  for ~1 GB VPSes -- see [Key Configuration](#key-configuration))
-- **Disk cache**: 18 GB total / 6 GB per video, 7-day TTL -- memory-mapped
+  for ~1 GB VPSes — see [Key Configuration](#key-configuration))
+- **Disk cache**: 18 GB total / 6 GB per video, 7-day TTL — memory-mapped
   C B+tree ([LMDB](https://www.lmdb.tech/))
 - **Warm-on-add**: new uploads/grabs warm a head window immediately, then fill
   the rest of the film in the background; "Continue watching" warms around
   the saved position
-- **Refresh tokens rotate** -- replay attacks impossible (24h access tokens)
-- **Download tokens bind to file_id** -- prevents cross-user access
+- **Refresh tokens rotate** — replay attacks impossible (24h access tokens)
+- **Download tokens bind to file_id** — prevents cross-user access
 
 See [docs/architecture.md](docs/architecture.md) for the full explanation.
 
@@ -233,11 +233,11 @@ https://movie.aaruvi.space/w/<public_hash>
 ```
 
 The page shows the still, title, duration and size, then offers three ways
-to watch -- no account needed:
+to watch — no account needed:
 
 | Option | What it does |
 |--------|--------------|
-| **Watch in browser** | Opens the full Aruvi player (same movi-player engine -- MKV/HEVC included) |
+| **Watch in browser** | Opens the full Aruvi player (same movi-player engine — MKV/HEVC included) |
 | **Open in Aruvi app** | `aruvi://watch/<hash>` deep link into the Android phone/TV app |
 | **Open in VLC** | `vlc://` on mobile; on desktop the direct stream link is copied for *Open Network Stream* |
 
@@ -251,15 +251,15 @@ web context menu or the Telegram bot (`Share` / `Unshare`).
 | `/w/<hash>` | Public branded watch page (HTML) |
 | `/api/stream/s/<hash>/info` | Title, size, duration, poster/stream/watch URLs |
 | `/api/stream/s/<hash>/poster` | Still image for the watch page |
-| `/api/stream/s/<hash>` (`GET`, `HEAD`) | Ranged stream -- VLC / browser player |
+| `/api/stream/s/<hash>` (`GET`, `HEAD`) | Ranged stream — VLC / browser player |
 
 Both the public and authenticated streams answer `HEAD` with
-`Content-Length` and `Accept-Ranges: bytes` -- players probe size before
+`Content-Length` and `Accept-Ranges: bytes` — players probe size before
 issuing ranged GETs. See [docs/api.md](docs/api.md) for headers and range semantics.
 
 **Limits for a shared demo:** `6000 requests/min` for the stream and
 `1200 requests/min` for `info`/`poster`, keyed by the real client IP. This
-is roughly 20+ full films per minute per IP -- enough that a class or
+is roughly 20+ full films per minute per IP — enough that a class or
 household behind one NAT can watch at the same time, while still bounded
 against abuse. The `HEAD` probe also warms the first chunk, so playback
 starts fast.
@@ -273,14 +273,14 @@ again mints a fresh hash; the old link stops working.
 
 The Android phone/tablet app can cast to Google Chromecast and
 Cast-enabled TVs using the **default media receiver**
-(`DefaultCastOptionsProvider`). Casting is Android-only -- the web player
+(`DefaultCastOptionsProvider`). Casting is Android-only — the web player
 and Android TV client stream directly and do not expose a cast button.
 
 **The one rule that makes or breaks casting:** the Chromecast device
 fetches the video stream *directly* from whatever server URL the app is
 pointed at. It **cannot** reach `localhost`, `127.0.0.1`, or a LAN-only IP
 like `192.168.x.x`. To cast from your own deployment, expose the server at
-a public `https://` URL (Cloudflare Tunnel or a reverse proxy -- see
+a public `https://` URL (Cloudflare Tunnel or a reverse proxy — see
 [docs/installation.md](docs/installation.md#8-exposing-your-server-publicly))
 and point the Android app at it. The demo APKs already default to the
 publicly reachable demo server, so casting works out of the box there.
@@ -321,7 +321,7 @@ on Android 10/11) to discover Cast devices.
 | File | For | Default server |
 |---|---|---|
 | `demo-apk-mobile.apk`, `demo-apk-tv.apk` | Trying the public demo instantly | `https://movie.aaruvi.space` |
-| `aruvi-mobile.apk`, `aruvi-tv.apk` | Your own self-hosted server | Set at build time via the `ARUVI_SERVER_URL` env var; shipped builds fall back to `http://localhost:7680` -- change it any time in-app under **Server Settings** |
+| `aruvi-mobile.apk`, `aruvi-tv.apk` | Your own self-hosted server | Set at build time via the `ARUVI_SERVER_URL` env var; shipped builds fall back to `http://localhost:7680` — change it any time in-app under **Server Settings** |
 
 Demo builds install side-by-side with self-host builds (separate package
 id, labelled "Aruvi Demo"); self-host builds update in place over v3.0.1.
@@ -337,12 +337,12 @@ Public branded watch pages, TV UI refresh, Material 3 color corrections,
 - Login codes are claimed in Telegram; refresh tokens rotate on every use
   and only their SHA-256 hashes are stored. Access tokens live 24 hours.
   Download tokens are bound to a `file_id`.
-- Public share hashes are bearer secrets -- see [Sharing a Film](#sharing-a-film).
+- Public share hashes are bearer secrets — see [Sharing a Film](#sharing-a-film).
 - Never commit `.env`, `*.session`, `data/` or signing keys. Back up the
   release keystore separately; losing it means you cannot update the
   signed APK in place.
 - Please report vulnerabilities privately via GitHub Security Advisories
-  rather than a public issue -- see [SECURITY.md](SECURITY.md).
+  rather than a public issue — see [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
@@ -374,10 +374,10 @@ Full table (plus updates/backup): [docs/installation.md](docs/installation.md#9-
 | Symptom | Likely cause / fix |
 |---------|--------------------|
 | `401` on refresh / "session expired" | A rotated refresh token was replayed. Log in again; do not reuse the old token pair. |
-| First play is slow | Cold cache -- normal. New uploads/grabs warm a head window on add; "Continue watching" warms around your saved position. |
+| First play is slow | Cold cache — normal. New uploads/grabs warm a head window on add; "Continue watching" warms around your saved position. |
 | Web player black with `HEAD 405` | Your proxy strips HEAD. Pass HEAD through, upgrade to v3.0.1+, or use the direct VLC link. |
 | `429` on a shared link | Many viewers behind one NAT IP. Limits are per IP; wait a minute or expose through distinct egress. |
-| Cast starts but no playback | The Cast device cannot reach the server URL. `localhost` / LAN-only addresses never work -- see [Casting](#casting-to-chromecast). |
+| Cast starts but no playback | The Cast device cannot reach the server URL. `localhost` / LAN-only addresses never work — see [Casting](#casting-to-chromecast). |
 | New uploads not appearing | Bot is not admin of the storage channel, or `Channel access OK` is missing from logs. Check `TELEGRAM_STORAGE_CHANNEL_ID` (must start `-100`). |
 | Cache disappears after restart | `DISK_CACHE_DIR` is not persisted. Bind-mount `./data` (Docker) and never delete LMDB files while the server runs. |
 
@@ -395,7 +395,7 @@ cd android && ./gradlew :app:assembleMobileDebug :app:assembleTvDebug
 ```
 
 - Keep commits focused; describe *why*, not just *what*.
-- Run the checks above before opening a PR -- CI will run the same ones.
+- Run the checks above before opening a PR — CI will run the same ones.
 - Never commit secrets, session files, database files or signing keys.
 
 ## Key Configuration
@@ -408,14 +408,14 @@ cd android && ./gradlew :app:assembleMobileDebug :app:assembleTvDebug
 
 | Variable | Code default | `.env.example` | Purpose |
 |----------|--------------|----------------|---------|
-| `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | -- | -- | Telegram app credentials |
-| `TELEGRAM_BOT_TOKEN` | -- | -- | Main bot token from BotFather |
+| `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | — | — | Telegram app credentials |
+| `TELEGRAM_BOT_TOKEN` | — | — | Main bot token from BotFather |
 | `TELEGRAM_HELPER_BOT_TOKENS` | *empty* | *empty* | Up to 10 helper bots for parallel fetching |
-| `TELEGRAM_STORAGE_CHANNEL_ID` | -- | -- | Channel where media is stored (`-100...`, bot must be admin) |
-| `AUTH_USERS` | -- | -- | Comma-separated Telegram user IDs allowed to log in |
-| `ADMIN_IDS` | -- | -- | Telegram IDs with `/api/admin/*` access |
+| `TELEGRAM_STORAGE_CHANNEL_ID` | — | — | Channel where media is stored (`-100...`, bot must be admin) |
+| `AUTH_USERS` | — | — | Comma-separated Telegram user IDs allowed to log in |
+| `ADMIN_IDS` | — | — | Telegram IDs with `/api/admin/*` access |
 | `DATABASE_URL` | SQLite (`./data/teleplay.db`) | *unset* | PostgreSQL supported (`postgresql+asyncpg://...`) |
-| `JWT_SECRET` | auto-generated -> `data/.jwt_secret` | *unset* | Set explicitly for multi-replica; else persisted across restarts |
+| `JWT_SECRET` | auto-generated → `data/.jwt_secret` | *unset* | Set explicitly for multi-replica; else persisted across restarts |
 | `SERVER_PORT` | `7680` (`run.py`/Docker) | `7680` | HTTP port (manual entrypoint default is 24696 without `.env`) |
 | `SERVER_HOST` | `0.0.0.0` | *unset* | Set `127.0.0.1` behind a tunnel so the origin is not directly reachable |
 | `WEB_BASE_URL` | `http://localhost:7680` | `http://localhost:7680` | Public base URL of your deployment |

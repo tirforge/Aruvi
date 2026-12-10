@@ -6,15 +6,15 @@ Aruvi = Telegram-backed media streaming platform. Files live in a Telegram chann
 
 **Repo:** https://github.com/tirforge/Aruvi (public release)
 **Live deploy:** `/home/container/grabber-deploy` (clones fresh daily at 3:30 AM IST)
-**AI agents:** read [`AI_CONTEXT.md`](AI_CONTEXT.md) first -- canonical repo map, config-default rules, and streaming/auth invariants. This file is the live-deploy runbook.
+**AI agents:** read [`AI_CONTEXT.md`](AI_CONTEXT.md) first — canonical repo map, config-default rules, and streaming/auth invariants. This file is the live-deploy runbook.
 
 ---
 
 ## Critical Rules
 
-1. **Never combine kill + start in one command** -- `setsid` holds the shell pipe
-2. **Test locally first** -- `compileall -q app`, `tsc --noEmit`, `vite build`
-3. **Don't commit secrets** -- `.env` and `session/` are gitignored; never commit secrets (origin is clean `https://github.com/tirforge/Aruvi.git` -- no PAT in the remote URL)
+1. **Never combine kill + start in one command** — `setsid` holds the shell pipe
+2. **Test locally first** — `compileall -q app`, `tsc --noEmit`, `vite build`
+3. **Don't commit secrets** — `.env` and `session/` are gitignored; never commit secrets (origin is clean `https://github.com/tirforge/Aruvi.git` — no PAT in the remote URL)
 
 ---
 
@@ -130,7 +130,7 @@ curl -H "Authorization: Bearer $DEBUG_PASSWORD" \
 
 ## Log File
 
-`/home/container/grabber.log` -- stdout/stderr from `run.py`
+`/home/container/grabber.log` — stdout/stderr from `run.py`
 
 Useful greps:
 ```bash
@@ -147,8 +147,8 @@ grep "Housekeeping" grabber.log
 | Symptom | Check |
 |---------|-------|
 | 401 on refresh | Client using stale token (rotation) |
-| Slow first play | Cold cache -- normal |
-| Endless `upload.GetFile` | Stuck media session -> restart |
+| Slow first play | Cold cache — normal |
+| Endless `upload.GetFile` | Stuck media session → restart |
 | `Batch timed out` | Disk slow / memory pressure |
 | Bots won't connect | Bad token in `.env` |
-| `sqlite3 locked` | Two processes -> kill zombies |
+| `sqlite3 locked` | Two processes → kill zombies |

@@ -11,21 +11,21 @@ Aruvi is a **media streaming platform** that stores files in Telegram and stream
 ## The Big Picture (3 Parts)
 
 ```
-+--------------+     +--------------+     +--------------------+
-|   Your TV    |---->|  Aruvi API   |---->|  Telegram Channel  |
-|  / Browser   |<---|  (Port 7680) |<---|  (Your Storage)    |
-+--------------+     +--------------+     +--------------------+
-                            |
-                     +------+------+
-                     |  Disk Cache |
-                     |  /vcache/   |  <- persists across restarts
-                     +-------------+
+┌──────────────┐     ┌──────────────┐     ┌────────────────────┐
+│   Your TV    │────▶│  Aruvi API   │────▶│  Telegram Channel  │
+│  / Browser   │◀───│  (Port 7680) │◀───│  (Your Storage)    │
+└──────────────┘     └──────────────┘     └────────────────────┘
+                            │
+                     ┌──────┴──────┐
+                     │  Disk Cache │
+                     │  /vcache/   │  ← persists across restarts
+                     └─────────────┘
 ```
 
-1. **Client** -- Web browser, Android TV app, or mobile web
-2. **Aruvi API** -- FastAPI server that handles auth, streaming, search
-3. **Telegram Channel** -- Where files actually live (each file = 1 message)
-4. **Disk Cache** -- Local SSD cache so we don't re-download from Telegram every time
+1. **Client** — Web browser, Android TV app, or mobile web
+2. **Aruvi API** — FastAPI server that handles auth, streaming, search
+3. **Telegram Channel** — Where files actually live (each file = 1 message)
+4. **Disk Cache** — Local SSD cache so we don't re-download from Telegram every time
 
 ---
 
@@ -33,25 +33,25 @@ Aruvi is a **media streaming platform** that stores files in Telegram and stream
 
 ```
 User clicks "Play" on movie.mp4
-         |
-         v
-+-------------------------------------+
-| 1. API checks: "Do I have this in   |
-|    RAM cache?" -> Yes -> Stream fast  |
-+-------------------------------------+
-         | No
-         v
-+-------------------------------------+
-| 2. Check disk cache (/vcache/)      |
-|    -> Yes -> Stream from SSD          |
-+-------------------------------------+
-         | No
-         v
-+-------------------------------------+
-| 3. Fetch from Telegram (slow)       |
-|    -> Save to RAM + Disk             |
-|    -> Stream to user                 |
-+-------------------------------------+
+         │
+         ▼
+┌─────────────────────────────────────┐
+│ 1. API checks: "Do I have this in   │
+│    RAM cache?" → Yes → Stream fast  │
+└─────────────────────────────────────┘
+         │ No
+         ▼
+┌─────────────────────────────────────┐
+│ 2. Check disk cache (/vcache/)      │
+│    → Yes → Stream from SSD          │
+└─────────────────────────────────────┘
+         │ No
+         ▼
+┌─────────────────────────────────────┐
+│ 3. Fetch from Telegram (slow)       │
+│    → Save to RAM + Disk             │
+│    → Stream to user                 │
+└─────────────────────────────────────┘
 ```
 
 **Key insight:** First play is slow (Telegram download). Second play is instant (local cache).
@@ -62,8 +62,8 @@ User clicks "Play" on movie.mp4
 
 Telegram limits how fast one bot can download. Solution: **11 bot accounts** working in parallel.
 
-- **Bot 0 (Main)** -- Handles user commands, uploads, login
-- **Bots 1-10 (Helpers)** -- Only download chunks for streaming
+- **Bot 0 (Main)** — Handles user commands, uploads, login
+- **Bots 1-10 (Helpers)** — Only download chunks for streaming
 
 They all connect to the same storage channel. Round-robin load balancing.
 
@@ -74,16 +74,16 @@ They all connect to the same storage channel. Round-robin load balancing.
 | Layer | Size | Speed | Persists? |
 |-------|------|-------|-----------|
 | **RAM (Hot)** | 300 MB per video code default (`STREAM_RAM_PER_VIDEO_MB`; 64 MB in shipped `.env.example` for ~1 GB VPS) | ~Memory speed | No Lost on restart |
-| **Disk (Cold)** | 18 GB total / 6 GB per video (`DISK_CACHE_*`) | ~SSD speed | Yes 7 days after last use |
+| **Disk (Cold)** | 18 GB total / 6 GB per video (`DISK_CACHE_*`) | ~SSD speed | ✅ 7 days after last use |
 
-**Prefetcher:** While you watch, we silently download the next ~192 MB ahead of you (code default; 80 MB in shipped `.env.example`) -- so seeking is instant.
+**Prefetcher:** While you watch, we silently download the next ~192 MB ahead of you (code default; 80 MB in shipped `.env.example`) — so seeking is instant.
 
 **Warm-on-add:** the moment a film is uploaded or grabbed, Aruvi pulls a 32 MiB
 head window (+ container header and tail index) into the disk tier, then fills
 the rest of the film in the background. New content is the most likely thing
 to be watched that day, so the first play and early seeks are disk reads. The
 same pre-roll runs on hover, on boot, and around the saved position for
-"Continue watching" -- all at background priority, aborting as soon as a real
+"Continue watching" — all at background priority, aborting as soon as a real
 viewer needs the bots.
 
 **Restart memory:** aggregate cache totals (`stats:total`, per-video sizes) are
@@ -96,25 +96,25 @@ cache index in O(videos) instead of scanning every chunk.
 
 ```
 GET /api/files/42
-     |
-     v
+     │
+     ▼
 main.py (FastAPI app)
-     |  CORS -> exception handlers
-     v
+     │  CORS → exception handlers
+     ▼
 routers/files.py @router.get("/{file_id}")
-     |  Depends(get_current_user)      <- JWT check (24h token)
-     |  Depends(get_db)                <- AsyncSession
-     v
+     │  Depends(get_current_user)      ← JWT check (15-min token)
+     │  Depends(get_db)                ← AsyncSession
+     ▼
 models.py (SQLAlchemy async)
-     |  SELECT * FROM files WHERE id=42 AND user_id=<you>
-     v
+     │  SELECT * FROM files WHERE id=42 AND user_id=<you>
+     ▼
 schemas.py (Pydantic)
-     |  FileResponse model validates output
-     v
+     │  FileResponse model validates output
+     ▼
 JSON back to client
 ```
 
-Streaming requests skip JWT entirely -- they use the 30-day download token in the query string (see [auth.md](auth.md)).
+Streaming requests skip JWT entirely — they use the 30-day download token in the query string (see [auth.md](auth.md)).
 
 ---
 
@@ -165,7 +165,7 @@ Streaming requests skip JWT entirely -- they use the 30-day download token in th
 | Env Var | Default | Meaning |
 |---------|---------|---------|
 | `TELEGRAM_CLIENT_CONCURRENCY` | 5 | Per-bot download semaphore |
-| `TELEGRAM_HELPER_BOT_TOKENS` | -- | Comma-separated; 10 helpers expected |
+| `TELEGRAM_HELPER_BOT_TOKENS` | — | Comma-separated; 10 helpers expected |
 
 ### Auth
 | Env Var | Default | Meaning |
@@ -181,15 +181,15 @@ Streaming requests skip JWT entirely -- they use the 30-day download token in th
 
 ```
 User sends file to bot OR grabber imports from source channel
-        |
-        v
+        │
+        ▼
 Bot uploads to STORAGE CHANNEL (private, -100...)
-        |  message_id returned
-        v
+        │  message_id returned
+        ▼
 INSERT INTO files (channel_message_id, user_id, ...)
-        |
-        v
-File appears in library -- nothing is copied.
+        │
+        ▼
+File appears in library — nothing is copied.
 Streaming always reads straight from the channel via message_id.
 ```
 
@@ -225,8 +225,8 @@ Streaming always reads straight from the channel via message_id.
 
 ## Design Principles (TL;DR)
 
-1. **Disk is truth** -- RAM caches are disposable
-2. **Backpressure everywhere** -- Never unbounded queues
-3. **One media session at a time** -- Serializes Telegram auth
-4. **Fail fast, retry bounded** -- Timeouts + cooldowns, not infinite retries
-5. **Stateless workers** -- Bots share nothing; safe to restart any time
+1. **Disk is truth** — RAM caches are disposable
+2. **Backpressure everywhere** — Never unbounded queues
+3. **One media session at a time** — Serializes Telegram auth
+4. **Fail fast, retry bounded** — Timeouts + cooldowns, not infinite retries
+5. **Stateless workers** — Bots share nothing; safe to restart any time

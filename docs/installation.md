@@ -9,14 +9,14 @@ Aruvi ships **no content**. You bring your own storage: a private Telegram chann
 Before you start, you need:
 
 - [ ] **A Telegram account** (for the API credentials below, and to log in to your own server)
-- [ ] **API id + API hash** from [my.telegram.org](https://my.telegram.org) -> **API development tools** -> create an app (title `Aruvi`, platform `Other`). Copy `api_id` (numbers only) and `api_hash`.
-- [ ] **A bot from BotFather**: message [@BotFather](https://t.me/BotFather) -> `/newbot` -> copy the bot token. This is your main bot (`TELEGRAM_BOT_TOKEN`).
+- [ ] **API id + API hash** from [my.telegram.org](https://my.telegram.org) → **API development tools** → create an app (title `Aruvi`, platform `Other`). Copy `api_id` (numbers only) and `api_hash`.
+- [ ] **A bot from BotFather**: message [@BotFather](https://t.me/BotFather) → `/newbot` → copy the bot token. This is your main bot (`TELEGRAM_BOT_TOKEN`).
 - [ ] **A private Telegram channel** for storage (step 6 below). Aruvi only streams what you put in this channel.
-- [ ] **Your numeric Telegram user ID** for `AUTH_USERS`: forward any message to [@userinfobot](https://t.me/userinfobot) -> it replies with your ID.
+- [ ] **Your numeric Telegram user ID** for `AUTH_USERS`: forward any message to [@userinfobot](https://t.me/userinfobot) → it replies with your ID.
 - [ ] **Disk space**: at least 2 GB free for the cache to start. By default the disk cache can grow to 18 GB total / 6 GB per video (7-day TTL); lower `DISK_CACHE_MAX_BYTES` in `.env` on a small VPS (see section 5).
 - [ ] **One open port**: `7680` (override with `SERVER_PORT`). That is the only port the server needs. If you expose it through a tunnel or reverse proxy, the proxy talks to this port (section 8).
 
-Optional, but recommended: up to 10 extra helper bots from BotFather (`TELEGRAM_HELPER_BOT_TOKENS`). Together with the main bot they fetch stream chunks in parallel -- this is what makes large files play fast. Aruvi runs with just the main bot, but first play will be slower.
+Optional, but recommended: up to 10 extra helper bots from BotFather (`TELEGRAM_HELPER_BOT_TOKENS`). Together with the main bot they fetch stream chunks in parallel — this is what makes large files play fast. Aruvi runs with just the main bot, but first play will be slower.
 
 > **How hosting works, in one line:** one container (or one Python process) listening on port 7680, reading `.env` next to it, keeping its database, cache and Telegram sessions in `data/` and `session/` so they survive restarts. See [architecture.md](architecture.md) for the full picture.
 
@@ -75,7 +75,7 @@ docker compose down             # stop and remove the container (data/ and sessi
 ```
 
 Note: Docker reads `.env` from the **repo root**. For the manual option it
-lives in `backend/` instead -- the backend finds it either way.
+lives in `backend/` instead — the backend finds it either way.
 
 ## 3. Option B -- Manual backend (no Docker)
 
@@ -101,9 +101,9 @@ What gets created under `backend/`:
 | `data/teleplay.db` | SQLite database (unless `DATABASE_URL` points to Postgres) |
 | `data/.jwt_secret` | auto-generated JWT secret, created once (0600) |
 | `data/vcache/` | disk cache (`DISK_CACHE_DIR`, default `./data/vcache`) |
-| `session/*.session` | Telegram session files -- never commit these |
+| `session/*.session` | Telegram session files — never commit these |
 
-Windows note: just use `python run.py` -- `uvloop` is excluded/unavailable
+Windows note: just use `python run.py` — `uvloop` is excluded/unavailable
 on Windows and `run.py` already falls back to the default event loop.
 `run_nouvloop.py` is a Linux-only fallback (it loads `libc.so.6` unguarded
 and crashes on Windows) and hardcodes port **7680**, so do not use it on
@@ -111,13 +111,13 @@ Windows. Set `SERVER_PORT=7680` in `backend/.env` to use the standard port.
 
 Stop the server with Ctrl+C. To run it in the background on Linux, use your
 usual service manager (systemd, pm2, etc.) running `python run.py` from
-`backend/` -- see [deployment.md](deployment.md) for the live runbook.
+`backend/` — see [deployment.md](deployment.md) for the live runbook.
 
 ## 4. Option C -- Get your IDs and session strings without installing anything
 
 If you are stuck collecting API credentials, channel IDs, or grabber session strings, use the setup helper. It runs in GitHub Codespaces in your browser, or locally if you already have Python:
 
-1. Open the repo on GitHub -> **Code -> Create codespace on main**, or use the
+1. Open the repo on GitHub → **Code → Create codespace on main**, or use the
    Codespaces badge in the [README](../README.md). Wait ~30 seconds.
 2. In the terminal:
 
@@ -126,23 +126,23 @@ If you are stuck collecting API credentials, channel IDs, or grabber session str
    python scripts/setup_helper.py
    ```
 
-3. Enter your API id/hash (from my.telegram.org), choose `3) Both`, then follow the prompts: phone number (`+91...` format) -> login code sent to your Telegram app -> 2FA password if you have one.
+3. Enter your API id/hash (from my.telegram.org), choose `3) Both`, then follow the prompts: phone number (`+91...` format) → login code sent to your Telegram app → 2FA password if you have one.
 4. It prints your session string(s) and lists all your channels/groups with their `-100...` IDs and usernames. Copy `TELEGRAM_STORAGE_CHANNEL_ID` and `GRAB_GROUP_USERNAMES` into your `.env`.
 
-There is also a **web helper with input boxes** at <https://aaruvi.space/setup.html>: fill API id/hash + channel IDs and it generates an `.env` snippet instantly. Session strings for the grabber still come from Codespaces or the script above -- full steps in [grabber.md](grabber.md) section 2.1-2.3.
+There is also a **web helper with input boxes** at <https://aaruvi.space/setup.html>: fill API id/hash + channel IDs and it generates an `.env` snippet instantly. Session strings for the grabber still come from Codespaces or the script above — full steps in [grabber.md](grabber.md) section 2.1-2.3.
 
-> **Security warning -- session strings are passwords.** A session string is a full login to your Telegram account, without needing a code again. Never share it, never paste it into a public chat/issue, and never commit it. `.env` is gitignored, so it stays local -- keep it that way. If a string leaks, go to Telegram **Settings -> Devices** and terminate that session, then generate a new one. The helper script stores nothing; it only prints to your terminal.
+> **Security warning — session strings are passwords.** A session string is a full login to your Telegram account, without needing a code again. Never share it, never paste it into a public chat/issue, and never commit it. `.env` is gitignored, so it stays local — keep it that way. If a string leaks, go to Telegram **Settings → Devices** and terminate that session, then generate a new one. The helper script stores nothing; it only prints to your terminal.
 
 ## 5. Environment variables -- required vs optional
 
-Copy `.env.example` to `.env` (repo root for Docker, `backend/` for manual) and fill in. Only the Telegram block and `AUTH_USERS` are truly required -- everything else has a working default. Every variable below is listed in [`.env.example`](../.env.example); do not invent new ones.
+Copy `.env.example` to `.env` (repo root for Docker, `backend/` for manual) and fill in. Only the Telegram block and `AUTH_USERS` are truly required — everything else has a working default. Every variable below is listed in [`.env.example`](../.env.example); do not invent new ones.
 
 ### Required
 
 | Variable | Where to get it |
 |----------|-----------------|
-| `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | my.telegram.org -> API development tools |
-| `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) -> `/newbot` |
+| `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | my.telegram.org → API development tools |
+| `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) → `/newbot` |
 | `TELEGRAM_STORAGE_CHANNEL_ID` | your private storage channel ID, `-100...` via @userinfobot (section 6) |
 | `AUTH_USERS` | your numeric user ID via @userinfobot (comma-separated if several people) |
 
@@ -154,7 +154,7 @@ Copy `.env.example` to `.env` (repo root for Docker, `backend/` for manual) and 
 | `JWT_SECRET` | `openssl rand -hex 32`. Optional: if unset, one is auto-generated to `data/.jwt_secret` (0600) and reused across restarts |
 | `SERVER_PORT` | HTTP port (default 7680) |
 | `SERVER_HOST` | Bind address. Set `127.0.0.1` behind a tunnel so the origin port is not directly reachable (section 8) |
-| `WEB_BASE_URL` | Public base URL of your deployment, e.g. `https://movie.your-domain.com`. Default `http://localhost:7680` -- change it when you expose the server publicly |
+| `WEB_BASE_URL` | Public base URL of your deployment, e.g. `https://movie.your-domain.com`. Default `http://localhost:7680` — change it when you expose the server publicly |
 | `DEBUG_PASSWORD` | Enables `/api/diag/*` diagnostic endpoints. Leave empty unless you need diagnostics; if set, use a long random value |
 
 ### Optional features
@@ -167,9 +167,9 @@ Copy `.env.example` to `.env` (repo root for Docker, `backend/` for manual) and 
 | `GDRIVE_CLIENT_ID` / `GDRIVE_CLIENT_SECRET` / `GDRIVE_REDIRECT_URI` | Google Drive integration. Redirect URI default shape: `http://localhost:7680/api/gdrive/auth/callback` |
 | `OPENSUBTITLES_API_KEY` (+ optional username/password) | OpenSubtitles.com search/download (free tier: key alone enables it, 5 downloads/day). Keyless providers (`podnapisi,tvsubtitles,addic7ed` in `SUBTITLE_PROVIDERS`) work without a key |
 | `SUBTITLE_LANGUAGES` | Default subtitle language(s), comma-separated, e.g. `en` |
-| `GRAB_GROUP_USERNAMES` | Movie-grabber source groups (usernames only, no `@`, no `t.me/`) -- see [grabber.md](grabber.md) |
+| `GRAB_GROUP_USERNAMES` | Movie-grabber source groups (usernames only, no `@`, no `t.me/`) — see [grabber.md](grabber.md) |
 | `GRAB_BOT_USERNAMES` | Bots per group, positional (empty entry = auto-detect) |
-| `GRAB_SESSION_STRINGS` | User-account session strings for the grabber (one per number/group recommended) -- generates via section 4 |
+| `GRAB_SESSION_STRINGS` | User-account session strings for the grabber (one per number/group recommended) — generates via section 4 |
 | `GRAB_KEEP_MESSAGES` | `1` = keep grabber search/bot messages in the group (no "deleted message" clutter) |
 
 ### Cache & streaming tuning (defaults are fine for most people)
@@ -178,7 +178,7 @@ Copy `.env.example` to `.env` (repo root for Docker, `backend/` for manual) and 
 (6 GB), `DISK_CACHE_TTL` (7 days), `STREAM_RAM_PER_VIDEO_MB` and friends
 are documented with live-tuned defaults in `.env.example`. On a ~1 GB VPS,
 keep the shipped smaller RAM values; on a bigger box you can raise them.
-Lower `DISK_CACHE_MAX_BYTES` if disk space is tight -- the cache simply
+Lower `DISK_CACHE_MAX_BYTES` if disk space is tight — the cache simply
 evicts least-recently-used entries.
 
 ## 6. Add your storage channel (step by step)
@@ -188,11 +188,11 @@ This channel is your library. Aruvi only streams files you put there.
 1. In Telegram, create a **new channel** (private recommended, e.g.
    `My Aruvi Storage`).
 2. Add your bot (@YourBot from BotFather) as **admin**: channel info ->
-   **Administrators -> Add admin** -> select your bot -> enable
+   **Administrators → Add admin** → select your bot → enable
    **Post messages**. Do the same for each helper bot if you use them.
 3. Send any message to the channel, then forward it to
    [@userinfobot](https://t.me/userinfobot). It replies with `ID: -100...`.
-   Use that full `-100...` value (the prefix is required -- not `@username`,
+   Use that full `-100...` value (the prefix is required — not `@username`,
    not a `t.me/` link).
    - Alt: forward to `@JsonDumpBot`, or open
      `https://api.telegram.org/bot<your_bot_token>/getUpdates` and read
@@ -200,14 +200,14 @@ This channel is your library. Aruvi only streams files you put there.
 4. In `.env` set `TELEGRAM_STORAGE_CHANNEL_ID=-100...` and restart
    (`docker compose restart` or restart `python run.py`).
 5. Upload a test file to the channel. It should appear under
-   **Home -> Your Files** within seconds.
+   **Home → Your Files** within seconds.
 6. Confirm in the logs: look for **`Channel access OK`** (e.g.
    `docker compose logs backend`, or `grabber.log` on the live runbook
    setup). If it is missing, the bot is not admin or the ID is wrong --
    see section 9.
 
 Tip: from now on, just upload files to this channel in Telegram (or grab
-them -- see [grabber.md](grabber.md)). New uploads are warmed into the cache
+them — see [grabber.md](grabber.md)). New uploads are warmed into the cache
 automatically, so the first play is fast.
 
 ## 7. Frontend rebuild and Android APKs (optional)
@@ -242,8 +242,8 @@ cp local.properties.example local.properties
 Two flavor dimensions, and the baked-in default server URL
 (`BuildConfig.DEFAULT_SERVER_URL`) is chosen at build time:
 
-- **demo** -- from `ARUVI_DEMO_SERVER_URL` env, else `https://movie.aaruvi.space`
-- **selfhost** -- from `ARUVI_SERVER_URL` env (or `-PARUVI_SERVER_URL=...`),
+- **demo** — from `ARUVI_DEMO_SERVER_URL` env, else `https://movie.aaruvi.space`
+- **selfhost** — from `ARUVI_SERVER_URL` env (or `-PARUVI_SERVER_URL=...`),
   else the legacy `TELEGRAM_TV_SERVER_URL` from `local.properties`
 
 ```bash
@@ -257,14 +257,14 @@ $env:ARUVI_SERVER_URL = "https://movie.your-domain.com"
 .\gradlew :app:assembleMobileSelfhostRelease :app:assembleTvSelfhostRelease
 ```
 
-Users can override the server any time in-app (login screen -> **Server
+Users can override the server any time in-app (login screen → **Server
 Settings**, or Profile), so a blank baked URL still works. Full edition
 table: [README APK editions](../README.md#apk-editions-v400).
 
 ## 8. Exposing your server publicly
 
 On your own network, `http://localhost:7680` is enough. To watch from
-outside (or to cast -- see the warning below), give the server a public
+outside (or to cast — see the warning below), give the server a public
 HTTPS URL:
 
 - **Cloudflare Tunnel (recommended, free, no open ports):**
@@ -288,12 +288,12 @@ Then set the public URL everywhere it is used:
 WEB_BASE_URL=https://movie.your-domain.com
 ```
 
-...and point the Android app at the same URL (Settings -> Server URL, or bake
+...and point the Android app at the same URL (Settings → Server URL, or bake
 it in with `ARUVI_SERVER_URL`, section 7). Restart after changing `.env`.
 
 > **Chromecast warning:** the Cast device fetches the stream *directly* from
 > the server URL in the app. `localhost`, `127.0.0.1`, and LAN-only IPs
-> (`192.168.x.x`) can never work for casting -- discovery may succeed but
+> (`192.168.x.x`) can never work for casting — discovery may succeed but
 > playback fails. Casting needs a publicly routable URL (tunnel or reverse
 > proxy above). See the README "Casting to Chromecast" section.
 
@@ -323,7 +323,7 @@ cd backend && pip install -r requirements.txt
 ```
 
 Back up first (below), especially `data/` and `session/`. The container
-keeps your `./data` and `./session` bind mounts across rebuilds -- updates
+keeps your `./data` and `./session` bind mounts across rebuilds — updates
 never touch them.
 
 ### Backup
@@ -333,8 +333,8 @@ never touch them.
 | `.env` | all credentials and settings | repo root (Docker) or `backend/` (manual) |
 | `data/teleplay.db` | SQLite library/auth state (skip if using Postgres `DATABASE_URL`) | `./data/` |
 | `data/.jwt_secret` | keeps everyone logged in across restarts (or set `JWT_SECRET` explicitly instead) | `./data/` |
-| `data/vcache/` | disk cache -- regenerable, backup optional | `./data/vcache/` |
-| `session/*.session` | Telegram bot/user sessions. **Never delete these casually** -- treat a deliberate reset as a last resort (see [deployment.md](deployment.md)), then restart | `./session/` |
+| `data/vcache/` | disk cache — regenerable, backup optional | `./data/vcache/` |
+| `session/*.session` | Telegram bot/user sessions. **Never delete these casually** — treat a deliberate reset as a last resort (see [deployment.md](deployment.md)), then restart | `./session/` |
 | Android release keystore | signing key for APK updates; losing it means you cannot update a signed APK in place. Store it outside the repo, backed up separately | your machine, not the repo |
 
 ### Troubleshooting
@@ -345,10 +345,10 @@ never touch them.
 | Channel files not appearing | Bot is not admin of the storage channel, or `TELEGRAM_STORAGE_CHANNEL_ID` is wrong (must start `-100`). Check logs for `Channel access OK` (section 6) |
 | Bots won't connect | Bad token in `.env` (main or helper), or no network egress. Fix the token, `docker compose restart`, watch `docker compose logs` |
 | Port 7680 already in use | Another process/container owns it. Stop it (`docker compose down`, or find the process with `ss -ltnp` / `lsof -i :7680` on Linux, `netstat -ano` on Windows), or set a different `SERVER_PORT` in `.env` and update your proxy/tunnel target |
-| Slow first play | Cold cache -- normal. New uploads/grabs warm a head window on add, and "Continue watching" warms around your saved position; the second play is fast |
+| Slow first play | Cold cache — normal. New uploads/grabs warm a head window on add, and "Continue watching" warms around your saved position; the second play is fast |
 | Web player black, `HEAD 405` in logs | Proxy strips `HEAD` requests (section 8). Fix the proxy, or use the direct VLC link |
 | Cache gone after restart | `DISK_CACHE_DIR` is not persisted. With Docker, make sure `./data` is bind-mounted (it is, by default in `docker-compose.yml`) |
-| Cast starts but no playback | Cast device cannot reach the server URL. `localhost`/LAN IPs never work -- expose a public URL (section 8) |
+| Cast starts but no playback | Cast device cannot reach the server URL. `localhost`/LAN IPs never work — expose a public URL (section 8) |
 | Grabber: `not a member` / no results | The grabber user account must join the group first. See [grabber.md](grabber.md) section 4 |
 | `sqlite3.OperationalError: locked` | Two backend processes running at once. Stop the duplicate; run only one instance against the same `data/` |
 
@@ -358,13 +358,13 @@ More runbook detail (log greps, health checks, cache clearing):
 ## 10. Security checklist
 
 - **Never commit** `.env`, `*.session`, `data/`, session strings, or signing
-  keys. They are gitignored -- keep it that way, and double-check before
+  keys. They are gitignored — keep it that way, and double-check before
   pushing a fork.
 - **Treat a share link hash as a password.** Anyone holding
   `/w/<public_hash>` can watch without an account. Unshare to mint a fresh
   hash and kill the old link instantly (see README "Sharing a Film").
 - **Session strings = full Telegram logins.** Never share them; if one
-  leaks, terminate it in Telegram Settings -> Devices and regenerate
+  leaks, terminate it in Telegram Settings → Devices and regenerate
   (section 4).
 - **`DEBUG_PASSWORD`**: leave unset in normal use. If you set it for
   diagnostics, use a long random value and remove it afterwards --

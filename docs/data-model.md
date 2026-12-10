@@ -3,25 +3,25 @@
 ## Core Tables (5 tables, that's it)
 
 ```
-+-------------+       +-------------+       +------------------+
-|   users     |------>|   files     |<------|    folders       |
-|             |       |             |       |                  |
-| - id (PK)   |       | - id (PK)   |       | - id (PK)        |
-| - telegram_id|      | - user_id   |       | - user_id        |
-| - username  |       | - folder_id |       | - parent_id (FK) |
-| - auth_ver  |       | - file_name |       | - name           |
-| - gdrive_tok|       | - ch_msg_id |       +------------------+
-+-------------+       +-------------+
-        |                     |
-        v                     v
-+------------------+  +------------------+
-|  login_codes     |  | refresh_sessions |
-|                  |  |                  |
-| - code (PK)      |  | - id (PK)        |
-| - telegram_id    |  | - user_id (FK)   |
-| - expires_at     |  | - token_hash     |
-+------------------+  | - expires_at     |
-                      +------------------+
+┌─────────────┐       ┌─────────────┐       ┌──────────────────┐
+│   users     │──────▶│   files     │◀──────│    folders       │
+│             │       │             │       │                  │
+│ • id (PK)   │       │ • id (PK)   │       │ • id (PK)        │
+│ • telegram_id│      │ • user_id   │       │ • user_id        │
+│ • username  │       │ • folder_id │       │ • parent_id (FK) │
+│ • auth_ver  │       │ • file_name │       │ • name           │
+│ • gdrive_tok│       │ • ch_msg_id │       └──────────────────┘
+└─────────────┘       └─────────────┘
+        │                     │
+        ▼                     ▼
+┌──────────────────┐  ┌──────────────────┐
+│  login_codes     │  │ refresh_sessions │
+│                  │  │                  │
+│ • code (PK)      │  │ • id (PK)        │
+│ • telegram_id    │  │ • user_id (FK)   │
+│ • expires_at     │  │ • token_hash     │
+└──────────────────┘  │ • expires_at     │
+                      └──────────────────┘
 ```
 
 ---
@@ -44,8 +44,8 @@
 | Column | Type | Notes |
 |--------|------|-------|
 | `id` | Integer | PK |
-| `user_id` | Integer | FK -> users (CASCADE delete) |
-| `folder_id` | Integer | FK -> folders (SET NULL) |
+| `user_id` | Integer | FK → users (CASCADE delete) |
+| `folder_id` | Integer | FK → folders (SET NULL) |
 | `file_name` | String(512) | Original filename |
 | `mime_type` | String(128) | e.g. `video/mp4` |
 | `file_size` | BigInteger | Bytes |
@@ -57,8 +57,8 @@
 | Column | Type | Notes |
 |--------|------|-------|
 | `id` | Integer | PK |
-| `user_id` | Integer | FK -> users (CASCADE) |
-| `parent_id` | Integer | FK -> folders.id (self-ref, CASCADE) |
+| `user_id` | Integer | FK → users (CASCADE) |
+| `parent_id` | Integer | FK → folders.id (self-ref, CASCADE) |
 | `name` | String(256) | |
 | `created_at` | DateTime | |
 
@@ -77,7 +77,7 @@
 | Column | Type | Notes |
 |--------|------|-------|
 | `id` | Integer | PK |
-| `user_id` | Integer | FK -> users (CASCADE) |
+| `user_id` | Integer | FK → users (CASCADE) |
 | `token_hash` | Char(64) | **Unique**, SHA256(refresh_token) |
 | `expires_at` | DateTime | |
 | `last_used_at` | DateTime | Updated each refresh |
@@ -87,11 +87,11 @@
 
 ## Relationships in Plain English
 
-- **User** -> has many **Files** (delete user = delete their files)
-- **User** -> has many **Folders** (roots only; children via `parent_id`)
-- **Folder** -> has many **Files** (move file = change `folder_id`)
-- **User** -> has many **LoginCodes** (one per TV pairing attempt)
-- **User** -> has many **RefreshSessions** (one per active device)
+- **User** → has many **Files** (delete user = delete their files)
+- **User** → has many **Folders** (roots only; children via `parent_id`)
+- **Folder** → has many **Files** (move file = change `folder_id`)
+- **User** → has many **LoginCodes** (one per TV pairing attempt)
+- **User** → has many **RefreshSessions** (one per active device)
 
 ---
 
@@ -112,6 +112,6 @@ CREATE INDEX ON folders (user_id, parent_id);
 
 ## Migration Note
 
-`refresh_sessions` added in commit `2b9dc80`. Earlier approach used a `refresh_token_hash` column on `users` -- **reverted** because:
+`refresh_sessions` added in commit `2b9dc80`. Earlier approach used a `refresh_token_hash` column on `users` — **reverted** because:
 - Single column = only one device at a time
 - Session table = multiple devices, proper rotation, audit trail
