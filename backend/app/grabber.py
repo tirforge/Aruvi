@@ -6,6 +6,7 @@ Phase 2: grab selected option -> forward, DB record, stream URL
 
 import asyncio
 import base64
+from contextlib import nullcontext
 import binascii
 import re
 import logging
@@ -102,12 +103,12 @@ _BOT_USER_CACHE: TTLCache = TTLCache(
 )
 
 
-MAX_OPTIONS = 30  # merged across channels (final response cap)
-MAX_PER_CHANNEL = 20  # per-channel pagination cap
+MAX_OPTIONS = 60  # merged across channels (final response cap)
+MAX_PER_CHANNEL = 30  # per-channel pagination cap
 MAX_PAGES = 10  # safety cap on pages walked per message
 MIN_PAGE_INTERVAL = 0.6  # min wait between next-page clicks (avoid flood/race)
-MAX_SIZE = int(2.5 * 1024**3)  # 2.5 GB
-MIN_SIZE = int(700 * 1024**2)  # 700 MB
+MAX_SIZE = int(4 * 1024**3)  # 4 GB (Telegram premium file limit)
+MIN_SIZE = int(150 * 1024**2)  # 150 MB (below this is samples/clips, not films)
 
 # Cold-search tuning. Auto-filter bots enforce ~3s between GetBotCallbackAnswer
 # calls per user, so page clicks are paced (not flood-retried) and page-walks of
@@ -116,10 +117,10 @@ SEARCH_REPLY_WINDOW = 8  # seconds to wait for a group's bot to answer a query
 SEARCH_GROUP_TIMEOUT = 20  # hard cap per group (reply + page-walk)
 SEARCH_GROUP_FAST_TIMEOUT = 8  # per-group cap once a group is suspect (dead/slow)
 PAGE1_MIN_OPTIONS = (
-    5  # if page 1 has at least this many options, skip the slow page-walk
+    8  # if page 1 has at least this many options, skip the slow page-walk
 )
 EARLY_RETURN_OPTIONS = (
-    8  # return as soon as this many options are merged (fast group wins)
+    20  # return as soon as this many options are merged (fast groups win)
 )
 _BOT_CLICK_SPACING = 3.2  # min gap between callback clicks on the same bot
 GROUP_COOLDOWN_NONE_TTL = 45  # skip groups that returned nothing (short)
@@ -129,9 +130,19 @@ SUSPECT_STRIKES = 2  # consecutive failures before a group is treated as dead/su
 _GROUP_COOLDOWN: dict[str, float] = {}
 _GROUP_STRIKES: dict[str, int] = {}
 
-# Global lock: serialize live searches so concurrent users' queries don't all
-# fire into the groups at once and compound Telegram's account-level flood.
-_search_lock = asyncio.Lock()
+# Per-group search semaphore (2 concurrent per group): multiple users search
+# in parallel across groups, while same-group contention stays bounded — the
+# old single global lock serialized EVERY user's search behind the previous
+# one's full merge window. Per-bot click pacing below still guards floods.
+_group_search_sems: dict[str, asyncio.Semaphore] = {}
+
+
+def _group_search_sem(group: str) -> asyncio.Semaphore:
+    sem = _group_search_sems.get(group)
+    if sem is None:
+        sem = asyncio.Semaphore(2)
+        _group_search_sems[group] = sem
+    return sem
 
 # Per-bot pacing + locks so different groups' page-walks interleave instead of
 # queueing behind a single global lock (the flood is per-bot, not per-connection).
@@ -1235,7 +1246,7 @@ async def search_results(
         options = []
         for res_msg in result_msgs:
             page_msg = res_msg
-            for _page in range(2):  # page 1 + at most one more page
+            for _page in range(4):  # page 1 + up to 3 more pages when thin
                 if len(options) >= MAX_PER_CHANNEL:
                     break
                 if (
@@ -1253,9 +1264,6 @@ async def search_results(
                         if text in seen:
                             continue
                         seen.add(text)
-
-                        if "hevc" in text.lower():
-                            continue
 
                         parsed_size = _parse_size(text)
                         if (
@@ -1409,9 +1417,10 @@ async def search_results_multi(
 
         async def _run():
             try:
-                return await asyncio.wait_for(
-                    search_results(query, group, bot, timeout=timeout), timeout=timeout
-                )
+                async with _group_search_sem(group):
+                    return await asyncio.wait_for(
+                        search_results(query, group, bot, timeout=timeout), timeout=timeout
+                    )
             except _SlowError:
                 # Account is flood-limited — transient, NOT a dead group. Short
                 # cooldown so the next search retries, without a dead-strike.
@@ -1435,9 +1444,9 @@ async def search_results_multi(
 
         return asyncio.create_task(_run())
 
-    # Serialize live searches so concurrent queries don't all fire into the
-    # groups at once and compound Telegram's account-level flood/slowmode.
-    async with _search_lock:
+    # Concurrency is bounded per-group by _group_search_sem (inside _run);
+    # users no longer queue behind one global lock.
+    async with nullcontext():
         tasks = {g: _one(g, b) for g, b in active}
         task_group = {t: g for g, t in tasks.items()}
         rest = set(tasks.values())

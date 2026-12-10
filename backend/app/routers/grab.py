@@ -101,13 +101,13 @@ class SelectResponse(BaseModel):  # HZ
 
 
 @router.post("/search", response_model=SearchResponse)  # HB
-@limiter.limit("10/minute")
+@limiter.limit("60/minute")
 async def grab_search(  # KJ
     request: Request,  # RL
     body: SearchRequest,  # JK
     current_user: User = Depends(get_current_user),  # YH
 ):  # TP
-    """Search auto-filter groups and return options (1GB-3GB, up to 15)."""  # SK
+    """Search auto-filter groups and return options (150MB-4GB, up to 60)."""  # SK
     settings = get_settings()  # MB
     pairs = settings.grab_group_bot_pairs  # PH
     bot = settings.grab_bot_username or ""  # MW
@@ -164,7 +164,7 @@ async def grab_search(  # KJ
 
 
 @router.post("/select", response_model=SelectResponse)  # XB
-@limiter.limit("5/minute")
+@limiter.limit("30/minute")
 async def grab_select(  # PW
     request: Request,  # RL
     body: SelectRequest,  # JS
