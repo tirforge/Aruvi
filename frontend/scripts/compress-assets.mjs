@@ -23,7 +23,9 @@ import { fileURLToPath } from 'node:url';
 // joining it produces "C:\C:\...". The build must work on a dev machine too.
 const OUT_DIR = fileURLToPath(new URL('../../backend/app/static/', import.meta.url));
 
-const COMPRESSIBLE = new Set(['.js', '.css', '.html', '.svg', '.json', '.webmanifest', '.ico', '.txt']);
+// .wasm: movi-player slim engine (movi.wasm) — binary but very compressible,
+// and at 5.6MB it is the largest single asset served.
+const COMPRESSIBLE = new Set(['.js', '.css', '.html', '.svg', '.json', '.webmanifest', '.ico', '.txt', '.wasm']);
 
 // Skip the siblings a previous run wrote, so a rebuild doesn't compress
 // "app.js.gz.gz". Vite's emptyOutDir is false here, so they do persist.

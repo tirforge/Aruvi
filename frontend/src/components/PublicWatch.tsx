@@ -41,7 +41,10 @@ interface PublicFileInfo {
     watch_url: string;
 }
 
-const MOVI_PLAYER_URL = '/vendor/movi-player-0.4.1-element.js';
+// Slim build: same player/API as the full element bundle; the FFmpeg WASM
+// engine ships as /vendor/movi.wasm (resolved relative to the module URL)
+// instead of base64 inside the JS — ~60% less JS to parse on cold load.
+const MOVI_PLAYER_URL = '/vendor/movi-player-0.4.1-element.slim.js';
 let moviLoadPromise: Promise<boolean> | null = null;
 
 function loadMoviPlayer(): Promise<boolean> {

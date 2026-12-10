@@ -5,22 +5,29 @@ import { TelegramFile, formatDuration, useUpdateProgress, useFile, getFileDownlo
 import { useAppStore } from '../lib/store';
 import AuthImage from './AuthImage';
 
-// Vendored copy of movi-player@0.4.1 dist/element.js (upstream:
-// https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js — keep both
-// in sync when upgrading). Self-hosted: loading the playback engine from a
-// third-party CDN leaked every visitor's IP to jsdelivr, broke playback
-// whenever the CDN was blocked/down, and allowed a silent supply-chain swap
-// of the code (no SRI possible for this module format).
+// Vendored copy of movi-player@0.4.1 dist/element.slim.js (upstream:
+// https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.slim.js — keep
+// in sync when upgrading) + dist/movi.wasm served next to it as
+// /vendor/movi.wasm. The slim build is the SAME player/API as the full
+// element.js; only the FFmpeg WASM engine ships differently — as a separate
+// cacheable, streaming-compiled .wasm asset instead of a base64 blob inside
+// ~12MB of JS — so the JS parses ~60% faster, especially on phones and on
+// cold loads (public share pages). If the .wasm ever failed to load, slim
+// auto-falls back to native <video> playback instead of erroring.
+// Self-hosted: loading the playback engine from a third-party CDN leaked
+// every visitor's IP to jsdelivr, broke playback whenever the CDN was
+// blocked/down, and allowed a silent supply-chain swap of the code (no SRI
+// possible for this module format).
 //
-// The file is upstream's bundle, unmodified — no local patches. Behaviour we
-// need from the host side (focus after the settings panel closes, hotkeys when
-// focus drifts) is handled by the focus forwarder below.
-const MOVI_PLAYER_URL = '/vendor/movi-player-0.4.1-element.js';
+// The files are upstream's bundles, unmodified — no local patches. Behaviour
+// we need from the host side (focus after the settings panel closes, hotkeys
+// when focus drifts) is handled by the focus forwarder below.
+const MOVI_PLAYER_URL = '/vendor/movi-player-0.4.1-element.slim.js';
 let moviLoadPromise: Promise<boolean> | null = null;
 
 // Warm the engine in the background once the page has painted, so the first
 // movie the user opens mounts movi-player immediately instead of flashing the
-// app's loading spinner while the 11MB module downloads. No-op after the
+// app's loading spinner while the ~5MB slim module downloads. No-op after the
 // first load (customElements.get guard + moviLoadPromise).
 if (typeof window !== 'undefined') {
     const warm = () => loadMoviPlayer();
@@ -35,10 +42,10 @@ if (typeof window !== 'undefined') {
             setTimeout(warm, 11000);
         }
     };
-    // Warm only after the first 10s: the engine is 11MB, and fetching it in
-    // the startup window competed with the initial page + thumbnails for
-    // visitors who never play anything. Anyone who opens a file earlier
-    // triggers the load directly.
+    // Warm only after the first 10s: even the slim bundle is ~5MB, and
+    // fetching it in the startup window competed with the initial page +
+    // thumbnails for visitors who never play anything. Anyone who opens a
+    // file earlier triggers the load directly.
     if (document.readyState === 'complete' || document.readyState === 'interactive') {
         setTimeout(scheduleWarm, 10000);
     } else {
