@@ -11,6 +11,7 @@ API key (free tier: 5 subs/day anonymous).
 import asyncio
 import os
 import logging
+from urllib.parse import urlparse
 from typing import Optional
 
 import httpx
@@ -260,7 +261,19 @@ async def _os_download(sub_id: str, file_id: int | None) -> tuple[str, str]:
                 raise HTTPException(
                     status_code=502, detail="OpenSubtitles returned no download link"
                 )
-            content = (await client.get(link, headers=_os_headers())).content
+            # SSRF guard: the download link comes from the provider API
+            # response — only ever fetch it from an HTTPS OpenSubtitles
+            # host, and never send the Api-Key header to the (possibly
+            # different) download host.
+            parsed = urlparse(link)
+            host = (parsed.hostname or "").lower()
+            if parsed.scheme != "https" or not (
+                host == "opensubtitles.com" or host.endswith(".opensubtitles.com")
+            ):
+                raise HTTPException(
+                    status_code=502, detail="OpenSubtitles returned an untrusted download link"
+                )
+            content = (await client.get(link)).content
     except HTTPException:
         raise
     except Exception as exc:

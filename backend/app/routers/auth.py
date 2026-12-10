@@ -24,6 +24,7 @@ from ..schemas import (
     AuthResponse,
     RefreshTokenRequest,
     BotInfoResponse,
+    WebLoginTicketRequest,
 )
 from ..auth import (
     create_access_token,
@@ -76,8 +77,10 @@ async def get_bot_info_endpoint():
 
 
 @router.post("/refresh", response_model=Token)
+@limiter.limit("60/minute")
 async def refresh_token(
-    request: RefreshTokenRequest,
+    request: Request,
+    body: RefreshTokenRequest,
     db: AsyncSession = Depends(get_db),
 ):
     """Refresh access token using refresh token.
@@ -87,9 +90,9 @@ async def refresh_token(
     replayed token no longer matches any stored session, so it dies immediately
     instead of remaining valid for its full lifetime.
     """
-    payload = verify_token_payload(request.refresh_token, token_type="refresh")
+    payload = verify_token_payload(body.refresh_token, token_type="refresh")
     telegram_id = int(payload.get("sub")) if payload and payload.get("sub") else None
-    token_version = payload.get("ver") if payload else None
+    token_version = (payload.get("ver") or 0) if payload else 0
 
     if not telegram_id:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
@@ -101,12 +104,12 @@ async def refresh_token(
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
 
-    if token_version is not None and token_version < user.auth_version:
+    if token_version < user.auth_version:
         raise HTTPException(
             status_code=401, detail="Refresh token has been invalidated"
         )
 
-    presented_hash = sha256(request.refresh_token.encode()).hexdigest()
+    presented_hash = sha256(body.refresh_token.encode()).hexdigest()
     session_result = await db.execute(
         select(RefreshSession).where(
             RefreshSession.token_hash == presented_hash,
@@ -212,7 +215,11 @@ async def generate_login_code(
     Generate a new login code for TV/Device authentication.
     The code is displayed to the user and entered in the Telegram bot.
     """
-    # Generate unique 6-character alphanumeric code.
+    # Generate unique 8-character alphanumeric code (36^8 ≈ 2.8e12).
+    # Was 6 chars: anyone long-polling verify-code with a guessed code
+    # the victim later claims via the bot wins the session race, so the
+    # code itself must carry real entropy. Schemas still accept legacy
+    # 6-char codes minted before deploy (10-min expiry bounds the rest).
     # LoginCode.code is UNIQUE and shared with codes minted by the bot's
     # /login, so a rare collision must be retried instead of 500-ing.
     import secrets
@@ -224,7 +231,7 @@ async def generate_login_code(
     login_code = None
     expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=10)
     for _ in range(5):
-        code = "".join(secrets.choice(alphabet) for _ in range(6))
+        code = "".join(secrets.choice(alphabet) for _ in range(8))
         login_code = LoginCode(
             code=code,
             telegram_id=None,  # Initially null, set by bot
@@ -425,9 +432,71 @@ async def _verify_login_code_once(
     )
 
 
+@router.post("/exchange-ticket", response_model=AuthResponse)
+@limiter.limit("10/minute")
+async def exchange_web_login_ticket(
+    request: Request,
+    body: WebLoginTicketRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Exchange a single-use bot web-login ticket for the token pair.
+
+    Bot "Open Web" links used to carry a full access token in the URL
+    (usable directly, valid for days, silently logs any opener in as
+    the owner — login CSRF). The ticket grants nothing by itself: it
+    is consumed (row deleted) on first exchange, after which replay
+    fails. The web client still confirms the account identity with
+    the minted tokens before storing them.
+    """
+    payload = verify_token_payload(body.ticket, token_type="weblogin")
+    telegram_id = int(payload.get("sub")) if payload and payload.get("sub") else None
+    token_version = (payload.get("ver") or 0) if payload else 0
+    if not telegram_id:
+        raise HTTPException(status_code=401, detail="Invalid login link")
+
+    result = await db.execute(select(User).where(User.telegram_id == telegram_id))
+    user = result.scalar_one_or_none()
+    if not user or token_version < user.auth_version:
+        raise HTTPException(status_code=401, detail="Invalid login link")
+
+    presented_hash = sha256(body.ticket.encode()).hexdigest()
+    # Consume first (single-use), commit before minting so a replayed
+    # ticket can never mint twice even if the mint below fails.
+    claim = await db.execute(
+        delete(RefreshSession)
+        .where(
+            RefreshSession.token_hash == presented_hash,
+            RefreshSession.user_id == user.id,
+        )
+        .returning(RefreshSession.id)
+    )
+    if claim.scalar_one_or_none() is None:
+        await db.rollback()
+        raise HTTPException(status_code=401, detail="Login link invalid or already used")
+    await db.commit()
+
+    access_token = create_access_token(user.telegram_id, version=user.auth_version)
+    refresh_token = create_refresh_token(user.telegram_id, version=user.auth_version)
+    db.add(
+        RefreshSession(
+            user_id=user.id,
+            token_hash=sha256(refresh_token.encode()).hexdigest(),
+            expires_at=datetime.now(timezone.utc).replace(tzinfo=None)
+            + REFRESH_TOKEN_DURATION,
+        )
+    )
+    await db.commit()
+    return AuthResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        user=UserResponse.model_validate(user, from_attributes=True),
+    )
+
+
 # Keep this for backward compatibility or direct code login if needed,
 # but verify-code is the main one for TV flow now.
 @router.post("/code", response_model=AuthResponse)
+@limiter.limit("80/minute")
 async def login_with_code(
     request: Request,
     code_request: LoginCodeRequest,

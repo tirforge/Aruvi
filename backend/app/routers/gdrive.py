@@ -117,8 +117,8 @@ async def _resolve_user(request: Request):
         user = result.scalar_one_or_none()
         if not user:
             return None
-        token_version = payload.get("ver")
-        if token_version is not None and token_version < user.auth_version:
+        token_version = payload.get("ver") or 0
+        if token_version < user.auth_version:
             return None
         return user
 

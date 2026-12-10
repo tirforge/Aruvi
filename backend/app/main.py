@@ -164,6 +164,11 @@ app = FastAPI(
     description="Stream files from Telegram to Android TV and Web",
     version="1.0.0",
     lifespan=lifespan,
+    # Public API schema (/docs, /redoc, /openapi.json) is free recon for
+    # attackers (every route + parameter). Clients don't need it.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
     # orjson (Rust) encodes every API payload: ~6x faster than json.dumps on a
     # 400-file /api/files response (scripts/bench_json.py) and ~8% smaller,
     # with wheels for x86_64 + aarch64.
@@ -173,6 +178,32 @@ app = FastAPI(
 # Add rate limiter to app state
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+# Content-Security-Policy for the SPA shell. script-src is 'self' plus
+# 'wasm-unsafe-eval' (movi-player compiles WASM) plus SHA-256 hashes of
+# the two inline boot scripts in frontend/index.html — recompute them
+# (base64 sha256 of the exact <script> contents in the built
+# index.html) whenever those inline scripts change, or the browser
+# will (correctly) refuse to run them. media/connect allow https:
+# because grabbed-file previews stream from external HTTPS URLs.
+_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'wasm-unsafe-eval' "
+    "'sha256-P9cyZ+jGmaX/RdPB0kagwg2Pkq5C0YOKa22zpKwUFyU=' "
+    "'sha256-a9tCDnJ2TD85VsVSZKPQlqFxz0e07uDQoELRt84ks40='; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob: https:; "
+    "media-src 'self' blob: https:; "
+    "connect-src 'self' https: wss:; "
+    "font-src 'self' data:; "
+    "worker-src 'self' blob:; "
+    "manifest-src 'self'; "
+    "frame-ancestors 'self'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "object-src 'none'"
+)
 
 
 class SecurityHeadersMiddleware:
@@ -197,13 +228,29 @@ class SecurityHeadersMiddleware:
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 message.setdefault("headers", [])
-                message["headers"] = [
+                headers = [
                     *message["headers"],
                     (b"x-content-type-options", b"nosniff"),
                     (b"x-frame-options", b"SAMEORIGIN"),
                     (b"x-xss-protection", b"1; mode=block"),
                     (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                    (b"strict-transport-security", b"max-age=31536000; includeSubDomains"),
+                    (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=()"),
                 ]
+                # CSP only on HTML documents (API/media responses don't
+                # need it and one legacy operator page carries its own
+                # inline script we don't control hashes for).
+                path = scope.get("path", "")
+                is_html = any(
+                    k.lower() == b"content-type" and b"text/html" in v.lower()
+                    for k, v in message["headers"]
+                )
+                legacy_page = path.startswith(
+                    ("/status", "/download", "/gdrive/", "/privacy", "/terms")
+                )
+                if is_html and not legacy_page:
+                    headers.append((b"content-security-policy", _CSP.encode()))
+                message["headers"] = headers
             await send(message)
 
         await self.app(scope, receive, send_wrapper)
@@ -218,11 +265,16 @@ app.add_middleware(SecurityHeadersMiddleware)
 allowed_origins = [
     settings.web_base_url,
     "https://REDACTED_DOMAIN",
-    "http://localhost:3000",
-    "http://localhost:5173",
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:5173",
 ]
+if settings.cors_allow_localhost:
+    # Dev-only (CORS_ALLOW_LOCALHOST=true in .env): credentialed CORS
+    # for Vite dev servers. Off by default in production.
+    allowed_origins += [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:5173",
+    ]
 
 app.add_middleware(
     CORSMiddleware,
@@ -282,6 +334,7 @@ async def health():
 
 
 @app.get("/diag")
+@limiter.limit("10/minute")
 async def diagnostic(request: Request):
     """Diagnostic endpoint (logs, client status, env info)."""
     auth = request.headers.get("Authorization", "")
@@ -297,6 +350,7 @@ async def diagnostic(request: Request):
 
 
 @app.get("/api/diag/bot-test")
+@limiter.limit("10/minute")
 async def diag_bot_test(request: Request):
     auth = request.headers.get("Authorization", "")
     if not bearer_token_matches(auth, settings.debug_password):
@@ -344,6 +398,7 @@ async def diag_bot_test(request: Request):
 
 
 @app.get("/api/diag/bot-send")
+@limiter.limit("10/minute")
 async def diag_bot_send(request: Request, chat_id: int = 0):
     auth = request.headers.get("Authorization", "")
     if not bearer_token_matches(auth, settings.debug_password):
@@ -364,7 +419,7 @@ async def diag_bot_send(request: Request, chat_id: int = 0):
 
 @app.get("/api/v")
 async def api_v():
-    return {"v": 2, "commit": "33c4c1a57a7a"}
+    return {"v": 2}
 
 
 def _has_debug_auth(request: Request) -> bool:
@@ -379,6 +434,7 @@ async def api_status(request: Request):
         # Public dashboard mode: metrics stay visible, but logs and per-video
         # entries leak chat/message IDs, so strip them for unauthenticated viewers.
         status["logs"] = []
+        status["bots"] = []
         cache = status.get("cache")
         if isinstance(cache, dict):
             cache["per_video"] = []
@@ -430,6 +486,7 @@ async def stats(request: Request, _admin=Depends(get_current_admin)):
 
 
 @app.post("/api/status/clear-logs")
+@limiter.limit("10/minute")
 async def api_clear_logs(request: Request):
     if not _has_debug_auth(request):
         raise HTTPException(status_code=401, detail="Invalid debug token")

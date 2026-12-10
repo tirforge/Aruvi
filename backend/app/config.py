@@ -130,7 +130,12 @@ class Settings(BaseSettings):
     # JWT — set JWT_SECRET for persistent sessions across restarts
     # Generate with: openssl rand -hex 32
     jwt_secret: str = Field(default_factory=_auto_jwt_secret)
-    jwt_expiry_minutes: int = 10080
+    # 24h access tokens (was 7 days): web <video>/movi-player reuses the
+    # token in stream URLs for a whole movie (max ~4h), so 24h keeps
+    # playback working while cutting the localStorage/URL leak window 7x.
+    # Refresh tokens rotate on every use (4x this, sliding) and are the
+    # long-lived credential; logout-all revokes both.
+    jwt_expiry_minutes: int = 1440
 
     # Server
     server_host: str = "0.0.0.0"
@@ -172,10 +177,27 @@ class Settings(BaseSettings):
     gdrive_redirect_uri: str = "https://your-domain.com/api/gdrive/auth/callback"
 
     # Debug
-    debug_password: str = ""  # Set via .env: DEBUG_PASSWORD=yourpass
+    debug_password: str = ""  # Set via .env: DEBUG_PASSWORD=<32+ random chars>
+
+    @field_validator("debug_password", mode="after")
+    @classmethod
+    def _warn_weak_debug_password(cls, v: str) -> str:
+        # Guards /diag, /api/diag/* and the stats room. A short password
+        # there is an online-brute-force target even behind rate limits.
+        if v and len(v) < 16:
+            logger.warning(
+                "DEBUG_PASSWORD is only %d chars — use 32+ random chars "
+                "(openssl rand -hex 24)",
+                len(v),
+            )
+        return v
 
     # Web
     web_base_url: str = "https://REDACTED_DOMAIN"
+    # Credentialed CORS for localhost dev servers (Vite). Off in
+    # production: a credentialed allow-origin for http://localhost:* is
+    # only safe when the operator actually runs a dev server there.
+    cors_allow_localhost: bool = Field(False, alias="CORS_ALLOW_LOCALHOST")
 
     # Grab / movie search
     grab_group_username: str = ""  # e.g. "AutoFilterGroup"
