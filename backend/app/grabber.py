@@ -1456,7 +1456,13 @@ async def search_results_multi(
         any_ok = False
         first_group = ""
         first_chat_id = None
+        first_ok_at: float | None = None
         deadline = asyncio.get_event_loop().time() + SEARCH_GROUP_TIMEOUT
+        # Grace window after the first successful group: keep collecting from
+        # other groups for a few seconds (more results), then return what we
+        # have instead of waiting out slow/dead groups to the full timeout.
+        EARLY_GRACE_S = 5.0
+        EARLY_MIN_OPTIONS = 8
 
         try:
             # FIRST_COMPLETED + early return: as soon as the fast groups have
@@ -1466,9 +1472,20 @@ async def search_results_multi(
                 remaining = deadline - asyncio.get_event_loop().time()
                 if remaining <= 0:
                     break
+                # Wake periodically once we have a usable result set so the
+                # grace cutoff is enforced even if no group completes.
+                wait_t = remaining
+                if first_ok_at is not None and len(merged) >= EARLY_MIN_OPTIONS:
+                    wait_t = min(wait_t, 1.0)
                 done, rest = await asyncio.wait(
-                    rest, timeout=remaining, return_when=asyncio.FIRST_COMPLETED
+                    rest, timeout=wait_t, return_when=asyncio.FIRST_COMPLETED
                 )
+                if (
+                    first_ok_at is not None
+                    and len(merged) >= EARLY_MIN_OPTIONS
+                    and asyncio.get_event_loop().time() - first_ok_at >= EARLY_GRACE_S
+                ):
+                    break
                 for t in done:
                     group = task_group[t]
                     try:
@@ -1492,6 +1509,8 @@ async def search_results_multi(
                         _put_group_in_cooldown(group, ttl)
                         continue
                     any_ok = True
+                    if first_ok_at is None:
+                        first_ok_at = asyncio.get_event_loop().time()
                     _mark_group_result(group, True)
                     _clear_group_cooldown(group)
                     if first_chat_id is None:
@@ -1618,7 +1637,7 @@ async def grab_selected(
                 return None
 
             result_msgs = await _collect_bot_replies(
-                ivy, chat_id, sent, bot_user, seconds=15
+                ivy, chat_id, sent, bot_user, seconds=10
             )
             if bot_user is None and result_msgs:
                 bot_user = result_msgs[0].from_user
@@ -1721,7 +1740,7 @@ async def grab_selected(
                 _log.warning("grabber: search send failed in %s: %s", group_username, e)
                 return None
             result_msgs = await _collect_bot_replies(
-                ivy, chat_id, sent, bot_user, seconds=15
+                ivy, chat_id, sent, bot_user, seconds=10
             )
             if bot_user is None and result_msgs:
                 bot_user = result_msgs[0].from_user
