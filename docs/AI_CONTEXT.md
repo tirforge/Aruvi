@@ -1,8 +1,9 @@
 # Aruvi -- AI Agent Context
 
 > Read this first if you are an AI agent working in this repo. It is the
-> canonical, factual map. Human docs live in `README.md` + `docs/`;
-> agent runbook details (live deploy, log greps) live in `AGENTS.md`.
+> canonical, factual map. Human docs live in `../README.md` + this `docs/`
+> folder; agent runbook details (live deploy, log greps) live in `AGENTS.md`
+> (same folder as this file).
 > Last verified against `main` @ `5282f74` (2026-12-10).
 
 ## What Aruvi is
@@ -120,14 +121,15 @@ no mojibake sequences, no stale literals (`15-min JWT`,
 | Uploads not appearing | bot not channel admin / wrong `-100` ID; installation section 6 |
 | Cast no playback | server URL must be publicly routable; installation section 8 |
 | `sqlite3 locked` | two processes on same `data/` — kill the duplicate |
-| Grabber finds nothing | user account must join groups; `docs/grabber.md` |
+| Grabber finds nothing | user account must join groups; `grabber.md` |
 
 ## Docs index
 
-`README.md` (overview) | `docs/installation.md` (host it) |
-`docs/configuration.md` (tune it) | `docs/troubleshooting.md` (fix it) |
-`docs/architecture.md` | `docs/api.md` | `docs/streaming.md` |
-`docs/auth.md` | `docs/data-model.md` | `docs/grabber.md` |
-`docs/deployment.md` (runbook) | `docs/testing.md` |
-`docs/ui-design.md` | `CONTRIBUTING.md` | `CHANGELOG.md` |
+All guides live in this `docs/` folder, except the repo-root `../README.md`
+(overview) | `installation.md` (host it) |
+`configuration.md` (tune it) | `troubleshooting.md` (fix it) |
+`architecture.md` | `api.md` | `streaming.md` |
+`auth.md` | `data-model.md` | `grabber.md` |
+`deployment.md` (runbook) | `testing.md` |
+`ui-design.md` | `CONTRIBUTING.md` | `CHANGELOG.md` |
 `SECURITY.md` | `AGENTS.md` (agent runbook)

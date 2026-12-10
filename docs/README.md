@@ -15,8 +15,8 @@
 | **Database schema** | [data-model.md](data-model.md) |
 | **Testing** | [testing.md](testing.md) |
 | **Deploy & runbook** | [deployment.md](deployment.md) |
-| **Agent instructions** | [../AGENTS.md](../AGENTS.md) | [../AI_CONTEXT.md](../AI_CONTEXT.md) |
-| Changelog / Security / Contributing | [../CHANGELOG.md](../CHANGELOG.md) | [../SECURITY.md](../SECURITY.md) | [../CONTRIBUTING.md](../CONTRIBUTING.md) |
+| **Agent instructions** | [../AGENTS.md](AGENTS.md) | [../AI_CONTEXT.md](AI_CONTEXT.md) |
+| Changelog / Security / Contributing | [../CHANGELOG.md](CHANGELOG.md) | [../SECURITY.md](SECURITY.md) | [../CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ---
 
@@ -46,7 +46,7 @@
 7. **Tuning settings?** → [configuration.md](configuration.md)
 8. **Something broken?** → [troubleshooting.md](troubleshooting.md)
 9. **Deploying to live?** → [deployment.md](deployment.md#start--restart---two-commands-critical)
-10. **Coding agent?** → [AGENTS.md](../AGENTS.md) + [AI_CONTEXT.md](../AI_CONTEXT.md)
+10. **Coding agent?** → [AGENTS.md](AGENTS.md) + [AI_CONTEXT.md](AI_CONTEXT.md)
 
 ---
 

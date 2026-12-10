@@ -30,10 +30,10 @@ On `main`, after 4.0.0:
 
 ### Added
 
-- Installation guide at [`docs/installation.md`](docs/installation.md), plus
+- Installation guide at [`installation.md`](installation.md), plus
   troubleshooting and configuration guides.
 - Mobile-first responsive web redesign (hero, wall, grids, share page,
-  44px touch targets) — see [`docs/mobile-web.md`](docs/mobile-web.md).
+  44px touch targets) — see [`mobile-web.md`](mobile-web.md).
 
 ## [4.0.0]
 
