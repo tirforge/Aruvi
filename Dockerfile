@@ -30,6 +30,10 @@ RUN mkdir -p /app/data /app/session /app/data/vcache
 ENV SERVER_PORT=7680
 EXPOSE 7680
 
+LABEL org.opencontainers.image.title="Aruvi" \
+      org.opencontainers.image.description="Private film library streamed from your own Telegram storage. Made with love." \
+      org.opencontainers.image.vendor="tirforge"
+
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -sf http://localhost:7680/health || exit 1
 
