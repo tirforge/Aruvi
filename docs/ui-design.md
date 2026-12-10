@@ -1,4 +1,4 @@
-# Aruvi — Web UI Design
+# Aruvi -- Web UI Design
 
 Aruvi's web app is designed as a **repertory cinema**, not a generic streaming
 dashboard. The interface is ink and warm paper, with a single projector-blue
@@ -39,13 +39,13 @@ The source of truth is
 
 | Area | What it is |
 |---|---|
-| **Home — the programme** | Full-bleed "now showing" still, an asymmetric wall of recent frames, then the library as a numbered programme list. |
+| **Home -- the programme** | Full-bleed "now showing" still, an asymmetric wall of recent frames, then the library as a numbered programme list. |
 | **Catalogue** | Your whole library, with poster **grid** and compact **list** views. |
 | **Recently added / Continue watching** | Focused shelves for new arrivals and in-progress films. |
 | **Search** | Full-screen instant search overlay (debounced, keyboard-first). |
 | **Grab** | Search the configured source channels and import a title into your library. |
 | **Player** | Custom video player with resume, subtitles, PiP and cast (Android). |
-| **Shared film (public)** | `/w/<hash>` — a branded landing page for one film with no account: Watch in browser, Open in Aruvi app, Open in VLC, plus copy invite/direct links. |
+| **Shared film (public)** | `/w/<hash>` -- a branded landing page for one film with no account: Watch in browser, Open in Aruvi app, Open in VLC, plus copy invite/direct links. |
 | **System / Admin** | Admin-only health, cache, stream and user panel, plus the env tool. |
 | **Sign in** | Telegram login-code flow (no password). |
 
@@ -55,14 +55,14 @@ and a slide-in menu on phones.
 
 ---
 
-## Gallery — real screens
+## Gallery -- real screens
 
 ### Home
 
 <table>
   <tr>
-    <td><img src="demo-shots/home-dark.png" alt="Home — dark theme" width="440"/></td>
-    <td><img src="demo-shots/home-light.png" alt="Home — light theme" width="440"/></td>
+    <td><img src="demo-shots/home-dark.png" alt="Home -- dark theme" width="440"/></td>
+    <td><img src="demo-shots/home-light.png" alt="Home -- light theme" width="440"/></td>
   </tr>
   <tr>
     <td align="center"><em>Dark: ink canvas, warm-white type, projector-blue progress</em></td>
@@ -72,24 +72,24 @@ and a slide-in menu on phones.
 
 ![Home hero detail](demo-shots/crop-hero.png)
 
-### Catalogue — grid and list
+### Catalogue -- grid and list
 
 <table>
   <tr>
-    <td><img src="demo-shots/files-grid-dark.png" alt="Catalogue grid — dark" width="440"/></td>
-    <td><img src="demo-shots/files-list-dark.png" alt="Catalogue list — dark" width="440"/></td>
+    <td><img src="demo-shots/files-grid-dark.png" alt="Catalogue grid -- dark" width="440"/></td>
+    <td><img src="demo-shots/files-list-dark.png" alt="Catalogue list -- dark" width="440"/></td>
   </tr>
   <tr>
     <td align="center"><em>Poster grid</em></td>
     <td align="center"><em>Compact list with progress and size</em></td>
   </tr>
   <tr>
-    <td><img src="demo-shots/files-grid-light.png" alt="Catalogue grid — light" width="440"/></td>
-    <td><img src="demo-shots/files-list-light.png" alt="Catalogue list — light" width="440"/></td>
+    <td><img src="demo-shots/files-grid-light.png" alt="Catalogue grid -- light" width="440"/></td>
+    <td><img src="demo-shots/files-list-light.png" alt="Catalogue list -- light" width="440"/></td>
   </tr>
   <tr>
-    <td align="center"><em>Grid — warm-paper theme</em></td>
-    <td align="center"><em>List — warm-paper theme</em></td>
+    <td align="center"><em>Grid -- warm-paper theme</em></td>
+    <td align="center"><em>List -- warm-paper theme</em></td>
   </tr>
 </table>
 
@@ -97,15 +97,15 @@ and a slide-in menu on phones.
 
 <table>
   <tr>
-    <td><img src="demo-shots/search-dark.png" alt="Search — dark" width="440"/></td>
-    <td><img src="demo-shots/search-light.png" alt="Search — light" width="440"/></td>
+    <td><img src="demo-shots/search-dark.png" alt="Search -- dark" width="440"/></td>
+    <td><img src="demo-shots/search-light.png" alt="Search -- light" width="440"/></td>
   </tr>
   <tr>
     <td align="center"><em>Instant search overlay</em></td>
     <td align="center"><em>Search in the light theme</em></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="demo-shots/grab-light.png" alt="Grab — search the source groups" width="900"/></td>
+    <td colspan="2"><img src="demo-shots/grab-light.png" alt="Grab -- search the source groups" width="900"/></td>
   </tr>
   <tr>
     <td colspan="2" align="center"><em>Grabber: find a title in your source groups and import it</em></td>
@@ -116,16 +116,16 @@ and a slide-in menu on phones.
 
 <table>
   <tr>
-    <td><img src="demo-shots/login-dark.png" alt="Sign in — dark" width="440"/></td>
-    <td><img src="demo-shots/cw-light.png" alt="Continue watching — light" width="440"/></td>
+    <td><img src="demo-shots/login-dark.png" alt="Sign in -- dark" width="440"/></td>
+    <td><img src="demo-shots/cw-light.png" alt="Continue watching -- light" width="440"/></td>
   </tr>
   <tr>
-    <td align="center"><em>Telegram login code — no password</em></td>
+    <td align="center"><em>Telegram login code -- no password</em></td>
     <td align="center"><em>Continue watching shelf</em></td>
   </tr>
   <tr>
-    <td><img src="demo-shots/recent-dark.png" alt="Recently added — dark" width="440"/></td>
-    <td><img src="demo-shots/files-grid-light.png" alt="Catalogue grid — light" width="440"/></td>
+    <td><img src="demo-shots/recent-dark.png" alt="Recently added -- dark" width="440"/></td>
+    <td><img src="demo-shots/files-grid-light.png" alt="Catalogue grid -- light" width="440"/></td>
   </tr>
   <tr>
     <td align="center"><em>Recently added</em></td>
@@ -137,7 +137,7 @@ and a slide-in menu on phones.
 
 <table>
   <tr>
-    <td colspan="2"><img src="demo-shots/admin-dark.png" alt="Admin — users and storage" width="900"/></td>
+    <td colspan="2"><img src="demo-shots/admin-dark.png" alt="Admin -- users and storage" width="900"/></td>
   </tr>
   <tr>
     <td colspan="2" align="center"><em>Admin: users and the household's storage, with roles and per-user usage</em></td>
@@ -156,7 +156,7 @@ and a slide-in menu on phones.
   where it was.
 - **Search is optimistic and debounced** (220 ms overlay, 350 ms file browser),
   keyboard-first, with a full-screen overlay on mobile.
-- **Grid ⇄ list is a preference**, not a different page; both views share
+- **Grid <-> list is a preference**, not a different page; both views share
   selection, context menus and drag-to-folder.
 - **Toasts are transient** (auto-dismiss), while destructive actions require an
   explicit confirm modal.
@@ -178,10 +178,10 @@ the display face, and a single primary action.
   if nothing handles the scheme the page suggests the browser or the releases
   page instead.
 - **Open in VLC** uses `vlc://` on mobile; on desktop it copies the direct
-  stream link and explains *Media → Open Network Stream*.
+  stream link and explains *Media -> Open Network Stream*.
 - The footer offers **copy invite link** (the watch page) and **copy direct
   link** (the raw stream), and states that the owner can revoke access.
-- No library navigation, no auth, no account chrome — the hash is the key.
+- No library navigation, no auth, no account chrome -- the hash is the key.
 
 ---
 

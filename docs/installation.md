@@ -103,10 +103,11 @@ What gets created under `backend/`:
 | `data/vcache/` | disk cache (`DISK_CACHE_DIR`, default `./data/vcache`) |
 | `session/*.session` | Telegram session files -- never commit these |
 
-Windows note: if `uvloop` is unavailable, run `python run_nouvloop.py`
-instead. It hardcodes port **7680**. Without a `.env`, the manual default
-port is 24696, so set `SERVER_PORT=7680` in `backend/.env` to use the
-standard port.
+Windows note: just use `python run.py` -- `uvloop` is excluded/unavailable
+on Windows and `run.py` already falls back to the default event loop.
+`run_nouvloop.py` is a Linux-only fallback (it loads `libc.so.6` unguarded
+and crashes on Windows) and hardcodes port **7680**, so do not use it on
+Windows. Set `SERVER_PORT=7680` in `backend/.env` to use the standard port.
 
 Stop the server with Ctrl+C. To run it in the background on Linux, use your
 usual service manager (systemd, pm2, etc.) running `python run.py` from
