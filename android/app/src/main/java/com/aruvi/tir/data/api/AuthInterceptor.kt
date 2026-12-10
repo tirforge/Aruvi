@@ -1,7 +1,9 @@
 package com.aruvi.tir.data.api
 
 import com.aruvi.tir.data.repository.AuthRepository
+import com.aruvi.tir.data.repository.SettingsRepository
 import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
 import javax.inject.Inject
@@ -9,14 +11,38 @@ import javax.inject.Singleton
 
 /**
  * OkHttp Interceptor that adds JWT authentication header to requests.
+ *
+ * The bearer token is attached ONLY when the request targets the
+ * configured server origin (scheme/host/port). Deep-link player URLs
+ * derive their host from the (attacker-controllable) `server=` query
+ * param; today DynamicBaseUrlInterceptor rewrites every request to
+ * the configured server before this runs, but the token must never
+ * depend on interceptor ordering — a foreign host gets no header and
+ * no refresh-retry.
  */
 @Singleton
 class AuthInterceptor @Inject constructor(
-    private val authRepository: dagger.Lazy<AuthRepository>
+    private val authRepository: dagger.Lazy<AuthRepository>,
+    private val settingsRepository: dagger.Lazy<SettingsRepository>
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
+
+        val settings = settingsRepository.get()
+        val configured = (
+            if (settings.isServerUrlPrimed()) settings.peekServerUrl()
+            else runBlocking { settings.getServerUrl() }
+            ).toHttpUrlOrNull()
+        val url = originalRequest.url
+        if (
+            configured == null ||
+            url.scheme != configured.scheme ||
+            url.host != configured.host ||
+            url.port != configured.port
+        ) {
+            return chain.proceed(originalRequest)
+        }
 
         // Skip auth for login endpoints
         val path = originalRequest.url.encodedPath

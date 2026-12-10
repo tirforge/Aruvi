@@ -25,7 +25,27 @@ object DeepLinks {
             ?.trim()
             ?.trimEnd('/')
             ?: return null
-        if (!server.startsWith("https://") && !server.startsWith("http://")) return null
+        // Plain HTTP only for loopback/LAN dev servers — a crafted link
+        // must not downgrade the stream (or the player requests that
+        // follow it) to a MITM-able cleartext origin.
+        val serverUri = runCatching { android.net.Uri.parse(server) }.getOrNull() ?: return null
+        val host = serverUri.host ?: return null
+        val isLocal = host == "localhost" ||
+            host == "127.0.0.1" ||
+            host == "::1" ||
+            host.startsWith("10.") ||
+            host.startsWith("192.168.") ||
+            host.startsWith("172.16.") || host.startsWith("172.17.") ||
+            host.startsWith("172.18.") || host.startsWith("172.19.") ||
+            host.startsWith("172.2") || host.startsWith("172.30.") ||
+            host.startsWith("172.31.")
+        if (serverUri.scheme == "https") {
+            // ok
+        } else if (serverUri.scheme == "http" && isLocal) {
+            // ok (dev/LAN)
+        } else {
+            return null
+        }
 
         return "$server/api/stream/s/$hash"
     }

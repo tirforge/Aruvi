@@ -40,7 +40,13 @@ object NetworkModule {
         // - Longer read timeout for large files
         // - Auth interceptor for automatic token handling
         val downloadLogging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.HEADERS
+            // Same gate as the main client: no header logging in release
+            // (logcat persists request URLs for the process lifetime).
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.HEADERS
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
             redactHeader("Authorization")
         }
         val downloadClient = OkHttpClient.Builder()
