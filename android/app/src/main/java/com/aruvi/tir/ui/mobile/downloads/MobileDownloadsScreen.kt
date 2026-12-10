@@ -381,10 +381,22 @@ private fun showInFileManager(context: Context, item: DownloadItem) {
     }
     fun viewIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, dirMime)
+        // DEFAULT is what implicit filters require; without it
+        // resolveActivity(matchDefaultOnly) returns null for every
+        // scoped/generic candidate and only the toast fallback remained
+        // (bug found on device: folder tap showed "Saved in ..." instead
+        // of opening the file manager).
+        addCategory(Intent.CATEGORY_DEFAULT)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     val candidates = mutableListOf<Intent>()
-    // Samsung My Files (explicit component: opens directly, no chooser).
+    // AOSP/Google Files first: exported FilesActivity + DocumentsContract
+    // tree URI opens the folder directly (verified on device) — no
+    // chooser, no file:// exposure, works on Samsung and stock alike.
+    for (pkg in listOf("com.google.android.documentsui", "com.android.documentsui")) {
+        if (treeUri != null) candidates += viewIntent(treeUri).setPackage(pkg)
+    }
+    // Samsung My Files (explicit component).
     candidates += viewIntent(fileUri).apply {
         component = ComponentName(
             "com.sec.android.app.myfiles",
@@ -399,9 +411,7 @@ private fun showInFileManager(context: Context, item: DownloadItem) {
             )
         }
     }
-    // AOSP/Google Files, scoped (no chooser where supported).
     for (pkg in listOf("com.google.android.documentsui", "com.android.documentsui")) {
-        if (treeUri != null) candidates += viewIntent(treeUri).setPackage(pkg)
         candidates += viewIntent(fileUri).setPackage(pkg)
     }
     // Generic handlers (system chooser if several file managers exist).
@@ -411,12 +421,19 @@ private fun showInFileManager(context: Context, item: DownloadItem) {
     val pm = context.packageManager
     for (intent in candidates) {
         try {
-            if (pm.resolveActivity(intent, 0) != null) {
+            val resolved = pm.resolveActivity(
+                intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+            )
+            android.util.Log.d(
+                "Downloads", "showInFileManager try pkg=${intent.`package`} " +
+                    "cmp=${intent.component} data=${intent.data} -> ${resolved?.activityInfo?.name}"
+            )
+            if (resolved != null) {
                 context.startActivity(intent)
                 return
             }
-        } catch (_: Throwable) {
-            // ActivityNotFound / FileUriExposed / Security: next candidate.
+        } catch (t: Throwable) {
+            android.util.Log.w("Downloads", "showInFileManager candidate failed", t)
         }
     }
     Toast.makeText(
