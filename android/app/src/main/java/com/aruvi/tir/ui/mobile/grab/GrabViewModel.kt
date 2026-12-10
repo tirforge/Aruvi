@@ -111,7 +111,10 @@ fun search() {
         _state.value = _state.value.copy(grabbingIdx = idx, grabResult = null)
         grabJob = viewModelScope.launch {
             try {
-                val resp = api.grabSelect(GrabSelectRequest(
+                // One automatic retry on transient 502s: the grab bot's menu
+                // navigation races (stale menu message, page re-render) are
+                // common and a fresh attempt usually succeeds immediately.
+                var resp = api.grabSelect(GrabSelectRequest(
                     query = resultsQuery.ifBlank { _state.value.query },
                     row = item.row,
                     col = item.col,
@@ -120,6 +123,18 @@ fun search() {
                     depth = item.depth,
                     groupUsername = item.groupUsername,
                 ))
+                if (resp.code() == 502 || resp.code() == 503) {
+                    kotlinx.coroutines.delay(2500)
+                    resp = api.grabSelect(GrabSelectRequest(
+                        query = resultsQuery.ifBlank { _state.value.query },
+                        row = item.row,
+                        col = item.col,
+                        msgId = item.msgId,
+                        fileName = item.fileName,
+                        depth = item.depth,
+                        groupUsername = item.groupUsername,
+                    ))
+                }
                 if (resp.isSuccessful) {
                     val body = resp.body()
                     if (body != null) {
