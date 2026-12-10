@@ -290,46 +290,11 @@ on Android 10/11) to discover Cast devices.
 
 ## What's new
 
-### On main (post-v4.0.0, unreleased)
-
-- **Slim web player:** movi-player ships as a slim build (separate
-  `movi.wasm`, ~60% less JS to parse) for faster first frame in the browser
-- **Web hardening:** CSP allowlist for the player font, immutable caching
-  for hashed assets, `HEAD` support on the SPA shell, bot deep-links accept
-  the new 8-character login codes
-- **Bot profiles:** stored Telegram profile names refresh on interaction
-  (no more stale `@Unknown` placeholder)
-
-### v4.0.0
-
-- **Downloads crash fixed:** completing a download no longer crashes the
-  app (stable item layout), and downloads now persist across restarts --
-  completed files stay listed, interrupted ones resume as Paused
-- **Downloads tab:** tap a completed card to play it in-app; the folder
-  button opens your file manager at the file's location
-- **Security hardening:** single-use web-login tickets, 8-character login
-  codes, rate-limited debug endpoints, CSP/diag endpoints off by default,
-  refresh-token limits, 24h access tokens, SSRF guard on subtitle
-  downloads, `SERVER_HOST` honoured behind tunnels
-- **Four APKs:** demo editions pre-pointed at the public demo server,
-  self-host editions for your own server (below)
-
-[Full v4.0.0 release notes](https://github.com/tirforge/Aruvi/releases/tag/v4.0.0)
-
-#### APK editions (v4.0.0)
-
-| File | For | Default server |
-|---|---|---|
-| `demo-apk-mobile.apk`, `demo-apk-tv.apk` | Trying the public demo instantly | `https://movie.aaruvi.space` |
-| `aruvi-mobile.apk`, `aruvi-tv.apk` | Your own self-hosted server | Set at build time via the `ARUVI_SERVER_URL` env var; shipped builds fall back to `http://localhost:7680` — change it any time in-app under **Server Settings** |
-
-Demo builds install side-by-side with self-host builds (separate package
-id, labelled "Aruvi Demo"); self-host builds update in place over v3.0.1.
-
-### v3.0.1
-
-Public branded watch pages, TV UI refresh, Material 3 color corrections,
-18 GB disk cache with warm-on-add. [Full release notes](https://github.com/tirforge/Aruvi/releases/tag/v3.0.1)
+Full release history — unreleased changes on `main`, v4.0.0, and earlier —
+lives in [CHANGELOG.md](CHANGELOG.md). Current `main` highlights: slim
+movi-player web build, mobile-first responsive web redesign, and web
+hardening (CSP font allowlist, immutable hashed assets, `HEAD` on the SPA
+shell).
 
 ## Security & privacy
 
