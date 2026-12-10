@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.tv.foundation.PivotOffsets
 import androidx.tv.foundation.lazy.grid.TvGridCells
 import androidx.tv.foundation.lazy.grid.TvLazyVerticalGrid
 import androidx.tv.foundation.lazy.grid.items
@@ -72,13 +73,24 @@ fun FolderScreen(
                         onBackClick = onBackClick
                     )
 
-                    // Content grid
-                    TvLazyVerticalGrid(
-                        columns = TvGridCells.Adaptive(200.dp),
+                    // Content grid — or the empty state. The grid fills the
+                    // remaining height, so the empty state must NOT also be
+                    // in this Column after it (it got ~0 height / off-screen).
+                    if (uiState.subfolders.isEmpty() && uiState.files.isEmpty()) {
+                        EmptyState(
+                            title = "This folder is empty",
+                            subtitle = "No files or subfolders here"
+                        )
+                    } else {
+                        TvLazyVerticalGrid(
+                            columns = TvGridCells.Adaptive(220.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .focusRequester(focusRequester),
                         contentPadding = PaddingValues(48.dp),
+                        // No pivot pull: grid scrolls only when the focused
+                        // card would leave the viewport (see HomeScreen).
+                        pivotOffsets = PivotOffsets(0.03f, 0.03f),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -99,14 +111,7 @@ fun FolderScreen(
                                 onClick = { onFileClick(file.id) }
                             )
                         }
-                    }
-
-                    // Empty state
-                    if (uiState.subfolders.isEmpty() && uiState.files.isEmpty()) {
-                        EmptyState(
-                            title = "This folder is empty",
-                            subtitle = "No files or subfolders here"
-                        )
+                        }
                     }
                 }
             }

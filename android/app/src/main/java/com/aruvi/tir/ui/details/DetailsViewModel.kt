@@ -13,6 +13,7 @@ import com.aruvi.tir.data.model.WatchProgress
 import com.aruvi.tir.data.repository.FilesRepository
 import com.aruvi.tir.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.aruvi.tir.download.DownloadStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,7 @@ data class DetailsUiState(
  */
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle,
     private val filesRepository: FilesRepository,
     private val settingsRepository: SettingsRepository,
@@ -121,16 +123,58 @@ class DetailsViewModel @Inject constructor(
      */
     private fun checkLocalFile(fileName: String) {
         viewModelScope.launch {
-            val localFile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // Legacy public-Downloads path (API < 29 / direct file access),
+            // then MediaStore.Downloads on scoped storage — where
+            // FileDownloader actually writes on API 29+. Mirrors
+            // PlayerViewModel.findLocalDownloadUri so a revisit still finds
+            // the offline copy instead of offering a re-download.
+            val localPath = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val downloadsDir = Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_DOWNLOADS
                 )
-                File(downloadsDir, fileName).takeIf { it.exists() && it.length() > 0 }
+                val legacy = File(downloadsDir, fileName)
+                if (legacy.exists() && legacy.length() > 0) {
+                    legacy.absolutePath
+                } else if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    var found: String? = null
+                    try {
+                        context.contentResolver.query(
+                            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            arrayOf(
+                                android.provider.MediaStore.Downloads._ID,
+                                android.provider.MediaStore.Downloads.IS_PENDING
+                            ),
+                            "${android.provider.MediaStore.Downloads.DISPLAY_NAME} = ?",
+                            arrayOf(fileName),
+                            null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val id = cursor.getLong(
+                                    cursor.getColumnIndexOrThrow(android.provider.MediaStore.Downloads._ID)
+                                )
+                                val isPending = cursor.getInt(
+                                    cursor.getColumnIndexOrThrow(android.provider.MediaStore.Downloads.IS_PENDING)
+                                ) == 1
+                                if (!isPending) {
+                                    found = android.net.Uri.withAppendedPath(
+                                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                                        id.toString()
+                                    ).toString()
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        // No permission/provider: fall through to streaming.
+                    }
+                    found
+                } else {
+                    null
+                }
             }
-            if (localFile != null) {
+            if (localPath != null) {
                 _uiState.value = _uiState.value.copy(
                     isFileLocal = true,
-                    localFilePath = localFile.absolutePath,
+                    localFilePath = localPath,
                     downloadStatus = DownloadManager.STATUS_SUCCESSFUL
                 )
             }
@@ -173,6 +217,10 @@ class DetailsViewModel @Inject constructor(
      */
     fun deleteLocalFile(context: Context) {
         val path = _uiState.value.localFilePath ?: return
+        // Stop the download collector first: otherwise a later tasks-flow
+        // emission can resurrect the just-deleted file as "Downloaded".
+        downloadJob?.cancel()
+        downloadJob = null
         val file = File(path)
 
         viewModelScope.launch {
@@ -224,6 +272,16 @@ class DetailsViewModel @Inject constructor(
         val file = _uiState.value.file ?: return
         val serverUrl = _uiState.value.serverUrl
         if (serverUrl.isBlank()) return
+
+        // Paused download: the button resumes it (the collector below is
+        // still subscribed and will report the resumed progress).
+        if (_uiState.value.downloadStatus == DownloadManager.STATUS_PAUSED) {
+            val pausedId = _uiState.value.downloadId
+            if (pausedId != null) {
+                fileDownloader.resume(pausedId)
+                return
+            }
+        }
 
         // Prevent multiple downloads
         if (_uiState.value.downloadStarted) return

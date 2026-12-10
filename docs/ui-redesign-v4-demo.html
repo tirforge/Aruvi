@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aruvi TV — UI Redesign v4 Demo</title>
+<style>
+  :root{
+    --bg:#0B0E13; --surface:#12161F; --card:#171C26; --card-focus:#252D3D;
+    --primary:#2979FF; --primary-light:#82B1FF; --secondary:#00E5FF;
+    --text:#F0F0F0; --text-dim:#A8B2C1; --track:#1E2532; --radius:12px;
+    --ease:cubic-bezier(.2,.8,.2,1); /* smooth-out, NO bounce — this is the shake fix */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#05070A;color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;padding:24px}
+  h1{font-size:20px;font-weight:700}
+  .sub{color:var(--text-dim);font-size:13px;margin:6px 0 14px}
+  .sub b{color:var(--primary-light)}
+  .keys{font-size:12px;color:var(--text-dim);margin-bottom:14px}
+  kbd{background:#1CE0;padding:2px 8px;border:1px solid #2A3348;border-radius:6px;color:var(--text);font-family:inherit}
+
+  /* 16:9 TV frame */
+  .tv{position:relative;width:min(1280px,100%);aspect-ratio:16/9;margin:0 auto;border-radius:18px;overflow:hidden;
+      background:linear-gradient(180deg,var(--bg),var(--surface) 55%,var(--bg));box-shadow:0 24px 80px #000C}
+  .glow{position:absolute;inset:0 0 auto 0;height:34%;background:linear-gradient(180deg,#2979FF1A,transparent);pointer-events:none}
+  .tint{position:absolute;inset:0;opacity:.16;pointer-events:none;background-size:cover;background-position:center}
+
+  .screen{position:absolute;inset:0;padding:26px 48px 34px;display:none;flex-direction:column}
+  .screen.active{display:flex}
+
+  /* top bar */
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:44px;height:44px;border-radius:14px;background:#2979FF26;display:grid;place-items:center;font-weight:800;color:var(--primary-light);font-size:20px}
+  .brand .name{font-size:22px;font-weight:700;letter-spacing:-.5px}
+  .brand .tag{font-size:11px;color:var(--text-dim);letter-spacing:.5px}
+  .nav{display:flex;gap:10px}
+  .pill{border-radius:999px;padding:10px 18px;background:#FFFFFF0D;color:var(--text-dim);font-size:13px;font-weight:500;
+        border:2px solid transparent;display:flex;align-items:center;gap:8px}
+  .pill .ic{font-size:15px;line-height:1}
+
+  /* section header */
+  .sec-head{display:flex;align-items:center;gap:12px;margin:14px 0 10px}
+  .sec-head .bar{width:4px;height:28px;border-radius:2px;background:var(--primary)}
+  .sec-head .ic{color:var(--primary);font-size:16px;opacity:.85}
+  .sec-head .title{font-size:18px;font-weight:600}
+  .sec-head .count{background:#FFFFFF0F;color:var(--text-dim);font-size:11px;border-radius:999px;padding:3px 10px}
+
+  /* focusable cards — THE FIX: scale via transform only (graphicsLayer),
+     180ms smooth-out, 2px solid border, NO full-card gradient wash, NO
+     bouncy spring, NO conditional shadow insert. z-index lifts focused card. */
+  .focusable{transition:transform .18s var(--ease),border-color .18s var(--ease),background .18s var(--ease);
+             border:2px solid transparent;border-radius:var(--radius);cursor:pointer;position:relative}
+  .focusable.focused{transform:scale(1.06);border-color:var(--primary);z-index:5;background:var(--card-focus)}
+  .focusable.focused.large{transform:scale(1.04)}
+
+  .row{display:flex;gap:20px;overflow:hidden;padding:10px 4px;margin:-10px -4px}
+  .card{flex:0 0 auto;width:220px;height:180px;background:var(--card);overflow:hidden}
+  .card.large{width:320px;height:220px;border-radius:16px}
+  .card .art{height:62%;background-size:cover;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px}
+  .card.large .art{height:100%}
+  .badge{background:#000A;border-radius:999px;font-size:11px;padding:4px 8px;color:#fff}
+  .info{padding:10px 12px;background:linear-gradient(180deg,transparent,#000C);margin-top:-34px;position:relative}
+  .card.large .info{margin-top:-86px}
+  .info .t{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .info .m{display:flex;justify-content:space-between;color:var(--text-dim);font-size:12px;margin-top:4px}
+  .prog{height:3px;background:var(--track);border-radius:2px;margin-top:8px;overflow:hidden}
+  .prog i{display:block;height:100%;background:var(--primary)}
+  .card.large .prog{height:4px}
+
+  .folder{flex:0 0 auto;width:180px;height:120px;background:var(--card);display:flex;flex-direction:column;
+          align-items:center;justify-content:center;gap:8px}
+  .folder .fic{font-size:34px;color:var(--text-dim)}
+  .focusable.focused .fic{color:var(--secondary)}
+  .folder .t{font-size:14px}.folder .c{font-size:12px;color:var(--text-dim)}
+
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:20px;padding:10px 4px;margin:-10px -4px}
+  .grid .card{width:auto}
+
+  /* headers on sub-screens */
+  .head{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+  .backbtn{width:48px;height:48px;border-radius:14px;background:#FFFFFF0D;display:grid;place-items:center;font-size:20px;flex:0 0 auto}
+  .head h2{font-size:24px;font-weight:700}
+  .head .crumb{color:var(--text-dim);font-size:14px}
+
+  /* search */
+  .searchfield{flex:1;display:flex;align-items:center;gap:12px;background:#FFFFFF0A;border:2px solid #2A3348;border-radius:16px;padding:14px 20px;color:var(--text-dim);font-size:16px}
+  .searchfield.focused{border-color:var(--primary)}
+
+  /* details */
+  .details{display:flex;gap:48px;flex:1;min-height:0}
+  .det-left{flex:.6;display:flex;flex-direction:column;justify-content:center;gap:20px}
+  .det-left h2{font-size:40px;font-weight:700;line-height:1.15}
+  .chips{display:flex;gap:12px;flex-wrap:wrap}
+  .chip{background:#FFFFFF0F;border:1px solid #FFFFFF14;border-radius:12px;padding:10px 14px;display:flex;gap:8px;align-items:center}
+  .chip small{display:block;color:var(--text-dim);font-size:10px}
+  .chip b{font-size:14px}
+  .chip.accent{border-color:#2979FF55}.chip.accent b{color:var(--primary-light)}
+  .actions{display:flex;gap:16px}
+  .btn{border-radius:18px;padding:17px 32px;font-size:15px;font-weight:600;display:flex;gap:10px;align-items:center;background:transparent;color:var(--text)}
+  .btn.primary{background:var(--primary);color:#fff}
+  .btn.focused{background:var(--primary);color:#fff;border-color:var(--primary-light)}
+  .btn:not(.primary).focused{background:var(--card-focus)}
+  .det-right{flex:.4;display:flex;flex-direction:column;justify-content:center;align-items:center}
+  .poster{width:92%;aspect-ratio:16/9;border-radius:20px;overflow:hidden}
+  .poster .art{width:100%;height:100%;background-size:cover}
+  .det-prog{width:92%;height:6px;border-radius:3px;background:var(--track);margin-top:14px;overflow:hidden}
+  .det-prog i{display:block;height:100%;background:var(--primary)}
+  .det-prog-lab{color:var(--text-dim);font-size:12px;margin-top:6px}
+
+  /* settings */
+  .set-card{background:var(--surface);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:14px;margin-bottom:20px}
+  .set-title{color:var(--primary);font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+  .set-row{display:flex;justify-content:space-between;align-items:center;border:2px solid #FFFFFF24;border-radius:16px;padding:14px 20px}
+  .set-row.focused{background:var(--card-focus)}
+  .switch{width:52px;height:30px;border-radius:999px;background:var(--track);position:relative;flex:0 0 auto}
+  .switch i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .18s var(--ease)}
+  .switch.on{background:var(--primary)}.switch.on i{left:25px}
+  .set-row .st{font-size:15px}.set-row .sd{font-size:12px;color:var(--text-dim)}
+
+  /* player */
+  .player-screen{padding:0;background:#000}
+  .p-grad{position:absolute;inset:0;background:linear-gradient(180deg,#000000BF,transparent 30%,transparent 62%,#000000D9);pointer-events:none}
+  .p-top{position:absolute;top:0;left:0;right:0;padding:24px 32px;display:flex;justify-content:space-between;align-items:center}
+  .p-title{font-size:22px;font-weight:600}
+  .p-res{background:#FFFFFF14;border-radius:999px;padding:6px 14px;font-size:13px;color:var(--primary-light);border:1px solid #FFFFFF1F}
+  .p-center{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+  .p-play{width:92px;height:92px;border-radius:50%;background:#000B;border:2px solid #FFFFFF30;display:grid;place-items:center;font-size:36px;color:#fff}
+  .p-seek-ind{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);background:#000B;border-radius:20px;
+              padding:20px 36px;font-size:32px;font-weight:700;display:none;align-items:center;gap:12px}
+  .p-seek-ind.show{display:flex}
+  .p-bottom{position:absolute;left:0;right:0;bottom:0;padding:18px 48px 26px}
+  .seekbar{border:2px solid transparent;border-radius:10px;padding:8px 4px}
+  .seekbar.focused{border-color:#82B1FFCC}
+  .seek-track{position:relative;height:8px;border-radius:4px;background:var(--track)}
+  .seek-buf{position:absolute;left:0;top:0;bottom:0;width:72%;background:#2979FF40;border-radius:4px}
+  .seek-fill{position:absolute;left:0;top:0;bottom:0;width:38%;background:var(--primary);border-radius:4px}
+  .seek-thumb{position:absolute;top:50%;left:38%;width:22px;height:22px;border-radius:50%;background:var(--primary);transform:translate(-50%,-50%)}
+  .p-times{display:flex;justify-content:space-between;color:#fff9;font-size:13px;margin:8px 2px 14px}
+  .p-controls{display:flex;justify-content:center;align-items:center;gap:14px}
+  .pbtn{width:64px;height:56px;border-radius:18px;display:grid;place-items:center;font-size:22px;color:#fff;background:transparent}
+  .pbtn.main{width:84px;height:64px;background:#FFFFFF14}
+  .pbtn.focused{background:var(--primary)}
+
+  .tabs{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+  .tabs button{background:#141A26;color:var(--text-dim);border:1px solid #2A3348;border-radius:999px;padding:8px 16px;font-size:13px;cursor:pointer}
+  .tabs button.on{color:#fff;border-color:var(--primary);background:#2979FF26}
+  .note{max-width:1280px;margin:14px auto 0;color:var(--text-dim);font-size:13px;line-height:1.6}
+  .note b{color:var(--text)}
+
+  /* ── View Transitions (skill: hierarchical = directional, lateral = fade,
+        shared poster morph). Fallbacks below for unsupported browsers. ── */
+  ::view-transition-old(screen){animation:vt-out .28s var(--ease) both}
+  ::view-transition-new(screen){animation:vt-in .28s var(--ease) both}
+  ::view-transition-old(screen).nav-back{animation-name:vt-out-back}
+  ::view-transition-new(screen).nav-back{animation-name:vt-in-back}
+  ::view-transition-group(poster){animation-duration:.4s}
+  @keyframes vt-in{from{opacity:0;transform:translateX(48px)}}
+  @keyframes vt-out{to{opacity:0;transform:translateX(-48px)}}
+  @keyframes vt-in-back{from{opacity:0;transform:translateX(-48px)}}
+  @keyframes vt-out-back{to{opacity:0;transform:translateX(48px)}}
+  .screen.enter-forward{animation:vt-in .28s var(--ease) both}
+  .screen.enter-back{animation:vt-in-back .28s var(--ease) both}
+  .screen.exit-forward{animation:vt-out .28s var(--ease) both}
+  .screen.exit-back{animation:vt-out-back .28s var(--ease) both}
+
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+  }
+</style>
+</head>
+<body>
+<h1>Aruvi TV — UI Redesign v4 (demo)</h1>
+<p class="sub">TV-only redesign. Fixes vs v3.0.1: <b>no bouncy spring</b> (no row shake), <b>no blue gradient wash over thumbnails</b> (real 2px border), focused card lifts <b>above</b> neighbours, neutral shadows only.</p>
+<p class="keys">Navigate: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> &nbsp; Select: <kbd>Enter</kbd> &nbsp; Back: <kbd>Esc</kbd> &nbsp; Sound: <kbd>M</kbd> <button id="sound-toggle" style="background:#141A26;color:#fff;border:1px solid #2A3348;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:12px">🔊 Sound on</button> <span style="color:#A8B2C1">(focus tick + select click, synthesized — same role as TvSound in the APK)</span></p>
+
+<div class="tv" id="tv">
+  <div class="glow"></div>
+
+  <!-- HOME -->
+  <section class="screen active" data-screen="home">
+    <div class="topbar">
+      <div class="brand"><div class="logo">A</div><div><div class="name">Aruvi</div><div class="tag">Stream your files</div></div></div>
+      <div class="nav">
+        <div class="pill focusable" data-goto="search"><span class="ic">⌕</span>Search</div>
+        <div class="pill focusable" data-goto="grab"><span class="ic">▦</span>Movies</div>
+        <div class="pill focusable" data-goto="settings"><span class="ic">⚙</span>Settings</div>
+      </div>
+    </div>
+
+    <div class="sec-head"><div class="bar"></div><span class="ic">▶</span><span class="title">Continue Watching</span><span class="count">3 in progress</span></div>
+    <div class="row" id="row-continue"></div>
+
+    <div class="sec-head"><div class="bar"></div><span class="ic">◷</span><span class="title">Recently Added</span><span class="count">Latest uploads</span></div>
+    <div class="row" id="row-recent"></div>
+
+    <div class="sec-head"><div class="bar"></div><span class="ic">▤</span><span class="title">Your Library</span><span class="count">4 folders</span></div>
+    <div class="row" id="row-folders"></div>
+  </section>
+
+  <!-- FOLDER -->
+  <section class="screen" data-screen="folder">
+    <div class="head"><div class="backbtn focusable" data-back>←</div><span style="font-size:26px">▤</span><h2>Movies</h2><span class="crumb">/ Tamil · 2026</span></div>
+    <div class="grid" id="folder-grid"></div>
+  </section>
+
+  <!-- SEARCH -->
+  <section class="screen" data-screen="search">
+    <div class="head">
+      <div class="backbtn focusable" data-back>←</div>
+      <div class="searchfield focusable" id="searchfield">⌕ <span id="searchtext">Search files…</span></div>
+    </div>
+    <div class="grid" id="search-grid"></div>
+  </section>
+
+  <!-- DETAILS -->
+  <section class="screen" data-screen="details">
+    <div class="head" style="margin-bottom:0"><div class="backbtn focusable" data-back>←</div><span class="crumb" id="det-crumb">Home / Recently Added</span></div>
+    <div class="details">
+      <div class="det-left">
+        <h2 id="det-title">Jailer Returns</h2>
+        <div class="chips">
+          <div class="chip">💾<div><small>Size</small><b id="det-size">1.4 GB</b></div></div>
+          <div class="chip">⏱<div><small>Duration</small><b id="det-dur">2h 21m</b></div></div>
+          <div class="chip accent">HD<div><small>Quality</small><b id="det-res">1920×1080</b></div></div>
+          <div class="chip">▤<div><small>Type</small><b>MKV</b></div></div>
+        </div>
+        <div class="actions">
+          <div class="btn primary focusable" id="btn-play" data-goto="player">▶ <span id="btn-play-label">Resume · 62%</span></div>
+          <div class="btn focusable" id="btn-download">⭳ Download</div>
+        </div>
+      </div>
+      <div class="det-right">
+        <div class="poster"><div class="art" id="det-poster" style="background:linear-gradient(135deg,hsl(210 70% 38%),hsl(250 75% 22%) 60%,hsl(265 80% 16%))"></div></div>
+        <div class="det-prog"><i id="det-prog-fill" style="width:62%"></i></div>
+        <div class="det-prog-lab" id="det-prog-lab">62% watched</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="screen" data-screen="settings">
+    <div class="head"><div class="backbtn focusable" data-back>←</div><h2>Settings</h2></div>
+    <div class="set-card">
+      <div class="set-title">Playback</div>
+      <div class="set-row focusable"><div><div class="st">Player resize</div><div class="sd">Fit · Fill · Zoom — remembered across sessions</div></div><div class="switch on"><i></i></div></div>
+      <div class="set-row focusable"><div><div class="st">Focus sound</div><div class="sd">Click + navigate feedback</div></div><div class="switch on"><i></i></div></div>
+      <div class="set-row focusable"><div><div class="st">Reduce motion</div><div class="sd">No bounce, no wash — calm focus only</div></div><div class="switch"><i></i></div></div>
+    </div>
+    <div class="set-card">
+      <div class="set-title">Library</div>
+      <div class="set-row focusable"><div><div class="st">Server</div><div class="sd">movie.aaruvi.space</div></div><span class="crumb">›</span></div>
+    </div>
+  </section>
+
+  <!-- GRAB / MOVIES -->
+  <section class="screen" data-screen="grab">
+    <div class="head">
+      <div class="backbtn focusable" data-back>←</div>
+      <div class="searchfield focusable" id="grabfield">⬇ <span id="grabtext">Search movies to grab into your library…</span></div>
+    </div>
+    <div class="sec-head"><div class="bar"></div><span class="ic">▦</span><span class="title">Results</span><span class="count">Select a result to grab it</span></div>
+    <div class="grid" id="grab-grid"></div>
+  </section>
+
+  <!-- PLAYER -->
+  <section class="screen player-screen" data-screen="player">
+    <div class="p-grad"></div>
+    <div class="p-top"><div class="p-title" id="p-title">Now Playing</div><div class="p-res">1080p</div></div>
+    <div class="p-center"><div class="p-play">▶</div></div>
+    <div class="p-seek-ind" id="seek-ind">▶▶ +30s</div>
+    <div class="p-bottom">
+      <div class="seekbar focusable" id="seekbar">
+        <div class="seek-track"><div class="seek-buf"></div><div class="seek-fill" id="seek-fill"></div><div class="seek-thumb" id="seek-thumb"></div></div>
+      </div>
+      <div class="p-times"><span id="t-cur">52:14</span><span id="t-dur">2:21:00</span></div>
+      <div class="p-controls">
+        <div class="pbtn focusable" data-seek="-30">⏮</div>
+        <div class="pbtn main focusable" id="btn-playpause">⏸</div>
+        <div class="pbtn focusable" data-seek="30">⏭</div>
+        <div class="pbtn focusable" data-goto="settings">⚙</div>
+      </div>
+      <p style="text-align:center;color:#fff6;font-size:12px;margin-top:10px">← / → on the seek bar scrubs ±30s (player logic untouched in the app)</p>
+    </div>
+  </section>
+</div>
+
+<div class="tabs" id="tabs">
+  <button data-tab="home" class="on">Home</button><button data-tab="folder">Folder</button><button data-tab="search">Search</button>
+  <button data-tab="grab">Grab / Movies</button>
+  <button data-tab="details">Details</button><button data-tab="player">Player</button><button data-tab="settings">Settings</button>
+</div>
+
+<p class="note">
+  <b>What changed in the app (branch <code>feat/ui-redesign-v4</code>, TV flavor only):</b>
+  cards use a no-bounce spring at fixed motion scale via <code>graphicsLayer</code> (was <code>MediumBouncy</code> — overshoot made TvLazyRow re-scroll every frame = shake);
+  the full-card blue gradient “glow” overlay is gone, replaced by an always-present 2&nbsp;dp border (was inserted/removed on focus); blue spot shadows removed (neutral only);
+  focused card gets <code>zIndex</code> so it draws above neighbours instead of under them; home gets pill nav + count pills + static top glow; details buttons are 18&nbsp;dp pills; player seek bar is always-bordered, 8&nbsp;dp track.
+  Player/folder/search <b>logic, callbacks and all variable names are unchanged</b>; mobile flavor untouched.
+</p>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const HUES=[[210,265],[150,200],[20,60],[280,330],[330,20],[95,150],[45,90],[190,240]];
+const TITLES=["Jailer Returns","Midnight Signal","The Last Reel","Monsoon Hearts","Static","Karuppan","Neon District","Paper Moons","Echo Valley","Final Frame"];
+const SIZES=["1.4 GB","812 MB","2.1 GB","640 MB","1.8 GB","960 MB"];
+const grad=i=>{const[a,b]=HUES[i%HUES.length];return `linear-gradient(135deg,hsl(${a} 70% 38%),hsl(${(a+40)%360} 75% 22%) 60%,hsl(${b} 80% 16%))`};
+
+function card(i,{large=false,prog=0}={}){
+  const el=document.createElement("div");
+  el.className="card focusable"+(large?" large":""); el.dataset.title=TITLES[i%TITLES.length];
+  el.dataset.prog=prog; el.dataset.idx=i;
+  el.innerHTML=`<div class="art" style="background:${grad(i)}"><span class="badge">🎬</span></div>
+    <div class="info"><div class="t">${TITLES[i%TITLES.length]}</div>
+    <div class="m"><span>${SIZES[i%SIZES.length]}</span><span>2h ${10+i*3}m</span></div>
+    ${prog?`<div class="prog"><i style="width:${prog}%"></i></div>`:""}</div>`;
+  return el;
+}
+function folder(name,count){
+  const el=document.createElement("div"); el.className="folder focusable";
+  el.innerHTML=`<div class="fic">▤</div><div class="t">${name}</div><div class="c">${count} files</div>`;
+  el.dataset.folder=name; return el;
+}
+for(let i=0;i<3;i++) $("#row-continue").appendChild(card(i,{large:true,prog:[62,18,87][i]}));
+for(let i=3;i<8;i++) $("#row-recent").appendChild(card(i));
+[["Tamil Movies 2026",128],["English Series",64],["4K Remux",39],["Kids",52]].forEach(f=>$("#row-folders").appendChild(folder(f[0],f[1])));
+["Action","Drama","Comedy","Series Pack","Documentary"].forEach((n,i)=>$("#folder-grid").appendChild(folder(n,20+i*11)));
+for(let i=0;i<5;i++) $("#search-grid").appendChild(card(5+i,{prog:i==1?44:0}));
+for(let i=0;i<5;i++){ const c=card(2+i); c.querySelector(".badge").textContent="⬇ Grab"; $("#grab-grid").appendChild(c); }
+
+/* ── TvSound equivalent: synthesized focus tick + select click ── */
+let audioCtx=null, soundOn=true;
+function ac(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==="suspended") audioCtx.resume(); return audioCtx; }
+function blip(freq,dur=0.05,type="sine",gain=0.06){
+  if(!soundOn) return;
+  try{ const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime;
+    o.type=type; o.frequency.value=freq;
+    g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t+dur);
+  }catch(e){}
+}
+const sndFocus=()=>blip(880,0.045,"sine",0.035);
+const sndClick=()=>{ blip(660,0.06,"triangle",0.07); setTimeout(()=>blip(1320,0.08,"sine",0.05),55); };
+const sndBack =()=>blip(440,0.06,"sine",0.04);
+$("#sound-toggle").addEventListener("click",e=>{ soundOn=!soundOn; e.target.textContent=soundOn?"🔊 Sound on":"🔇 Sound off"; if(soundOn) sndClick(); });
+
+/* ── screen navigation: directional (hierarchical) + shared poster morph ── */
+let current="home", history=[], focusedEl=null, playing=true, seekPct=38;
+const screenOf=n=>$(`.screen[data-screen="${n}"]`);
+function focusables(scope){return $$(".focusable",scope).filter(e=>e.offsetParent!==null)}
+function setFocus(el){
+  const changed = focusedEl!==el;
+  $$(".focused").forEach(e=>e.classList.remove("focused"));
+  focusedEl=el||null;
+  if(el) el.classList.add("focused");
+  if(changed && el) sndFocus();
+}
+function firstFocusable(name){return focusables(screenOf(name))[0]}
+function go(name,dir="forward"){
+  if(name===current) return;
+  const from=screenOf(current), to=screenOf(name);
+  const swap=()=>{
+    from.classList.remove("active"); to.classList.add("active");
+    to.classList.remove("enter-forward","enter-back");
+    void to.offsetWidth; // restart animation (fallback path)
+    to.classList.add(dir==="back"?"enter-back":"enter-forward");
+    from.classList.remove("exit-forward","exit-back"); void from.offsetWidth;
+    from.classList.add(dir==="back"?"exit-back":"exit-forward");
+    $$(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===name));
+    current=name;
+    setTimeout(()=>{setFocus(firstFocusable(name)); if(name==="search") setFocus($("#searchfield"));},30);
+  };
+  // progressive enhancement: native view transitions w/ type, else CSS classes
+  if(document.startViewTransition && CSS.supports("selector(::view-transition-old(screen))")){
+    const t=document.startViewTransition(swap);
+    t.updateCallbackDone?.catch(()=>{});
+  } else swap();
+}
+function back(){
+  const prev=history.pop();
+  go(prev||"home","back");
+}
+function openCard(cardEl){
+  history.push(current);
+  const i=+cardEl.dataset.idx||0, prog=+cardEl.dataset.prog||0;
+  $("#det-title").textContent=cardEl.dataset.title||"—";
+  $("#det-poster").style.background=grad(i);
+  $("#det-poster").style.viewTransitionName="poster";
+  $("#det-size").textContent=SIZES[i%SIZES.length];
+  $("#btn-play-label").textContent=prog?`Resume · ${prog}%`:"Play";
+  $("#det-prog-fill").style.width=prog+"%";
+  $("#det-prog-lab").textContent=prog?`${prog}% watched`:"";
+  $("#p-title").textContent=cardEl.dataset.title||"Now Playing";
+  go("details","forward");
+}
+function activate(el){
+  if(!el) return;
+  if(el.hasAttribute("data-back")){ sndBack(); back(); return; }
+  sndClick(); // TvSound.click equivalent (back button uses the softer tick above)
+  if(el.id==="seekbar"){ pressSeek(30); return; }
+  if(el.dataset.seek){ pressSeek(+el.dataset.seek); return; }
+  if(el.id==="btn-playpause"){ playing=!playing; el.textContent=playing?"⏸":"▶"; return; }
+  if(el.classList.contains("switch")){ el.classList.toggle("on"); return; }
+  if(el.hasAttribute("data-back")){ back(); return; }
+  if(el.id==="btn-download"){ el.textContent="⭳ Downloading…"; setTimeout(()=>el.innerHTML="⭳ Download",1400); return; }
+  if(el.classList.contains("card")){
+    if(current==="grab"){
+      const b=el.querySelector(".badge"), done=b.textContent.includes("Grabbed");
+      b.textContent=done?"⬇ Grab":"✓ Grabbing…";
+      if(!done) setTimeout(()=>b.textContent="✓ Grabbed",900);
+      return;
+    }
+    openCard(el); return;
+  }
+  if(el.dataset.folder){ history.push(current); go("folder","forward"); return; }
+  if(el.dataset.goto){ if(el.dataset.goto==="player") history.push(current); go(el.dataset.goto,"forward"); }
+}
+let seekTimer=null;
+function pressSeek(d){
+  seekPct=Math.min(100,Math.max(0,seekPct+d*100/8460));
+  $("#seek-fill").style.width=seekPct+"%"; $("#seek-thumb").style.left=seekPct+"%";
+  const ind=$("#seek-ind"); ind.textContent=(d>0?"▶▶ +":"◀◀ ")+d+"s"; ind.classList.add("show");
+  ind.style.viewTransitionName="seek-ind";
+  clearTimeout(seekTimer); seekTimer=setTimeout(()=>ind.classList.remove("show"),900);
+}
+
+/* D-pad focus: nearest neighbour in pressed direction (geometric) */
+function move(dir){
+  const els=focusables(screenOf(current)); if(!els.length) return;
+  if(!focusedEl||!els.includes(focusedEl)){ setFocus(els[0]); return; }
+  if(current==="player"&&focusedEl.id==="seekbar"&&(dir==="left"||dir==="right")){ pressSeek(dir==="right"?30:-30); return; }
+  const r=focusedEl.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  let best=null,bestScore=1e18;
+  for(const e of els){
+    if(e===focusedEl) continue;
+    const q=e.getBoundingClientRect(), x=q.left+q.width/2, y=q.top+q.height/2, dx=x-cx, dy=y-cy;
+    const prim = dir==="right"&&dx>8 ? dx : dir==="left"&&dx<-8 ? -dx : dir==="down"&&dy>8 ? dy : dir==="up"&&dy<-8 ? -dy : -1;
+    if(prim<0) continue;
+    const perp = (dir==="left"||dir==="right")?Math.abs(dy):Math.abs(dx);
+    const score=prim+perp*3;
+    if(score<bestScore){bestScore=score;best=e;}
+  }
+  if(best) setFocus(best);
+}
+document.addEventListener("keydown",ev=>{
+  const k=ev.key;
+  if(k==="ArrowRight") move("right"); else if(k==="ArrowLeft") move("left");
+  else if(k==="ArrowDown") move("down"); else if(k==="ArrowUp") move("up");
+  else if(k==="Enter"||k===" ") { activate(focusedEl); }
+  else if(k==="Escape"||k==="Backspace"){ sndBack(); back(); }
+  else if(k==="m"||k==="M"){ soundOn=!soundOn; $("#sound-toggle").textContent=soundOn?"🔊 Sound on":"🔇 Sound off"; if(soundOn) sndClick(); }
+  else return;
+  ev.preventDefault();
+});
+$$(".focusable").forEach(el=>{
+  el.addEventListener("mouseenter",()=>{ if(screenOf(current).contains(el)) setFocus(el); });
+  el.addEventListener("click",()=>{ setFocus(el); activate(el); });
+});
+$$(".tabs button").forEach(b=>b.addEventListener("click",()=>{history=[];go(b.dataset.tab,"forward")}));
+const search=$("#searchfield");
+search?.addEventListener("click",()=>{ $("#searchtext").textContent="jailer"; });
+setFocus(firstFocusable("home"));
+/* deep link: ui-redesign-v4-demo.html#player (handy for screenshots) */
+const startScreen=location.hash.slice(1);
+if(startScreen && screenOf(startScreen) && startScreen!=="home"){ history=[]; go(startScreen,"forward"); }
+</script>
+</body>
+</html>

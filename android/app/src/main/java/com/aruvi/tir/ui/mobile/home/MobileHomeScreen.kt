@@ -29,11 +29,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.aruvi.tir.data.model.FileItem
@@ -49,7 +51,7 @@ fun MobileHomeScreen(
     onLogout: () -> Unit,
     onSearchClick: () -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Dialog States
     var showCreateFolderDialog by remember { mutableStateOf(false) }
@@ -163,7 +165,10 @@ fun MobileHomeScreen(
             }
 
             // 5. Folders List
-            items(uiState.folders, key = { it.id }) { folder ->
+            // Keys must be unique across the whole LazyColumn: folder and
+            // file ids come from separate tables/sequences, so a bare it.id
+            // collides (folder 5 + file 5) and crashes the list.
+            items(uiState.folders, key = { "folder_${it.id}" }) { folder ->
                 FolderCard(
                     folder = folder,
                     isSelected = uiState.selectedFolderIds.contains(folder.id),
@@ -182,7 +187,7 @@ fun MobileHomeScreen(
             }
 
             // 6. Files List
-            items(uiState.files, key = { it.id }) { file ->
+            items(uiState.files, key = { "file_${it.id}" }) { file ->
                 FileCard(
                     file = file,
                     serverUrl = uiState.serverUrl,
@@ -459,18 +464,16 @@ fun HomeHeader(
         }
     }
 
+    val headerStart = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+    val headerEnd = MaterialTheme.colorScheme.background
+    val headerBrush = remember(headerStart, headerEnd) {
+        Brush.verticalGradient(colors = listOf(headerStart, headerEnd))
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(180.dp)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
+            .background(headerBrush)
     ) {
         Column(
             modifier = Modifier
@@ -525,6 +528,17 @@ fun SectionHeader(title: String) {
 
 @Composable
 fun ContinueWatchingCard(file: FileItem, serverUrl: String, onClick: (Int) -> Unit) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val thumbnailRequest = remember(file.id, serverUrl, context, density) {
+        with(density) {
+            ImageRequest.Builder(context)
+                .data("$serverUrl/api/stream/${file.id}/thumbnail")
+                .size(280.dp.roundToPx(), 160.dp.roundToPx())
+                .crossfade(true)
+                .build()
+        }
+    }
     Card(
         modifier = Modifier
             .width(280.dp)
@@ -535,10 +549,7 @@ fun ContinueWatchingCard(file: FileItem, serverUrl: String, onClick: (Int) -> Un
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data("$serverUrl/api/stream/${file.id}/thumbnail")
-                    .crossfade(true)
-                    .build(),
+                model = thumbnailRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -559,9 +570,9 @@ fun ContinueWatchingCard(file: FileItem, serverUrl: String, onClick: (Int) -> Un
                 modifier = Modifier.align(Alignment.Center).size(48.dp)
             )
             
-            // Progress Bar (Fake for now or use real data)
+            // Real watch progress (was hardcoded to 50% for every file).
             LinearProgressIndicator(
-                progress = { 0.5f },
+                progress = { (file.progressPercent / 100f).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = Color.Transparent
@@ -581,6 +592,17 @@ fun ContinueWatchingCard(file: FileItem, serverUrl: String, onClick: (Int) -> Un
 
 @Composable
 fun RecentFileCard(file: FileItem, serverUrl: String, onClick: (Int) -> Unit) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val thumbnailRequest = remember(file.id, serverUrl, context, density) {
+        with(density) {
+            ImageRequest.Builder(context)
+                .data("$serverUrl/api/stream/${file.id}/thumbnail")
+                .size(140.dp.roundToPx(), 100.dp.roundToPx())
+                .crossfade(true)
+                .build()
+        }
+    }
     Column(
         modifier = Modifier.width(140.dp).clickable { onClick(file.id) }
     ) {
@@ -590,10 +612,7 @@ fun RecentFileCard(file: FileItem, serverUrl: String, onClick: (Int) -> Unit) {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
               AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data("$serverUrl/api/stream/${file.id}/thumbnail")
-                    .crossfade(true)
-                    .build(),
+                model = thumbnailRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -693,6 +712,23 @@ fun FileCard(
     onRevokePublic: (FileItem) -> Unit,
     onCopyDownload: (FileItem) -> Unit
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    // 48dp icon box: bound the decode instead of loading the full thumbnail
+    // (and rebuilding the ImageRequest on every recomposition).
+    val thumbnailRequest = remember(file.id, serverUrl, context, density) {
+        with(density) {
+            val px = 48.dp.roundToPx()
+            ImageRequest.Builder(context)
+                .data("$serverUrl/api/stream/${file.id}/thumbnail")
+                .size(px, px)
+                .crossfade(true)
+                .build()
+        }
+    }
+    val sizeText = remember(file.fileSize, context) {
+        Formatter.formatFileSize(context, file.fileSize)
+    }
      GlassmorphismSurface(
         modifier = Modifier
             .fillMaxWidth()
@@ -718,10 +754,7 @@ fun FileCard(
                     Icon(Icons.Default.CheckCircle, "Selected", tint = MaterialTheme.colorScheme.primary)
                 } else {
                     AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data("$serverUrl/api/stream/${file.id}/thumbnail")
-                            .crossfade(true)
-                            .build(),
+                        model = thumbnailRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
@@ -740,7 +773,7 @@ fun FileCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = Formatter.formatFileSize(LocalContext.current, file.fileSize),
+                    text = sizeText,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )

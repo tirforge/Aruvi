@@ -23,7 +23,13 @@ settings = get_settings()
 
 
 async def _fetch_top_level_folders(user_id: int) -> list:
-    """Top-level folders with file counts, on its own session (safe for gather)."""
+    """Top-level folders with SUBTREE file counts, on its own session.
+
+    Counts roll up over subfolders (same rule as /folders): a root folder
+    whose files all live in subfolders must not report "0 files" on TV home.
+    """
+    from .folders import _subtree_counts
+
     async with async_session() as session:
         file_count_subq = (
             select(func.count(File.id))
@@ -33,19 +39,21 @@ async def _fetch_top_level_folders(user_id: int) -> list:
         )
         folders_query = (
             select(Folder, file_count_subq.label("file_count"))
-            .where(Folder.user_id == user_id, Folder.parent_id.is_(None))
+            .where(Folder.user_id == user_id)
             .order_by(Folder.name)
         )
         result = await session.execute(folders_query)
         rows = result.all()
+        totals = _subtree_counts(rows)
         return [
             {
                 "id": f.id,
                 "name": f.name,
                 "parent_id": f.parent_id,
-                "file_count": fc,
+                "file_count": totals.get(f.id, fc),
             }
             for f, fc in rows
+            if f.parent_id is None
         ]
 
 

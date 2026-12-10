@@ -1,8 +1,8 @@
 package com.aruvi.tir.ui.components
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -20,24 +20,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.aruvi.tir.data.model.Folder
+import com.aruvi.tir.ui.animation.animateFocusFloatAsState
 import com.aruvi.tir.ui.theme.*
 
 /**
  * TV-optimized folder card with gradient background and animated icon.
  *
- * Matches the TelePlay TV UI: a spring-scaled [androidx.tv.material3.Card]
- * with a soft shadow and gradient focus border on a 12dp rounded shape.
+ * Matches the TelePlay TV UI layout, with the same stability fixes as
+ * MediaCard: no-bounce spring via graphicsLayer, an always-present 2dp
+ * border (transparent when unfocused), and zIndex so the focused card
+ * draws above neighbours.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -48,14 +53,7 @@ fun FolderCard(
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.08f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "folderCardScale"
-    )
+    // Focus scale/border driven by the tv Card (single system, see MediaCard).
 
     Card(
         onClick = {
@@ -65,30 +63,22 @@ fun FolderCard(
         modifier = modifier
             .width(180.dp)
             .height(120.dp)
-            .scale(scale)
+            .zIndex(if (isFocused) 1f else 0f)
             .onFocusChanged { state ->
                 if (state.isFocused && !isFocused) TvSound.navigate(context)
                 isFocused = state.isFocused
-            }
-            .then(
-                if (isFocused) Modifier.shadow(
-                    elevation = 10.dp,
-                    shape = RoundedCornerShape(12.dp),
-                    ambientColor = TVAccentGlow,
-                    spotColor = TVPrimary.copy(alpha = 0.2f)
-                ) else Modifier
-            )
-            .then(
-                if (isFocused) Modifier.border(
-                    width = 2.dp,
-                    brush = Brush.linearGradient(
-                        listOf(TVGradientStart, TVGradientEnd)
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) else Modifier
-            ),
+            },
         colors = CardDefaults.colors(
             containerColor = if (isFocused) TVCardFocused else TVCardBackground
+        ),
+        scale = CardDefaults.scale(focusedScale = 1.05f),
+        border = CardDefaults.border(
+            border = Border.None,
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(12.dp)
+            ),
+            pressedBorder = Border.None
         ),
         shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp))
     ) {
@@ -108,110 +98,37 @@ fun FolderCard(
                         )
                     )
                 )
-                .padding(16.dp)
+                .padding(12.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
+                // Icon+spacers sized so name+count fit the 120dp card:
+                // 48dp icon + 12dp spacer + 2 text lines + 32dp padding
+                // overflowed and clipped the count line at the bottom.
                 Icon(
                     imageVector = if (isFocused) Icons.Default.FolderOpen else Icons.Default.Folder,
                     contentDescription = folder.name,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(38.dp),
                     tint = if (isFocused) TVSecondary else TVTextSecondary
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = AruviDisplayFontFamily,
                     color = TVTextPrimary,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
 
                 folder.fileCount?.let { count ->
                     Text(
-                        text = "$count files",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isFocused) TVSecondary else TVTextSecondary
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Horizontal folder card for list view.
- */
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun FolderListItem(
-    folder: Folder,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    var isFocused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.03f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "folderItemScale"
-    )
-
-    Card(
-        onClick = {
-            TvSound.click(context)
-            onClick()
-        },
-        modifier = modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .scale(scale)
-            .onFocusChanged { state ->
-                if (state.isFocused && !isFocused) TvSound.navigate(context)
-                isFocused = state.isFocused
-            }
-            .then(
-                if (isFocused) Modifier.border(
-                    width = 2.dp,
-                    color = TVFocusRing,
-                    shape = RoundedCornerShape(8.dp)
-                ) else Modifier
-            ),
-        colors = CardDefaults.colors(
-            containerColor = if (isFocused) TVCardFocused else TVCardBackground
-        ),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (isFocused) Icons.Default.FolderOpen else Icons.Default.Folder,
-                contentDescription = folder.name,
-                modifier = Modifier.size(32.dp),
-                tint = if (isFocused) TVSecondary else TVTextSecondary
-            )
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = folder.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TVTextPrimary,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal
-                )
-                folder.fileCount?.let { count ->
-                    Text(
-                        text = "$count files",
+                        text = if (count == 1) "1 file" else "$count files",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isFocused) TVSecondary else TVTextSecondary
                     )
