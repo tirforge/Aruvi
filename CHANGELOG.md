@@ -30,7 +30,10 @@ On `main`, after 4.0.0:
 
 ### Added
 
-- Installation guide at [`docs/installation.md`](docs/installation.md).
+- Installation guide at [`docs/installation.md`](docs/installation.md), plus
+  troubleshooting and configuration guides.
+- Mobile-first responsive web redesign (hero, wall, grids, share page,
+  44px touch targets) — see [`docs/mobile-web.md`](docs/mobile-web.md).
 
 ## [4.0.0]
 
@@ -60,6 +63,18 @@ release is on `main` from commit `772f063` and has no local Git tag.
 - `SERVER_HOST` is honoured when binding the server, so it can be bound to
   localhost behind a tunnel.
 - Android scopes its bearer token to the configured server origin.
+
+#### APK editions (4.0.0)
+
+| File | For | Default server |
+|---|---|---|
+| `demo-apk-mobile.apk`, `demo-apk-tv.apk` | Trying the public demo instantly | `https://movie.aaruvi.space` |
+| `aruvi-mobile.apk`, `aruvi-tv.apk` | Your own self-hosted server | Set at build time via the `ARUVI_SERVER_URL` env var; shipped builds fall back to `http://localhost:7680` — change it any time in-app under **Server Settings** |
+
+Demo builds install side-by-side with self-host builds (separate package
+id, labelled "Aruvi Demo"); self-host builds update in place over 3.0.1.
+
+[Full 4.0.0 release notes](https://github.com/tirforge/Aruvi/releases/tag/v4.0.0)
 
 ## [3.0.1]
 
