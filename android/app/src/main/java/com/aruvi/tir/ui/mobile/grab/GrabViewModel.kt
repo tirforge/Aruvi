@@ -88,8 +88,14 @@ fun search() {
                     )
                 }
             } else {
+                val detail = try {
+                    val body = resp.errorBody()?.string().orEmpty()
+                    org.json.JSONObject(body).optString("detail").ifBlank { null }
+                } catch (e: Exception) {
+                    null
+                }
                 _state.value = _state.value.copy(
-                    error = "Search failed (${resp.code()})", isSearching = false, hasSearched = true
+                    error = detail ?: "Search failed (${resp.code()})", isSearching = false, hasSearched = true
                 )
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -143,7 +149,18 @@ fun search() {
                         _state.value = _state.value.copy(error = "Empty response from server", grabbingIdx = -1)
                     }
                 } else {
-                    _state.value = _state.value.copy(error = "Grab failed (${resp.code()})", grabbingIdx = -1)
+                    // Surface the server's detail (e.g. pending channel
+                    // approval) instead of a bare status code.
+                    val detail = try {
+                        val body = resp.errorBody()?.string().orEmpty()
+                        org.json.JSONObject(body).optString("detail").ifBlank { null }
+                    } catch (e: Exception) {
+                        null
+                    }
+                    _state.value = _state.value.copy(
+                        error = detail ?: "Grab failed (${resp.code()})",
+                        grabbingIdx = -1
+                    )
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

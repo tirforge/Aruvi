@@ -2093,15 +2093,38 @@ async def grab_selected(
             "warning": warning,
         }
 
-    try:
-        return await _ivy_pool.execute(_run)
-    except _GrabError:
-        # User-visible grab failure (wrong file, pending channel approval) —
-        # let the router turn it into a clear HTTP error.
-        raise
-    except RuntimeError as e:
-        _log.error("grabber: %s", e)
-        return None
-    except Exception:
-        _log.exception("grabber: unexpected grab error")
-        return None
+    # Retry on the NEXT pool slot when this Ivy account hits a pending
+    # channel-join approval (or the flow returns nothing): pool accounts
+    # differ in group/channel memberships, and round-robin execute() lands
+    # on a fresh slot per call — one of them is usually already entitled.
+    last_approval_error: _GrabError | None = None
+    for attempt in range(3):
+        try:
+            result = await _ivy_pool.execute(_run)
+            if result is not None:
+                return result
+            _log.warning(
+                "grabber: attempt %d returned nothing - retrying on next slot",
+                attempt + 1,
+            )
+        except _GrabError as e:
+            if "approval" not in str(e).lower():
+                # User-visible grab failure (wrong file etc.) — let the
+                # router turn it into a clear HTTP error.
+                raise
+            last_approval_error = e
+            _log.warning(
+                "grabber: attempt %d hit pending join approval - retrying on next slot",
+                attempt + 1,
+            )
+        except RuntimeError as e:
+            _log.error("grabber: %s", e)
+            return None
+        except Exception:
+            _log.exception("grabber: unexpected grab error")
+            return None
+        if attempt < 2:
+            await asyncio.sleep(1)
+    if last_approval_error is not None:
+        raise last_approval_error
+    return None
