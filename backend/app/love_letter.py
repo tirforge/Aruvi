@@ -45,7 +45,10 @@ def generate_letter(films: int = 0, users: int = 0, mood: str = "made with love"
         f"Right now the booth holds {films} films for {users} cinephile(s), "
         f"and the projector's mood is: {mood}."
     )
-    picks = random.sample(_BODY, k=min(3, len(_BODY)))
+    picks = [
+        sentence.format(films=films, users=users, mood=mood)
+        for sentence in random.sample(_BODY, k=min(3, len(_BODY)))
+    ]
     body = " ".join(picks[:2])
     body2 = stats_line + " " + picks[2] if len(picks) > 2 else stats_line
     opening = random.choice(_OPENINGS)
