@@ -194,7 +194,7 @@ class LoginCode(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(
-        String(6), unique=True, index=True, nullable=False
+        String(8), unique=True, index=True, nullable=False
     )
     telegram_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

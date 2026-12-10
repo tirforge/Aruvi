@@ -263,8 +263,35 @@ async def init_db():
         def _migrate(sync_conn):
             inspector = sa_inspect(sync_conn)
             for table_name, table in Base.metadata.tables.items():
-                existing = {c["name"] for c in inspector.get_columns(table_name)}
+                existing = {c["name"]: c for c in inspector.get_columns(table_name)}
                 for col in table.columns:
+                    # Widen VARCHAR columns that are shorter in the DB
+                    # than in the model (login_codes.code 6 -> 8 for
+                    # 8-char login codes). Postgres-only: SQLite types
+                    # are affinities and ignore length. The fingerprint
+                    # includes column types, so this runs on the boot
+                    # where the model length changes.
+                    if col.name in existing and sync_conn.dialect.name == "postgresql":
+                        from sqlalchemy import String as _String
+
+                        db_type = existing[col.name].get("type")
+                        if (
+                            isinstance(col.type, _String)
+                            and isinstance(db_type, _String)
+                            and db_type.length
+                            and col.type.length
+                            and db_type.length < col.type.length
+                        ):
+                            col_type = col.type.compile(sync_conn.dialect)
+                            sync_conn.exec_driver_sql(
+                                f"ALTER TABLE {table_name} ALTER COLUMN {col.name} TYPE {col_type}"
+                            )
+                            logger.info(
+                                "Migrated: widened column %s.%s to %s",
+                                table_name,
+                                col.name,
+                                col_type,
+                            )
                     if col.name not in existing:
                         col_type = col.type.compile(sync_conn.dialect)
                         sql_parts = [
