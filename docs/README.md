@@ -37,16 +37,16 @@
 
 ## Start Here
 
-1. **New to the project?** -> [architecture.md](architecture.md)
-2. **Installing / self-hosting?** -> [installation.md](installation.md)
-3. **Building a client / calling the API?** -> [api.md](api.md)
-4. **Fixing a streaming bug?** -> [streaming.md](streaming.md)
-5. **Auth issue?** -> [auth.md](auth.md)
-6. **Writing tests?** -> [testing.md](testing.md)
-7. **Tuning settings?** -> [configuration.md](configuration.md)
-8. **Something broken?** -> [troubleshooting.md](troubleshooting.md)
-9. **Deploying to live?** -> [deployment.md](deployment.md#start--restart---two-commands-critical)
-10. **Coding agent?** -> [AGENTS.md](../AGENTS.md) + [AI_CONTEXT.md](../AI_CONTEXT.md)
+1. **New to the project?** → [architecture.md](architecture.md)
+2. **Installing / self-hosting?** → [installation.md](installation.md)
+3. **Building a client / calling the API?** → [api.md](api.md)
+4. **Fixing a streaming bug?** → [streaming.md](streaming.md)
+5. **Auth issue?** → [auth.md](auth.md)
+6. **Writing tests?** → [testing.md](testing.md)
+7. **Tuning settings?** → [configuration.md](configuration.md)
+8. **Something broken?** → [troubleshooting.md](troubleshooting.md)
+9. **Deploying to live?** → [deployment.md](deployment.md#start--restart---two-commands-critical)
+10. **Coding agent?** → [AGENTS.md](../AGENTS.md) + [AI_CONTEXT.md](../AI_CONTEXT.md)
 
 ---
 
@@ -63,5 +63,5 @@ UI screenshots and the design language are documented in
 ## Doc Conventions
 
 - Every doc leads with a plain-English explanation, then details.
-- Config tables list **both** code defaults and the shipped `.env.example` live-tuned values -- never one as if it were the other.
+- Config tables list **both** code defaults and the shipped `.env.example` live-tuned values — never one as if it were the other.
 - Diagrams are ASCII so they render anywhere (terminal, GitHub, editors).

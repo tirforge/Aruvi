@@ -7,24 +7,24 @@ Streaming a 2 GB movie from Telegram is slow. We can't make the user wait 30 sec
 ## The Solution: Two-Tier Cache
 
 ```
-+-------------------------------------------------------------+
-|                    USER REQUESTS BYTE 0                     |
-+-------------------------------------------------------------+
-                              |
-              +---------------+---------------+
-              v                               v
-        +-------------+   +-------------------+
-        |  RAM Cache  |   |    Disk Cache     |
-        |  (Instant)  |   | (18 GB, Fast SSD) |
-        +-------------+   +-------------------+
-              |                               |
-              |  MISS                         |  MISS
-              v                               v
-       +-------------------------------------+
-       |     FETCH FROM TELEGRAM (slow)      |
-       |  -> Save to RAM + Disk               |
-       |  -> Stream to user                   |
-       +-------------------------------------+
+┌─────────────────────────────────────────────────────────────┐
+│                    USER REQUESTS BYTE 0                     │
+└─────────────────────────────────────────────────────────────┘
+                              │
+              ┌───────────────┴───────────────┐
+              ▼                               ▼
+        ┌─────────────┐   ┌───────────────────┐
+        │  RAM Cache  │   │    Disk Cache     │
+        │  (Instant)  │   │ (18 GB, Fast SSD) │
+        └─────────────┘   └───────────────────┘
+              │                               │
+              │  MISS                         │  MISS
+              ▼                               ▼
+       ┌─────────────────────────────────────┐
+       │     FETCH FROM TELEGRAM (slow)      │
+       │  → Save to RAM + Disk               │
+       │  → Stream to user                   │
+       └─────────────────────────────────────┘
 ```
 
 ---
@@ -38,7 +38,7 @@ Streaming a 2 GB movie from Telegram is slow. We can't make the user wait 30 sec
 | **Telegram Fetch** | First time / cold | ~2-15 s (network) |
 
 A warmed 7 MiB window has been measured at **0.2 s / ~111 Mbps** with
-`7/7 cached` and zero Telegram RPCs -- that is the disk tier doing the delivery.
+`7/7 cached` and zero Telegram RPCs — that is the disk tier doing the delivery.
 
 ---
 
@@ -77,7 +77,7 @@ While you watch byte 0-100 MB, we **quietly download bytes 100-292 MB** in the b
 - **Cap:** 200 MB in-flight code default (`STREAM_INFLIGHT_MB`; 48 MB in shipped `.env.example`)
 - **Backs off if:** System memory > 60% (`_memory_pressure()`)
 
-Result: User seeks forward -> **instant** (already in RAM/disk).
+Result: User seeks forward → **instant** (already in RAM/disk).
 
 ---
 
@@ -87,10 +87,10 @@ Result: User seeks forward -> **instant** (already in RAM/disk).
 CHUNK_SIZE = 1 MB (fixed, matches Telegram's API granularity)
 
 A 2 GB movie = 2048 chunks
-RAM tier holds last ~300 chunks   (300 MB code-default window behind playhead; 64 MB in shipped .env.example)
+RAM tier holds last ~300 chunks   (300 MB window behind playhead)
 Disk tier holds the whole movie   (18 GB total, 6 GB per-video cap)
-Prefetch keeps ~192 chunks ahead of playhead   (code default; 80 MB in shipped .env.example)
-In-flight budget: 200 MB code default (48 MB in shipped .env.example) -> at most 200 unbacklogged chunk requests
+Prefetch keeps ~192 chunks ahead of playhead
+In-flight budget: 200 MB → at most 200 unbacklogged chunk requests
 ```
 
 Player requests come in as HTTP Range headers, mapped to chunk indexes:
@@ -107,7 +107,7 @@ When neither RAM nor disk has the chunk:
 2. Launch up to 4 workers (user chunks + prefetch share the pool)
 3. Each worker grabs batches of 10 chunks (STREAM_BATCH_SIZE)
 4. Fetch via: client.stream_media(message, limit=1, offset=chunk)
-5. On success: _resolve_chunk_now() -> acquires backpressure permit
+5. On success: _resolve_chunk_now() → acquires backpressure permit
 6. On failure: Release permit, retry with fresh message ref
 ```
 
@@ -119,16 +119,16 @@ When neither RAM nor disk has the chunk:
 
 ```
 GET /api/stream/42?token=...  Range: bytes=1048576-3145727
-  |
-  +- 1. Verify download token (sub, fid==42, ver)     [routers/streaming.py]
-  +- 2. parse_range_header() -> (start=1MB, end=3MB)   [206 semantics]
-  +- 3. Map to chunk indexes 1..3
-  +- 4. RAM hit?   -> copy slices, done                [~0 ms]
-  +- 5. Disk hit?  -> read files, warm RAM, done       [~5 ms]
-  +- 6. Miss?      -> spawn workers -> Telegram fetch
-                       -> write disk (atomic tmp+rename)
-                       -> warm RAM
-                       -> stream bytes as they land
+  │
+  ├─ 1. Verify download token (sub, fid==42, ver)     [routers/streaming.py]
+  ├─ 2. parse_range_header() → (start=1MB, end=3MB)   [206 semantics]
+  ├─ 3. Map to chunk indexes 1..3
+  ├─ 4. RAM hit?   → copy slices, done                [~0 ms]
+  ├─ 5. Disk hit?  → read files, warm RAM, done       [~5 ms]
+  └─ 6. Miss?      → spawn workers → Telegram fetch
+                       → write disk (atomic tmp+rename)
+                       → warm RAM
+                       → stream bytes as they land
   Response: 206 Partial Content + Content-Range header
 ```
 
@@ -138,7 +138,7 @@ GET /api/stream/42?token=...  Range: bytes=1048576-3145727
 
 - Key: `(bot_index, chat_id, message_id)`
 - TTL: 15 seconds (`_MSG_REFRESH_MIN_INTERVAL`)
-- **Poison tracking:** If a message ref dies (`FILE_REFERENCE`), mark it poisoned -> next force-refresh hits Telegram for real
+- **Poison tracking:** If a message ref dies (`FILE_REFERENCE`), mark it poisoned → next force-refresh hits Telegram for real
 
 ---
 
@@ -159,11 +159,11 @@ directory. Each chunk is one atomic write transaction:
 
 ```
 Worker thread (asyncio.to_thread)      Event Loop
-     |                                  |
-     +-- txn.put(chunk, data) --------->|  (memcpy into the map)
-     +-- txn.put(meta, size)  --------->|  (same transaction)
-     +-- stats:total += n bytes ------->|  (same transaction)
-     +-- vsize:<chat>:<msg> += n ------>|
+     │                                  │
+     ├── txn.put(chunk, data) ─────────▶│  (memcpy into the map)
+     ├── txn.put(meta, size)  ─────────▶│  (same transaction)
+     ├── stats:total += n bytes ───────▶│  (same transaction)
+     └── vsize:<chat>:<msg> += n ──────▶│
 ```
 
 - One transaction per chunk; readers never see a half-written value.
@@ -184,4 +184,4 @@ Worker thread (asyncio.to_thread)      Event Loop
 | Chunk missing from disk mid-stream | Fallback: fetch single chunk from Telegram (`_fetch_chunk_now`) |
 | Batch times out (30 s) | Cancel batch, worker exits, next worker retries |
 | Telegram `FLOOD_WAIT` | Client `sleep_threshold=15` absorbs short waits |
-| OOM (container > 90%) | `_memory_pressure()` -> pause prefetch, aggressive LRU evict |
+| OOM (container > 90%) | `_memory_pressure()` → pause prefetch, aggressive LRU evict |
