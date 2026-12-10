@@ -123,9 +123,9 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Search the library">
             <div className="absolute inset-0 bg-black/60 animate-fade-in" onClick={onClose} />
 
-            <div className="anim-overlay relative mx-auto mt-[7vh] w-[calc(100%-2rem)] max-w-[780px]">
+            <div className="anim-overlay relative mx-auto mt-3 w-[calc(100%-1rem)] max-w-[780px] sm:mt-[7vh] sm:w-[calc(100%-2rem)]">
                 <div className="glass-panel overflow-hidden">
-                    <div className="flex h-16 items-center gap-3 border-b border-white/10 px-6">
+                    <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4 sm:gap-3 sm:px-6">
                         <Search className="h-5 w-5 shrink-0 text-dark-400" />
                         <input
                             ref={inputRef}
@@ -134,7 +134,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                             onChange={(e) => setQuery(e.target.value)}
                             onKeyDown={handleKeyDown}
                             placeholder="Search films, series, music…"
-                            className="h-full flex-1 bg-transparent text-[17px] text-white outline-none placeholder:text-dark-500"
+                            className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-dark-500"
                             aria-label="Search query"
                             spellCheck={false}
                         />
@@ -146,7 +146,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                                 <X className="h-4 w-4" />
                             </button>
                         )}
-                        <button onClick={onClose} className="btn-icon hidden sm:grid" aria-label="Close search">
+                        <button onClick={onClose} className="btn-icon grid" aria-label="Close search">
                             <X className="h-[18px] w-[18px]" />
                         </button>
                         <kbd className="hidden rounded border border-white/10 px-2 py-1 font-mono text-[11.5px] text-dark-500 sm:block">
@@ -154,10 +154,10 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                         </kbd>
                     </div>
 
-                    <div ref={listRef} className="max-h-[58vh] overflow-y-auto">
+                    <div ref={listRef} className="max-h-[58dvh] overflow-y-auto sm:max-h-[58vh]">
                         {!enabled && (
-                            <div className="px-6 py-12 text-center">
-                                <p className="display text-[24px] text-white">Search the library</p>
+                            <div className="px-4 py-12 text-center sm:px-6">
+                                <p className="display text-[22px] text-white sm:text-[24px]">Search the library</p>
                                 <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-dark-500">
                                     Type at least two characters · titles, series, music
                                 </p>
@@ -167,7 +167,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                         {enabled && isFetching && results.length === 0 && (
                             <div className="stagger">
                                 {[0, 1, 2, 3, 4].map((i) => (
-                                    <div key={i} className="flex items-center gap-4 border-b border-white/5 px-6 py-3.5">
+                                    <div key={i} className="flex items-center gap-3 border-b border-white/5 px-4 py-3.5 sm:gap-4 sm:px-6">
                                         <div className="skeleton h-3 w-5" />
                                         <div className="skeleton h-11 w-[76px]" />
                                         <div className="flex-1 space-y-2">
@@ -180,9 +180,9 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                         )}
 
                         {enabled && !isFetching && results.length === 0 && (
-                            <div className="px-6 py-12 text-center">
+                            <div className="px-4 py-12 text-center sm:px-6">
                                 <Film className="mx-auto mb-3 h-7 w-7 text-dark-600" />
-                                <p className="display text-[23px] text-white">No films match “{debounced}”</p>
+                                <p className="display text-[21px] text-white sm:text-[23px]">No films match “{debounced}”</p>
                                 <p className="mt-2 text-[14px] text-dark-500">Try a shorter title, or search the grabber.</p>
                             </div>
                         )}
@@ -198,15 +198,14 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                                             data-result-index={index}
                                             onMouseEnter={() => setActiveIndex(index)}
                                             onClick={() => openFile(file)}
-                                            className={`row-grid w-full px-6 py-3 text-left transition-colors ${
+                                            className={`row-grid w-full px-4 py-3 text-left transition-colors [grid-template-columns:56px_minmax(0,1fr)_auto] sm:px-6 sm:[grid-template-columns:24px_76px_minmax(0,1fr)_auto] ${
                                                 index === activeIndex ? 'bg-white/[0.05]' : ''
                                             }`}
-                                            style={{ gridTemplateColumns: '24px 76px minmax(0,1fr) auto' }}
                                         >
-                                            <span className={`font-mono text-[11px] tnum ${index === activeIndex ? 'text-primary-400' : 'text-dark-600'}`}>
+                                            <span className={`hidden font-mono text-[11px] tnum sm:block ${index === activeIndex ? 'text-primary-400' : 'text-dark-600'}`}>
                                                 {String(index + 1).padStart(2, '0')}
                                             </span>
-                                            <span className="relative block h-11 w-[76px] overflow-hidden rounded-[4px] border border-white/10 bg-dark-850">
+                                            <span className="relative block h-11 w-14 overflow-hidden rounded-[4px] border border-white/10 bg-dark-850 sm:w-[76px]">
                                                 {art ? (
                                                     <AuthImage src={art} alt="" className="h-full w-full object-cover" />
                                                 ) : (
@@ -216,7 +215,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                                                 )}
                                             </span>
                                             <span className="min-w-0">
-                                                <span className="block truncate font-display text-[17px] leading-tight text-white">
+                                                <span className="block truncate font-display text-[15px] leading-tight text-white sm:text-[17px]">
                                                     {titleOf(file.file_name)}
                                                 </span>
                                                 <span className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-dark-500 tnum">
@@ -247,7 +246,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                         )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 border-t border-white/10 px-6 py-3">
+                    <div className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-2 sm:px-6 sm:py-3">
                         <span className="font-mono text-[11px] text-dark-500 tnum">
                             {enabled
                                 ? `${results.length}${data && data.total > results.length ? ` of ${data.total}` : ''} result${results.length === 1 ? '' : 's'}`
@@ -258,7 +257,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                             <button
                                 onClick={openFullSearch}
                                 disabled={!query.trim()}
-                                className="flex items-center gap-1 font-mono text-[11px] text-dark-400 transition-colors hover:text-white disabled:opacity-40"
+                                className="inline-flex min-h-11 items-center gap-1 px-2 font-mono text-[11px] text-dark-400 transition-colors hover:text-white disabled:opacity-40 sm:min-h-0 sm:px-0"
                             >
                                 Full search
                                 <ArrowUpRight className="h-3.5 w-3.5" />

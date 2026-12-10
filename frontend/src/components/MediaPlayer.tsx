@@ -1013,7 +1013,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
             data-theme="dark"
             className={`fixed transition-all duration-300 ease-in-out z-[100] ${
                 isMinimized
-                    ? 'bottom-0 left-0 right-0 h-20 bg-dark-900 border-t border-white/10 shadow-2xl'
+                    ? 'bottom-0 left-0 right-0 h-20 bg-dark-900 border-t border-white/10 pb-[env(safe-area-inset-bottom)] shadow-2xl lg:pb-0'
                     : 'inset-0 bg-black flex items-center justify-center font-sans'
             }`}
             onMouseMove={!isMinimized ? handleMouseMove : undefined}
@@ -1035,7 +1035,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                     // scale transform composites the blurred backdrop on a
                     // separate layer, which can render offset from the content
                     // and look like the icon and the background are apart.
-                    <div className="text-center p-8 max-w-md bg-dark-900/95 border border-white/[0.05] rounded-2xl shadow-2xl z-10 animate-fade-in">
+                    <div className="mx-4 w-full max-w-[calc(100vw-2rem)] text-center p-6 sm:mx-0 sm:max-w-md sm:p-8 bg-dark-900/95 border border-white/[0.05] rounded-2xl shadow-2xl z-10 animate-fade-in">
                         <div className="w-16 h-16 rounded-2xl bg-yellow-500/20 flex items-center justify-center mx-auto mb-5 border border-yellow-500/30">
                             <AlertTriangle className="w-8 h-8 text-yellow-400" />
                         </div>
@@ -1069,7 +1069,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                         </div>
                         <button
                             onClick={onClose}
-                            className="mt-6 text-dark-400 hover:text-white text-sm transition-colors"
+                            className="mt-4 inline-flex min-h-11 items-center px-4 text-dark-400 hover:text-white text-sm transition-colors sm:mt-6 sm:min-h-0"
                         >
                             Close
                         </button>
@@ -1101,37 +1101,40 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                 top bar on !error left a broken image with no way to close. */}
             {(isImage || moviStatus === 'ready') && (!error || isImage) && !isMinimized && (
                 <div
-                    className={`absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/80 to-transparent flex items-start justify-between z-40 transition-opacity duration-300 pointer-events-none ${
+                    className={`absolute top-0 left-0 right-0 p-3 sm:p-4 bg-gradient-to-b from-black/80 to-transparent flex items-start justify-between gap-2 z-40 transition-opacity duration-300 pointer-events-none ${
                         // `invisible` (visibility:hidden) pulls the buttons out
                         // of the tab order while faded — without it, Tab lands
                         // on invisible controls and Space fires unseen buttons.
                         showControls ? 'opacity-100' : 'opacity-0 invisible'
                     }`}
                 >
-                    <div>
-                        <h3 className="truncate font-display text-lg font-normal max-w-lg text-white">{file.file_name}</h3>
+                    <div className="min-w-0 flex-1 pr-2">
+                        <h3 className="truncate font-display text-base font-normal text-white sm:text-lg">{file.file_name}</h3>
                         {((extendedFile?.last_pos || 0) > 0) && currentTime < 5 && (
                             <p className="text-xs text-primary-400">Resumed from {formatDuration(extendedFile?.last_pos || 0)}</p>
                         )}
                     </div>
-                    <div className="flex items-center gap-2 pointer-events-auto">
+                    <div className="flex shrink-0 items-center gap-1 pointer-events-auto sm:gap-2">
                         <button
                             onClick={() => setShowSubPicker(true)}
-                            className={`p-2 text-white hover:bg-white/20 rounded-full transition-colors ${subtitleTracks.length > 0 ? 'text-primary-400' : ''}`}
+                            aria-label="Load subtitles"
+                            className={`grid h-11 w-11 shrink-0 place-items-center p-2 text-white hover:bg-white/20 rounded-full transition-colors lg:h-auto lg:w-auto ${subtitleTracks.length > 0 ? 'text-primary-400' : ''}`}
                             title="Load Subtitles"
                         >
                             <Subtitles className="w-6 h-6" />
                         </button>
                         <button
                             onClick={() => setMinimized(true)}
-                            className="p-2 text-white hover:bg-white/20 rounded-full transition-colors"
+                            aria-label="Minimize player"
+                            className="grid h-11 w-11 shrink-0 place-items-center p-2 text-white hover:bg-white/20 rounded-full transition-colors lg:h-auto lg:w-auto"
                             title="Minimize"
                         >
                             <ChevronDown className="w-6 h-6" />
                         </button>
                         <button
                             onClick={onClose}
-                            className="p-2 text-white hover:bg-white/20 rounded-full transition-colors"
+                            aria-label="Close player"
+                            className="grid h-11 w-11 shrink-0 place-items-center p-2 text-white hover:bg-white/20 rounded-full transition-colors lg:h-auto lg:w-auto"
                         >
                             <X className="w-6 h-6" />
                         </button>
@@ -1141,9 +1144,9 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
 
             {/* Minimized Controls */}
             {isMinimized && (
-                <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 p-3 h-full">
+                <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 p-3 h-full sm:gap-4">
                     <div className="flex items-center gap-3 overflow-hidden flex-1 cursor-pointer" onClick={() => setMinimized(false)}>
-                        <div className="w-12 h-12 rounded-lg bg-dark-800 flex items-center justify-center flex-shrink-0 overflow-hidden border border-white/5 relative">
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-dark-800 flex items-center justify-center flex-shrink-0 overflow-hidden border border-white/5 relative">
                             {file.thumbnail_url ? (
                                 <AuthImage src={file.thumbnail_url} alt={file.file_name} className="w-full h-full object-cover" />
                             ) : isImage ? (
@@ -1158,26 +1161,27 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                        <button onClick={(e) => { e.stopPropagation(); handleSkip(-10); }} className="p-2 text-dark-300 hover:text-white">
+                    <div className="flex shrink-0 items-center gap-0.5 sm:gap-3">
+                        <button onClick={(e) => { e.stopPropagation(); handleSkip(-10); }} aria-label="Back 10 seconds" className="grid h-11 w-11 place-items-center p-2 text-dark-300 hover:text-white lg:h-auto lg:w-auto">
                             <SkipBack className="w-5 h-5" />
                         </button>
                         <button
                             onClick={(e) => { e.stopPropagation(); togglePlay(); }}
-                            className="p-2 bg-primary-600 rounded-full text-white hover:bg-primary-500 shadow-lg shadow-primary-500/20"
+                            aria-label={isPlaying ? 'Pause' : 'Play'}
+                            className="grid h-11 w-11 place-items-center p-2 bg-primary-600 rounded-full text-white hover:bg-primary-500 shadow-lg shadow-primary-500/20 lg:h-auto lg:w-auto"
                         >
                             {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); handleSkip(10); }} className="p-2 text-dark-300 hover:text-white">
+                        <button onClick={(e) => { e.stopPropagation(); handleSkip(10); }} aria-label="Forward 10 seconds" className="grid h-11 w-11 place-items-center p-2 text-dark-300 hover:text-white lg:h-auto lg:w-auto">
                             <SkipForward className="w-5 h-5" />
                         </button>
                     </div>
 
-                    <div className="flex items-center gap-2 border-l border-white/10 pl-4">
-                        <button onClick={() => { setMinimized(false); focusPlayer(); }} className="p-2 text-dark-400 hover:text-white" title="Maximize">
+                    <div className="flex shrink-0 items-center gap-0.5 border-l border-white/10 pl-1 sm:gap-2 sm:pl-4">
+                        <button onClick={() => { setMinimized(false); focusPlayer(); }} aria-label="Maximize player" className="grid h-11 w-11 place-items-center p-2 text-dark-400 hover:text-white lg:h-auto lg:w-auto" title="Maximize">
                             <ChevronUp className="w-5 h-5" />
                         </button>
-                        <button onClick={onClose} className="p-2 text-dark-400 hover:text-red-400" title="Close">
+                        <button onClick={onClose} aria-label="Close player" className="grid h-11 w-11 place-items-center p-2 text-dark-400 hover:text-red-400 lg:h-auto lg:w-auto" title="Close">
                             <X className="w-5 h-5" />
                         </button>
                     </div>
@@ -1194,7 +1198,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                 <div className="absolute inset-0 z-50 flex items-center justify-center" onClick={() => setShowSubPicker(false)}>
                     <div className="absolute inset-0 bg-black/60" />
                     <div
-                        className="relative bg-dark-900/95 backdrop-blur-xl rounded-2xl border border-white/10 p-6 animate-scale-in max-w-md w-full mx-4 max-h-[80vh] overflow-y-auto"
+                        className="relative bg-dark-900/95 backdrop-blur-xl rounded-2xl border border-white/10 p-4 sm:p-6 animate-scale-in max-w-md w-full mx-4 max-h-[85dvh] overflow-y-auto sm:max-h-[80vh]"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <h3 className="text-lg font-bold text-white mb-1">Subtitles</h3>
@@ -1209,7 +1213,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                                         <button
                                             key={t.key}
                                             onClick={() => setActiveSubKey(activeSubKey === t.key ? null : t.key)}
-                                            className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-colors ${
+                                            className={`flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-colors sm:min-h-0 ${
                                                 activeSubKey === t.key
                                                     ? 'border-primary-500/60 bg-primary-500/10 text-primary-300'
                                                     : 'border-white/10 bg-white/[0.03] text-dark-200 hover:bg-white/[0.06]'
@@ -1240,7 +1244,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                                 <button
                                     onClick={handleInternetSearch}
                                     disabled={internetLoading}
-                                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-500 text-white text-xs font-medium transition-colors disabled:opacity-50"
+                                    className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-500 text-white text-xs font-medium transition-colors disabled:opacity-50 sm:min-h-0"
                                 >
                                     {internetLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
                                     {internetLoading ? 'Searching…' : 'Search'}
@@ -1269,7 +1273,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                                             <div
                                                 key={key}
                                                 onClick={() => !alreadyLoaded && toggleInternetSelect(key)}
-                                                className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-left cursor-pointer transition-colors ${
+                                                className={`flex min-h-11 items-center gap-2 px-3 py-2.5 rounded-lg border text-left cursor-pointer transition-colors sm:min-h-0 sm:py-2 ${
                                                     alreadyLoaded
                                                         ? 'border-white/5 bg-white/[0.02] opacity-50'
                                                         : selected
@@ -1296,7 +1300,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                                 <button
                                     onClick={handleAttachInternet}
                                     disabled={attachingSubs || selectedInternet.size === 0}
-                                    className="mt-3 w-full py-2 rounded-lg bg-primary-600 hover:bg-primary-500 text-white text-sm font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                                    className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 py-2 rounded-lg bg-primary-600 hover:bg-primary-500 text-white text-sm font-medium transition-colors disabled:opacity-50 sm:min-h-0"
                                 >
                                     {attachingSubs && <Loader2 className="w-4 h-4 animate-spin" />}
                                     {attachingSubs ? 'Attaching…' : `Add selected (${selectedInternet.size})`}
@@ -1306,7 +1310,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
 
                         <button
                             onClick={() => setShowSubPicker(false)}
-                            className="mt-4 w-full py-2 text-dark-400 hover:text-white text-sm transition-colors"
+                            className="mt-3 inline-flex min-h-11 w-full items-center justify-center py-2 text-dark-400 hover:text-white text-sm transition-colors sm:min-h-0"
                         >
                             Close
                         </button>

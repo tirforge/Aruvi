@@ -117,7 +117,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
 
             {/* The rail — 84px, perforated edge, one blue tick for the active room */}
             <aside
-                className={`nav-rail fixed md:sticky top-0 left-0 z-50 h-screen w-[88px] shrink-0 flex flex-col items-center pt-5 pb-4
+                className={`nav-rail fixed md:sticky top-0 left-0 z-50 h-dvh w-[88px] shrink-0 flex flex-col items-center pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] lg:h-screen lg:pb-4
                     transition-transform duration-300 ease-out md:translate-x-0
                     ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
                 aria-label="Primary"
@@ -179,7 +179,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
 
                 <button
                     onClick={() => setMenuOpen(true)}
-                    className="mt-2 grid h-9 w-9 place-items-center rounded-full border border-white/20 text-[15px] text-dark-200 transition-colors hover:border-white/40 hover:text-white"
+                    className="mt-2 grid h-11 w-11 place-items-center rounded-full border border-white/20 text-[15px] text-dark-200 transition-colors hover:border-white/40 hover:text-white lg:h-9 lg:w-9"
                     title={user?.first_name || user?.username || 'Account'}
                     aria-label="Account menu"
                 >
@@ -194,7 +194,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                         className="absolute inset-0 bg-black/55 animate-fade-in"
                         onClick={() => setMenuOpen(false)}
                     />
-                    <div className="menu-sheet anim-sheet absolute left-0 top-0 bottom-0 w-[340px] md:left-[88px] flex flex-col overflow-y-auto">
+                    <div className="menu-sheet anim-sheet absolute left-0 top-0 bottom-0 w-[min(340px,92vw)] flex flex-col overflow-y-auto md:left-[88px]">
                         <div className="flex items-center justify-between px-5 pb-3 pt-6">
                             <div>
                                 <p className="display text-[28px] leading-none">Aruvi</p>
@@ -270,7 +270,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
 
                         <div className="flex-1" />
 
-                        <div className="px-3 pb-6 pt-6">
+                        <div className="px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">
                             <div className="mb-2 flex items-center gap-3 px-2">
                                 <span className="grid h-8 w-8 place-items-center rounded-full border border-white/20 font-mono text-[13px] text-dark-200">
                                     {initial}
@@ -338,7 +338,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                             </button>
                             <button
                                 onClick={handleLogout}
-                                className="flex-1 rounded-md bg-red-500 px-4 py-2 text-[15px] font-medium text-white transition-colors hover:bg-red-600"
+                                className="min-h-11 flex-1 rounded-md bg-red-500 px-4 py-2 text-[15px] font-medium text-white transition-colors hover:bg-red-600 lg:min-h-0"
                             >
                                 Logout
                             </button>
@@ -369,7 +369,7 @@ function Sidebar({ isOpen, onClose }: SidebarProps) {
                             </button>
                             <button
                                 onClick={handleLogoutAll}
-                                className="flex-1 rounded-md bg-orange-500 px-4 py-2 text-[15px] font-medium text-white transition-colors hover:bg-orange-600 disabled:opacity-50"
+                                className="min-h-11 flex-1 rounded-md bg-orange-500 px-4 py-2 text-[15px] font-medium text-white transition-colors hover:bg-orange-600 disabled:opacity-50 lg:min-h-0"
                                 disabled={logoutAllMutation.isPending}
                             >
                                 {logoutAllMutation.isPending ? 'Logging out…' : 'Logout all'}
@@ -405,7 +405,7 @@ const RailButton = memo(function RailButton({ label, active, onClick, children }
             aria-current={active ? 'page' : undefined}
         >
             {children}
-            <span className="pointer-events-none absolute left-[64px] z-10 whitespace-nowrap rounded border border-white/10 bg-dark-900 px-2.5 py-1.5 font-mono text-[12px] text-dark-200 opacity-0 shadow-lg transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 -translate-x-1">
+            <span className="pointer-events-none absolute left-[64px] z-10 hidden whitespace-nowrap rounded border border-white/10 bg-dark-900 px-2.5 py-1.5 font-mono text-[12px] text-dark-200 opacity-0 shadow-lg transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 -translate-x-1 md:block">
                 {label}
             </span>
         </button>

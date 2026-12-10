@@ -74,7 +74,7 @@ function AuthCallback() {
         : pending?.first_name || 'this account';
 
     return (
-        <div className="grid min-h-screen place-items-center bg-dark-950 p-4">
+        <div className="grid min-h-dvh place-items-center bg-dark-950 p-4 lg:min-h-screen">
             <div className="anim-rise w-full max-w-md text-center">
                 {pending ? (
                     <div className="glass-card p-7 text-left">
@@ -249,7 +249,7 @@ if (!('access_token' in data)) {
     };
 
     return (
-        <div className="relative grid min-h-screen place-items-center overflow-hidden px-4 py-12">
+        <div className="relative grid min-h-dvh place-items-center overflow-hidden px-4 py-12 lg:min-h-screen">
             {/* A single soft beam from the booth, not a mesh of gradients */}
             <div
                 aria-hidden="true"
@@ -262,7 +262,7 @@ if (!('access_token' in data)) {
 
             <div className="anim-rise relative w-full max-w-[420px]">
                 <div className="ticket">
-                    <div className="px-8 pb-6 pt-8 text-center">
+                    <div className="px-5 pb-6 pt-8 text-center sm:px-8">
                         <img
                             src={logo}
                             alt=""
@@ -276,7 +276,7 @@ if (!('access_token' in data)) {
 
                     <div className="ticket-tear" />
 
-                    <div className="px-8 pb-7 pt-6">
+                    <div className="px-5 pb-7 pt-6 sm:px-8">
                         <label htmlFor="login-code" className="mb-2 block font-mono text-[11.5px] text-dark-500">
                             Login code
                         </label>
@@ -337,7 +337,7 @@ if (!('access_token' in data)) {
                                     requestNewCode();
                                 }}
                                 disabled={isGenerating}
-                                className="font-mono text-[11px] text-dark-500 underline-offset-4 transition-colors hover:text-white hover:underline disabled:opacity-40"
+                                className="inline-flex min-h-11 items-center px-3 font-mono text-[11px] text-dark-500 underline-offset-4 transition-colors hover:text-white hover:underline disabled:opacity-40 lg:min-h-0 lg:px-0"
                             >
                                 {isGenerating ? 'Generating…' : code ? 'Resend code' : 'Generate code'}
                             </button>
@@ -396,7 +396,7 @@ function BotLink({ code }: { code?: string }) {
             href={botUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1 border-b pb-0.5 text-[13.5px] transition-colors ${
+            className={`inline-flex min-h-11 items-center gap-1 border-b pb-0.5 text-[13.5px] transition-colors lg:min-h-0 ${
                 botInfo?.username
                     ? 'border-white/20 text-dark-200 hover:border-white/50 hover:text-white'
                     : 'pointer-events-none border-transparent text-dark-600'
@@ -424,7 +424,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
     if (isLoading) {
         return (
-            <div className="grid min-h-screen place-items-center bg-dark-950">
+            <div className="grid min-h-dvh place-items-center bg-dark-950 lg:min-h-screen">
                 <div className="text-center">
                     <span className="mx-auto mb-4 block h-9 w-9 animate-spin rounded-full border border-primary-500/25 border-t-primary-500" />
                     <p className="font-mono text-[11.5px] text-dark-500">Checking the room…</p>
@@ -436,7 +436,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     if (error) {
         // Show error instead of immediately redirecting
         return (
-            <div className="grid min-h-screen place-items-center bg-dark-950 p-4">
+            <div className="grid min-h-dvh place-items-center bg-dark-950 p-4 lg:min-h-screen">
                 <div className="anim-rise w-full max-w-sm text-center">
                     <span className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-md border border-red-500/25 bg-red-500/10">
                         <ShieldAlert className="h-5 w-5 text-red-400" />

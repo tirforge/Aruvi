@@ -141,21 +141,21 @@ export default function HomeView({
 
     if (empty) {
         return (
-            <div className="grid min-h-[78vh] place-items-center px-6 py-20">
+            <div className="grid min-h-[78dvh] place-items-center px-4 py-16 sm:px-6 sm:py-20">
                 <div className="anim-rise max-w-md text-center">
                     <span className="mx-auto mb-5 grid h-12 w-12 place-items-center rounded-md border border-white/10 bg-dark-900">
                         <Film className="h-5 w-5 text-dark-400" />
                     </span>
-                    <h1 className="display text-[38px] text-white">The library is empty</h1>
+                    <h1 className="display text-[30px] text-white sm:text-[38px]">The library is empty</h1>
                     <p className="mt-2.5 text-[15px] leading-relaxed text-dark-400">
                         Send a film to the Telegram bot and it lands here, ready to stream.
                     </p>
-                    <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-                        <button onClick={() => onOpenSection('files')} className="btn-primary">
+                    <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                        <button onClick={() => onOpenSection('files')} className="btn-primary w-full sm:w-auto">
                             <Upload className="h-4 w-4" />
                             Browse files
                         </button>
-                        <button onClick={() => onOpenSection('grab')} className="btn-secondary">
+                        <button onClick={() => onOpenSection('grab')} className="btn-secondary w-full sm:w-auto">
                             <Search className="h-4 w-4" />
                             Search movies
                         </button>
@@ -168,12 +168,13 @@ export default function HomeView({
     if (loading && !hero) {
         return (
             <div className="anim-fade-in">
-                <div className="skeleton h-[clamp(460px,64vh,700px)] w-full rounded-none" />
-                <div className="px-6 pt-12 sm:px-10 lg:px-14">
+                <div className="skeleton h-[clamp(400px,60dvh,560px)] w-full rounded-none sm:h-[clamp(460px,64vh,700px)]" />
+                <div className="px-4 pt-9 sm:px-10 sm:pt-12 lg:px-14">
                     <div className="skeleton mb-4 h-5 w-40" />
                     <div className="wall">
                         {[...Array(9)].map((_, i) => (
-                            <div key={i} className={`skeleton ${i === 0 ? 'col-span-2 row-span-2' : ''}`} />
+                            <div key={i} className={`skeleton aspect-[4/3] min-[721px]:aspect-auto ${i === 0 ? 'col-span-2 row-span-2 max-[1023px]:col-span-1 max-[1023px]:row-span-1' : ''}`} />
+
                         ))}
                     </div>
                 </div>
@@ -201,23 +202,23 @@ export default function HomeView({
                 <div className="hero-scrim absolute inset-0" />
 
                 <div className="relative z-10 flex h-full items-end">
-                    <div className="flex w-full items-end justify-between gap-10 px-6 pb-10 sm:px-10 lg:px-14 lg:pb-12">
+                    <div className="flex w-full items-end justify-between gap-10 px-4 pb-8 sm:px-10 sm:pb-10 lg:px-14 lg:pb-12">
                         <div className="anim-rise min-w-0 max-w-[720px]">
                             <p className="eyebrow mb-2.5">Now showing</p>
 
-                            <h1 className="film-title text-[clamp(2.5rem,5.2vw,4.2rem)] text-white">
+                            <h1 className="film-title text-[clamp(1.5rem,7vw,1.8rem)] leading-[1.12] text-white sm:text-[clamp(2.5rem,5.2vw,4.2rem)] sm:leading-[1.05]">
                                 {hero ? titleOf(hero.file_name) : 'Your library'}
                             </h1>
 
                             {hero && (
-                                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12.5px] text-dark-200 tnum">
+                                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] leading-relaxed text-dark-200 tnum sm:mt-4 sm:gap-x-3 sm:text-[12.5px]">
                                     {hero.duration ? <span>{formatDuration(hero.duration)}</span> : null}
                                     {hero.duration ? <i className="h-[3px] w-[3px] rounded-full bg-dark-500" /> : null}
                                     <span>{formatFileSize(hero.file_size)}</span>
                                     <i className="h-[3px] w-[3px] rounded-full bg-dark-500" />
                                     <span className="capitalize">{hero.file_type}</span>
-                                    <i className="h-[3px] w-[3px] rounded-full bg-dark-500" />
-                                    <span>
+                                    <i className="hidden h-[3px] w-[3px] rounded-full bg-dark-500 min-[400px]:block sm:block" />
+                                    <span className="hidden min-[400px]:inline sm:inline">
                                         Added {new Date(hero.created_at).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })}
                                     </span>
                                 </div>
@@ -238,17 +239,17 @@ export default function HomeView({
                                 </div>
                             )}
 
-                            <div className="mt-7 flex flex-wrap items-center gap-6">
+                            <div className="mt-7 flex flex-wrap items-center gap-4 sm:gap-6">
                                 <button
                                     onClick={() => hero && onPlay(hero)}
-                                    className="btn-primary h-11 px-6"
+                                    className="btn-primary h-12 w-full px-6 sm:h-11 sm:w-auto"
                                 >
                                     <Play className="h-4 w-4" fill="currentColor" />
                                     {heroProgress > 5 ? 'Resume' : 'Play'}
                                 </button>
                                 <button
                                     onClick={onOpenVideos}
-                                    className="group inline-flex items-center gap-1 border-b border-white/20 pb-0.5 text-[14.5px] text-dark-300 transition-colors hover:border-white/50 hover:text-white"
+                                    className="group inline-flex min-h-11 items-center gap-1 border-b border-white/20 pb-0.5 text-[14.5px] text-dark-300 transition-colors hover:border-white/50 hover:text-white sm:min-h-0"
                                 >
                                     All films
                                     <ArrowUpRight className="lean h-4 w-4" />
@@ -333,7 +334,7 @@ export default function HomeView({
                 The wall
                 ---------------------------------------------------------- */}
             {wall.length > 0 && (
-                <section className="px-6 pt-12 sm:px-10 lg:px-14">
+                <section className="px-4 pt-9 sm:px-10 sm:pt-12 lg:px-14">
                     <SectionHead
                         title="The wall"
                         count={`${recentFiles.length} recent`}
@@ -381,7 +382,7 @@ export default function HomeView({
                 Folders — a short row of drawers
                 ---------------------------------------------------------- */}
             {folders.length > 0 && (
-                <section className="px-6 pt-12 sm:px-10 lg:px-14">
+                <section className="px-4 pt-9 sm:px-10 sm:pt-12 lg:px-14">
                     <SectionHead
                         title="Folders"
                         count={`${folders.length}`}
@@ -393,7 +394,7 @@ export default function HomeView({
                             <button
                                 key={folder.id}
                                 onClick={() => onOpenFolder(folder)}
-                                className="group flex items-center gap-3.5 rounded-md border border-white/10 bg-dark-900 px-4 py-3.5 text-left transition-colors hover:border-white/20"
+                                className="group flex min-w-0 items-center gap-3.5 rounded-md border border-white/10 bg-dark-900 px-4 py-3.5 text-left transition-colors hover:border-white/20"
                             >
                                 <FolderIcon className="h-5 w-5 shrink-0 text-dark-500 transition-colors group-hover:text-primary-400" />
                                 <span className="min-w-0 flex-1 truncate text-[16px] text-dark-100">
@@ -410,7 +411,7 @@ export default function HomeView({
                 New to the library — the programme
                 ---------------------------------------------------------- */}
             {programme.length > 0 && (
-                <section className="px-6 pt-14 sm:px-10 lg:px-14">
+                <section className="px-4 pt-10 sm:px-10 sm:pt-14 lg:px-14">
                     <SectionHead
                         title="The programme"
                         count={`${programme.length} ${programme.length === 1 ? 'film' : 'films'}`}
@@ -426,12 +427,12 @@ export default function HomeView({
                                     key={file.id}
                                     onClick={() => onPlay(file)}
                                     onMouseEnter={() => file.file_type === 'video' && warmFile(file.id)} onTouchStart={() => file.file_type === 'video' && warmFile(file.id)} onFocus={() => file.file_type === 'video' && warmFile(file.id)}
-                                    className="group flex items-center gap-4 border-b border-white/10 py-3 text-left"
+                                    className="group flex min-w-0 items-center gap-3 border-b border-white/10 py-3 text-left sm:gap-4"
                                 >
-                                    <span className="w-7 shrink-0 font-mono text-[11.5px] text-dark-600 tnum">
+                                    <span className="hidden w-7 shrink-0 font-mono text-[11.5px] text-dark-600 tnum sm:block">
                                         {String(index + 1).padStart(2, '0')}
                                     </span>
-                                    <span className="relative h-[64px] w-[110px] shrink-0 overflow-hidden rounded-[4px] border border-white/[0.06] bg-dark-850">
+                                    <span className="relative h-[44px] w-[76px] shrink-0 overflow-hidden rounded-[4px] border border-white/[0.06] bg-dark-850 sm:h-[64px] sm:w-[110px]">
                                         {art ? (
                                             <AuthImage src={art} alt="" className="h-full w-full object-cover" />
                                         ) : (
@@ -446,7 +447,7 @@ export default function HomeView({
                                         )}
                                     </span>
                                     <span className="min-w-0 flex-1">
-                                        <span className="block truncate font-display text-[18px] leading-tight text-dark-200 transition-colors group-hover:text-white">
+                                        <span className="block truncate font-display text-[16px] leading-tight text-dark-200 transition-colors group-hover:text-white sm:text-[18px]">
                                             {titleOf(file.file_name)}
                                         </span>
                                         <span className="mt-1 block truncate font-mono text-[11.5px] text-dark-500">
@@ -467,7 +468,7 @@ export default function HomeView({
                 </section>
             )}
 
-            <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-6 py-8 font-mono text-[11px] text-dark-500 sm:px-10 lg:px-14">
+            <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-8 font-mono text-[11px] text-dark-500 sm:px-10 lg:px-14">
                 <span>Aruvi · private library</span>
                 <span className="tnum">
                     {videoList?.total ?? movies.length} films · {folders.length} folders
@@ -490,7 +491,7 @@ function Shelf({ title, count, action, onAction, files, onPlay, mode }: {
     if (files.length === 0) return null;
 
     return (
-        <section className="px-6 pt-12 sm:px-10 lg:px-14">
+        <section className="px-4 pt-9 sm:px-10 sm:pt-12 lg:px-14">
             <SectionHead title={title} count={count} action={action} onAction={onAction} />
             <div className="no-scrollbar stagger -mx-1 flex snap-x gap-4 overflow-x-auto px-1 pb-1">
                 {files.map((file) => {
@@ -501,7 +502,7 @@ function Shelf({ title, count, action, onAction, files, onPlay, mode }: {
                             key={file.id}
                             onClick={() => onPlay(file)}
                             onMouseEnter={() => file.file_type === 'video' && warmFile(file.id)} onTouchStart={() => file.file_type === 'video' && warmFile(file.id)} onFocus={() => file.file_type === 'video' && warmFile(file.id)}
-                            className="group w-[252px] shrink-0 snap-start text-left"
+                            className="group w-[68vw] max-w-[252px] shrink-0 snap-start text-left sm:w-[252px]"
                             title={titleOf(file.file_name)}
                         >
                             <span className="relative block aspect-video overflow-hidden rounded-md border border-white/10 bg-dark-850">
@@ -528,7 +529,7 @@ function Shelf({ title, count, action, onAction, files, onPlay, mode }: {
                                     </span>
                                 )}
                             </span>
-                            <span className="mt-2.5 block truncate font-display text-[20px] leading-tight text-dark-100 transition-colors group-hover:text-white">
+                            <span className="mt-2.5 block truncate font-display text-[17px] leading-tight text-dark-100 transition-colors group-hover:text-white sm:text-[20px]">
                                 {titleOf(file.file_name)}
                             </span>
                             <span className="mt-1 block truncate font-mono text-[11.5px] text-dark-500 tnum">
@@ -551,15 +552,15 @@ function SectionHead({ title, count, action, onAction }: {
     onAction?: () => void;
 }) {
     return (
-        <div className="mb-5 flex items-baseline justify-between gap-6">
-            <div className="flex min-w-0 items-baseline gap-3">
-                <h2 className="display truncate text-[32px] text-white">{title}</h2>
-                {count ? <span className="font-mono text-[12.5px] text-dark-500 tnum">{count}</span> : null}
+        <div className="mb-4 flex items-baseline justify-between gap-3 sm:mb-5 sm:gap-6">
+            <div className="flex min-w-0 items-baseline gap-2.5 sm:gap-3">
+                <h2 className="display min-w-0 truncate text-[23px] text-white sm:text-[32px]">{title}</h2>
+                {count ? <span className="shrink-0 font-mono text-[12px] text-dark-500 tnum sm:text-[12.5px]">{count}</span> : null}
             </div>
             {action && onAction ? (
                 <button
                     onClick={onAction}
-                    className="group inline-flex shrink-0 items-center gap-1 text-[14px] text-dark-500 transition-colors hover:text-white"
+                    className="group -my-3 inline-flex min-h-11 shrink-0 items-center gap-1 py-3 text-[14px] text-dark-500 transition-colors hover:text-white sm:my-0 sm:min-h-0 sm:py-0"
                 >
                     {action}
                     <ArrowUpRight className="lean h-3.5 w-3.5" />

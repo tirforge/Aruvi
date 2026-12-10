@@ -120,7 +120,10 @@ function FileCardImpl({
             >
                 {selected && <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-primary-500" />}
 
-                <span className="relative block h-[60px] w-[112px] overflow-hidden rounded-[4px] border border-white/[0.06] bg-dark-850">
+                {/* Thumb must fit the .row-grid first column at every width:
+                    68px (<=640) / 92px (<=1024) / 112px desktop — the old fixed
+                    112px overflowed the narrower columns. */}
+                <span className="relative block h-[38px] w-[68px] overflow-hidden rounded-[4px] border border-white/[0.06] bg-dark-850 min-[641px]:h-[51px] min-[641px]:w-[92px] min-[1025px]:h-[60px] min-[1025px]:w-[112px]">
                     {art ? (
                         <AuthImage src={art} alt="" className="h-full w-full object-cover" />
                     ) : (
@@ -134,7 +137,7 @@ function FileCardImpl({
                 </span>
 
                 <span className="min-w-0">
-                    <span className={`block truncate font-display text-[18px] leading-tight transition-colors ${
+                    <span className={`block truncate font-display text-[16px] leading-tight transition-colors sm:text-[18px] ${
                         selected ? 'text-white' : 'text-dark-200 group-hover:text-white'
                     }`} title={file.file_name}>
                         {titleOf(file.file_name)}
@@ -178,7 +181,7 @@ function FileCardImpl({
     // Grid view — a frame, not a padded card
     return (
         <div
-            className="group relative cursor-pointer select-none"
+            className="group relative min-w-0 cursor-pointer select-none"
             draggable
             onDragStart={(e) => {
                 e.dataTransfer.setData('text/plain', String(file.id));
@@ -239,14 +242,14 @@ function FileCardImpl({
             <div className="mt-2 flex items-start gap-1.5">
                 <div className="min-w-0 flex-1">
                     <p
-                        className={`truncate font-display text-[18px] leading-tight transition-colors ${
+                        className={`truncate font-display text-[15px] leading-tight transition-colors sm:text-[18px] ${
                             selected ? 'text-white' : 'text-dark-200 group-hover:text-white'
                         }`}
                         title={file.file_name}
                     >
                         {titleOf(file.file_name)}
                     </p>
-                    <p className="mt-1 font-mono text-[12.5px] text-dark-500 tnum">
+                    <p className="mt-1 font-mono text-[11px] text-dark-500 tnum sm:text-[12.5px]">
                         <span className="capitalize">{file.file_type}</span>
                         <span className="mx-1 text-dark-700">·</span>
                         {formatFileSize(file.file_size)}
