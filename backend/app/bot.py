@@ -152,10 +152,26 @@ async def get_or_create_user(
                     user.is_admin = True
                     await db.commit()
                     await db.refresh(user)
-        elif is_admin and not user.is_admin:
-            user.is_admin = True
-            await db.commit()
-            await db.refresh(user)
+        else:
+            # Refresh profile fields from Telegram on every interaction:
+            # names change, and a stale placeholder from registration
+            # (e.g. first_name="@Unknown" when the profile had none) would
+            # otherwise stick forever — creation is the only write today.
+            changed = False
+            if is_admin and not user.is_admin:
+                user.is_admin = True
+                changed = True
+            for field, value in (
+                ("username", username),
+                ("first_name", first_name),
+                ("last_name", last_name),
+            ):
+                if value and getattr(user, field) != value:
+                    setattr(user, field, value)
+                    changed = True
+            if changed:
+                await db.commit()
+                await db.refresh(user)
 
         return user
 
