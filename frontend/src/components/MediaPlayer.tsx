@@ -157,6 +157,7 @@ function MediaPlayerContent({ file, onClose, isMinimized, setMinimized }: MediaP
     const [internetSubs, setInternetSubs] = useState<SubtitleCandidate[] | null>(null);
     const [internetLoading, setInternetLoading] = useState(false);
     const [internetError, setInternetError] = useState<string | null>(null);
+    const [internetWarnings, setInternetWarnings] = useState<string[]>([]);
     const [selectedInternet, setSelectedInternet] = useState<Set<string>>(new Set());
     const [attachingSubs, setAttachingSubs] = useState(false);
 
@@ -275,10 +276,12 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         const generation = subtitleGenerationRef.current;
         setInternetLoading(true);
         setInternetError(null);
+        setInternetWarnings([]);
         try {
             const res = await searchInternetSubtitles(file.id);
             if (subtitleGenerationRef.current !== generation) return;
             setInternetSubs(res.subtitles);
+            setInternetWarnings(res.warnings ?? []);
         } catch (err: any) {
             if (subtitleGenerationRef.current !== generation) return;
             setInternetError(err?.response?.data?.detail || 'Subtitle search failed');
@@ -1254,6 +1257,10 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
                             {internetError && (
                                 <p className="text-xs text-red-400 mb-2">{internetError}</p>
                             )}
+
+                            {internetWarnings.map((w) => (
+                                <p key={w} className="text-xs text-amber-400 mb-2">{w}</p>
+                            ))}
 
                             {internetSubs === null && !internetLoading && (
                                 <p className="text-xs text-dark-400">Search OpenSubtitles and other providers for this movie / episode.</p>

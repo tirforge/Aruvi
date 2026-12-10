@@ -266,8 +266,10 @@ async def _os_download(sub_id: str, file_id: int | None) -> tuple[str, str]:
             )
             r.raise_for_status()
             dl = r.json()
-            remaining = int(dl.get("remaining") or 0)
-            if remaining <= 0:
+            # "remaining" absent (some tiers) ≠ quota exhausted — only a
+            # present, non-positive value means the daily quota is gone.
+            remaining = dl.get("remaining")
+            if remaining is not None and int(remaining) <= 0:
                 raise HTTPException(
                     status_code=429,
                     detail="OpenSubtitles free download quota reached for today",
@@ -393,9 +395,24 @@ async def search_subtitles(
         unique.append(cand)
     unique.sort(key=lambda c: c.get("score") or 0, reverse=True)
 
+    # Surface a dead-end configuration instead of silently returning an
+    # empty list: the keyless subliminal providers are effectively dead
+    # (tvsubtitles/podnapisi DNS gone, addic7ed empty), so without an
+    # OpenSubtitles API key this search can almost never find anything.
+    warnings: list[str] = []
+    if not _os_enabled():
+        warnings.append(
+            "OpenSubtitles is not configured on this server "
+            "(OPENSUBTITLES_API_KEY is missing), so only the keyless "
+            "providers were searched — they rarely have this title. "
+            "Add a free OpenSubtitles API key to the server .env to "
+            "enable the main subtitle source."
+        )
+
     return {
         "file_id": file_id,
         "language": language,
+        "warnings": warnings,
         "providers": providers + (["opensubtitlescom"] if _os_enabled() else []),
         "guessed": {
             "type": "episode" if info.get("type") == "episode" else "movie",

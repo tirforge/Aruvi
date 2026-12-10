@@ -483,6 +483,7 @@ export interface SubtitleCandidate {
 export interface SubtitleSearchResponse {
     file_id: number;
     language: string;
+    warnings?: string[];
     providers: string[];
     guessed: {
         type: 'movie' | 'episode';
