@@ -80,7 +80,9 @@ async def _periodic_housekeeping():
 
 config = uvicorn.Config(
     app,
-    host="0.0.0.0",
+    # SERVER_HOST env (config): set 127.0.0.1 when behind a tunnel so
+    # the origin port isn't directly reachable bypassing it.
+    host=os.environ.get("SERVER_HOST", "0.0.0.0"),
     port=int(os.environ.get("SERVER_PORT", "7680")),
     log_level="info",
     access_log=False,
