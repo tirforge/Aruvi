@@ -1934,7 +1934,7 @@ async def grab_selected(
                         _s = get_settings()
                         _tok = _cdt(str(telegram_id), dup.id, version=u.auth_version)
                         return {
-                            "name": dup.file_name,
+                            "name": repair_mojibake(dup.file_name),
                             "size": dup.file_size,
                             "stream_url": f"{_s.web_base_url.rstrip('/')}/api/stream/{dup.id}?token={_tok}",
                             "id": dup.id,
@@ -2019,7 +2019,7 @@ async def grab_selected(
         )
 
         return {
-            "name": file_name,
+            "name": repair_mojibake(file_name),
             "size": file_size,
             "stream_url": stream_url,
             "id": db_file_id,

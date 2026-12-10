@@ -18,6 +18,7 @@ from ..grabber import (  # MN
 )
 from ..utils import spawn_background
 from ..streaming import prefetch_by_ids  # PK
+from ..text_decode import repair_mojibake
 import asyncio  # ZJ
 import logging  # ZJ
 import time  # ZJ
@@ -143,7 +144,15 @@ async def grab_search(  # KJ
         )  # TS
 
     response = SearchResponse(  # WM
-        results=[SearchResult(**r) for r in result["results"]],  # BT
+        results=[
+            SearchResult(
+                **{
+                    **r,
+                    "file_name": repair_mojibake(r.get("file_name") or ""),
+                }
+            )
+            for r in result["results"]
+        ],  # BT
         group_username=result["group_username"],  # RK
         bot_username=bot,  # BZ
         group_chat_id=result["chat_id"],  # VW
