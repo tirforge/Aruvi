@@ -204,7 +204,7 @@ const setPreviewFile = useAppStore((s) => s.setPreviewFile);
     <div className="mx-auto w-full max-w-[1400px]">
       <div className="anim-rise-sm">
         <p className="eyebrow">The booth</p>
-        <h1 className="display mt-1 text-[clamp(2rem,3.4vw,2.7rem)] leading-none text-white">
+        <h1 className="display mt-1 text-[clamp(1.85rem,3.4vw,2.7rem)] leading-none text-white">
           Grab a film
         </h1>
         <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-dark-400">
@@ -227,7 +227,7 @@ const setPreviewFile = useAppStore((s) => s.setPreviewFile);
         {query && (
           <button
             onClick={handleClear}
-            className="absolute right-[92px] top-1/2 -translate-y-1/2 rounded p-1 text-dark-500 transition-colors hover:text-white"
+            className="absolute right-[92px] top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded text-dark-500 transition-colors hover:text-white sm:h-auto sm:w-auto sm:p-1"
             title="Clear search"
             aria-label="Clear search"
           >
@@ -237,7 +237,7 @@ const setPreviewFile = useAppStore((s) => s.setPreviewFile);
         <button
           onClick={handleSearch}
           disabled={!query.trim() || searchMutation.isPending}
-          className="btn-primary absolute right-1.5 top-1/2 h-9 -translate-y-1/2 px-4 text-[13.5px]"
+          className="btn-primary absolute right-1 top-1/2 h-11 -translate-y-1/2 px-4 text-[13.5px] sm:right-1.5 sm:h-9"
         >
           {searchMutation.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />

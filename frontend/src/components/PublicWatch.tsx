@@ -315,12 +315,12 @@ export default function PublicWatch() {
 
     if (watching) {
         return (
-            <div className="fixed inset-0 z-[100] flex flex-col bg-black">
-                <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3">
+            <div className="fixed inset-0 z-[100] flex h-dvh flex-col bg-black lg:h-screen">
+                <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-2 sm:py-3">
                     <button
                         type="button"
                         onClick={() => setWatching(false)}
-                        className="inline-flex items-center gap-2 text-[13px] text-dark-300 transition hover:text-white"
+                        className="-ml-2 inline-flex min-h-11 items-center gap-2 px-2 text-[13px] text-dark-300 transition hover:text-white lg:min-h-0 lg:py-0"
                     >
                         <ArrowLeft className="h-4 w-4" />
                         Back
@@ -333,7 +333,7 @@ export default function PublicWatch() {
                     </div>
                     <a
                         href={`vlc://${streamUrl}`}
-                        className="hidden items-center gap-1.5 text-[12px] text-dark-400 hover:text-white sm:inline-flex"
+                        className="-mr-2 hidden min-h-11 items-center gap-1.5 px-2 text-[12px] text-dark-400 hover:text-white sm:inline-flex lg:min-h-0 lg:py-0"
                     >
                         <ExternalLink className="h-3.5 w-3.5" />
                         VLC
@@ -351,7 +351,7 @@ export default function PublicWatch() {
     }
 
     return (
-        <div className="relative min-h-screen overflow-hidden bg-dark-950 text-dark-50">
+        <div className="relative min-h-dvh overflow-hidden bg-dark-950 text-dark-50 lg:min-h-screen">
             {/* projectors, not gradients for their own sake: a quiet pool of
                 light behind the still, the same gesture as the home hero */}
             <div
@@ -363,7 +363,7 @@ export default function PublicWatch() {
                 className="pointer-events-none absolute right-[-12rem] top-24 h-[30rem] w-[30rem] rounded-full bg-amber-200/[0.04] blur-[110px]"
             />
 
-            <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
+            <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-8 sm:py-5">
                 <div className="flex items-center gap-3">
                     <img
                         src={logo}
@@ -379,13 +379,13 @@ export default function PublicWatch() {
                     type="button"
                     onClick={toggleTheme}
                     aria-label="Toggle theme"
-                    className="grid h-9 w-9 place-items-center rounded-full border border-[var(--line-2)] text-dark-400 transition hover:text-dark-50"
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--line-2)] text-dark-400 transition hover:text-dark-50 sm:h-9 sm:w-9"
                 >
                     {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                 </button>
             </header>
 
-            <main className="relative z-10 mx-auto grid max-w-6xl gap-10 px-5 pb-16 pt-4 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-16 lg:pt-10">
+            <main className="relative z-10 mx-auto grid max-w-6xl gap-8 px-4 pb-12 pt-4 sm:gap-10 sm:px-8 sm:pb-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-16 lg:pt-10">
                 <div className="anim-rise">
                     <div className="relative aspect-video overflow-hidden rounded-lg border border-[var(--line)] bg-dark-900 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)]">
                         {posterUrl && !posterFailed ? (
@@ -433,7 +433,7 @@ export default function PublicWatch() {
 
                     {info && (
                         <>
-                            <h1 className="film-title mt-3 text-[clamp(2.1rem,5vw,3.6rem)] text-dark-50">
+                            <h1 className="film-title mt-3 text-[clamp(1.85rem,5vw,3.6rem)] text-dark-50">
                                 {titleOf(info.file_name)}
                             </h1>
                             <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11.5px] text-dark-400">
@@ -448,37 +448,37 @@ export default function PublicWatch() {
                                 <button
                                     type="button"
                                     onClick={() => { setError(null); setWatching(true); }}
-                                    className="btn-primary h-11 justify-between px-5 text-[14px]"
+                                    className="btn-primary h-12 w-full justify-between px-5 text-[14px] sm:h-11"
                                 >
                                     <span className="inline-flex items-center gap-2.5">
                                         <Play className="h-4 w-4 fill-current" />
                                         Watch in browser
                                     </span>
-                                    <span className="mono-label text-[9px] opacity-60">FULL PLAYER</span>
+                                    <span className="mono-label hidden text-[9px] opacity-60 min-[400px]:block">FULL PLAYER</span>
                                 </button>
 
                                 <button
                                     type="button"
                                     onClick={openInApp}
-                                    className="btn-secondary h-11 justify-between px-5 text-[14px]"
+                                    className="btn-secondary h-12 w-full justify-between px-5 text-[14px] sm:h-11"
                                 >
                                     <span className="inline-flex items-center gap-2.5">
                                         <Smartphone className="h-4 w-4" />
                                         Open in Aruvi app
                                     </span>
-                                    <span className="mono-label text-[9px] opacity-60">ANDROID</span>
+                                    <span className="mono-label hidden text-[9px] opacity-60 min-[400px]:block">ANDROID</span>
                                 </button>
 
                                 <button
                                     type="button"
                                     onClick={() => void openInVlc()}
-                                    className="btn-secondary h-11 justify-between px-5 text-[14px]"
+                                    className="btn-secondary h-12 w-full justify-between px-5 text-[14px] sm:h-11"
                                 >
                                     <span className="inline-flex items-center gap-2.5">
                                         <MonitorPlay className="h-4 w-4" />
                                         Open in VLC
                                     </span>
-                                    <span className="mono-label text-[9px] opacity-60">DIRECT STREAM</span>
+                                    <span className="mono-label hidden text-[9px] opacity-60 min-[400px]:block">DIRECT STREAM</span>
                                 </button>
                             </div>
 
@@ -498,11 +498,11 @@ export default function PublicWatch() {
                                 </p>
                             )}
 
-                            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--line)] pt-4 text-[12px] text-dark-500">
+                            <div className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--line)] pt-2 text-[12px] text-dark-500 sm:gap-x-5 sm:pt-4">
                                 <button
                                     type="button"
                                     onClick={() => void copy(watchUrl, 'watch')}
-                                    className="inline-flex items-center gap-1.5 hover:text-dark-50"
+                                    className="-ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 hover:text-dark-50 lg:ml-0 lg:min-h-0 lg:px-0"
                                 >
                                     <Link2 className="h-3.5 w-3.5" />
                                     {copied === 'watch' ? 'Link copied' : 'Copy invite link'}
@@ -510,7 +510,7 @@ export default function PublicWatch() {
                                 <button
                                     type="button"
                                     onClick={() => void copy(streamUrl, 'direct')}
-                                    className="inline-flex items-center gap-1.5 hover:text-dark-50"
+                                    className="inline-flex min-h-11 items-center gap-1.5 px-2 hover:text-dark-50 lg:min-h-0 lg:px-0"
                                 >
                                     <ExternalLink className="h-3.5 w-3.5" />
                                     {copied === 'direct' ? 'Direct link copied' : 'Copy direct link'}
@@ -527,7 +527,7 @@ export default function PublicWatch() {
                 </div>
             </main>
 
-            <footer className="relative z-10 mx-auto max-w-6xl px-5 pb-8 sm:px-8">
+            <footer className="relative z-10 mx-auto max-w-6xl px-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8">
                 <p className="font-mono text-[11px] text-dark-600">
                     Aruvi — streamed from the owner’s Telegram storage ·{' '}
                     <a className="hover:text-dark-400" href="https://github.com/tirforge/Aruvi">

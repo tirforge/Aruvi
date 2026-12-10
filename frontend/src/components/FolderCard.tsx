@@ -123,7 +123,7 @@ function FolderCardImpl({ folder, viewMode, selected, onSelect, onOpen, onFileDr
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded border border-white/10 bg-dark-850">
                     <FolderIcon className={`h-5 w-5 ${selected ? 'text-primary-400' : 'text-dark-500'}`} />
                 </span>
-                <span className={`min-w-0 flex-1 truncate text-[18px] ${selected ? 'text-white' : 'text-dark-200 group-hover:text-white'}`}>
+                <span className={`min-w-0 flex-1 truncate text-[16px] sm:text-[18px] ${selected ? 'text-white' : 'text-dark-200 group-hover:text-white'}`}>
                     {folder.name}
                 </span>
                 <span className="font-mono text-[11px] text-dark-500 tnum">
@@ -138,7 +138,7 @@ function FolderCardImpl({ folder, viewMode, selected, onSelect, onOpen, onFileDr
     // Grid view — a drawer, not a cover
     return (
         <div
-            className={`group relative flex cursor-pointer items-center gap-3.5 rounded-md border px-4 py-4 transition-colors duration-150 ${
+            className={`group relative flex min-w-0 cursor-pointer items-center gap-3.5 rounded-md border px-4 py-4 transition-colors duration-150 ${
                 isDragOver
                     ? 'drag-over'
                     : selected

@@ -646,12 +646,12 @@ export default function FileBrowser() {
         : `${displayFiles?.length ?? 0} ${(displayFiles?.length ?? 0) === 1 ? 'film' : 'films'}`;
 
     return (
-        <div className="flex h-screen overflow-hidden text-white selection:bg-primary-500/30">
+        <div className="flex h-dvh overflow-hidden text-white selection:bg-primary-500/30 lg:h-screen">
             <Sidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
 
             <main className="relative flex min-w-0 flex-1 flex-col">
                 {/* Utility bar: breadcrumb, global search, refresh, paste, new folder */}
-                <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-white/[0.08] bg-dark-950/95 px-4 sm:px-6">
+                <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-white/[0.08] bg-dark-950/95 px-3 sm:gap-3 sm:px-6">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                         <button
                             onClick={() => setSidebarOpen(!isSidebarOpen)}
@@ -704,7 +704,7 @@ export default function FileBrowser() {
                         </span>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                         <button
                             onClick={() => setSearchOpen(true)}
                             className="group hidden h-10 w-[250px] items-center gap-2.5 rounded-lg border border-white/10 bg-dark-900/70 px-3.5 text-left text-[14.5px] text-dark-500 transition-colors hover:border-white/20 hover:bg-dark-900 hover:text-dark-200 lg:flex"
@@ -760,7 +760,7 @@ export default function FileBrowser() {
                 <div
                     ref={containerRef}
                     className={`relative flex-1 overflow-auto outline-none ${
-                        activeSection === 'home' ? '' : 'px-4 pb-24 pt-6 sm:px-8 lg:px-10'
+                        activeSection === 'home' ? '' : 'px-4 pb-[max(6rem,calc(6rem+env(safe-area-inset-bottom)))] pt-6 sm:px-8 lg:px-10'
                     }`}
                     onMouseDown={handleMouseDown}
                     onMouseMove={handleMouseMove}
@@ -794,7 +794,7 @@ export default function FileBrowser() {
                             <div className="anim-rise-sm flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                                 <div className="min-w-0">
                                     <p className="eyebrow">{sectionKicker}</p>
-                                    <h1 className="display mt-1 text-[clamp(2.3rem,3.6vw,3rem)] leading-none text-white">
+                                    <h1 className="display mt-1 text-[clamp(1.85rem,3.6vw,3rem)] leading-none text-white">
                                         {sectionTitle}
                                     </h1>
                                     <p className="mt-2 font-mono text-[12.5px] text-dark-500 tnum">{sectionSub}</p>
@@ -815,7 +815,7 @@ export default function FileBrowser() {
                                             {searchInput && (
                                                 <button
                                                     onClick={() => setSearchInput('')}
-                                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-dark-500 transition-colors hover:text-white"
+                                                    className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded text-dark-500 transition-colors hover:text-white sm:h-auto sm:w-auto sm:p-1"
                                                     aria-label="Clear search"
                                                 >
                                                     <X className="h-3.5 w-3.5" />
@@ -827,7 +827,7 @@ export default function FileBrowser() {
                                     <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-white/10 bg-dark-900 p-1">
                                         <button
                                             onClick={() => setViewMode('list')}
-                                            className={`grid h-8 w-8 place-items-center rounded transition-colors ${
+                                            className={`grid h-11 w-11 place-items-center rounded transition-colors sm:h-8 sm:w-8 ${
                                                 viewMode === 'list' ? 'bg-dark-800 text-white' : 'text-dark-500 hover:text-white'
                                             }`}
                                             title="List view"
@@ -838,7 +838,7 @@ export default function FileBrowser() {
                                         </button>
                                         <button
                                             onClick={() => setViewMode('grid')}
-                                            className={`grid h-8 w-8 place-items-center rounded transition-colors ${
+                                            className={`grid h-11 w-11 place-items-center rounded transition-colors sm:h-8 sm:w-8 ${
                                                 viewMode === 'grid' ? 'bg-dark-800 text-white' : 'text-dark-500 hover:text-white'
                                             }`}
                                             title="Grid view"
@@ -858,7 +858,7 @@ export default function FileBrowser() {
                                         <button
                                             key={filter.label}
                                             onClick={() => setFileTypeFilter(filter.value)}
-                                            className={`shrink-0 rounded-[6px] px-3 py-2 text-[14.5px] transition-colors ${
+                                            className={`inline-flex min-h-11 shrink-0 items-center rounded-[6px] px-3 py-2 text-[14.5px] transition-colors sm:min-h-0 ${
                                                 fileTypeFilter === filter.value
                                                     ? 'bg-dark-800 text-white'
                                                     : 'text-dark-500 hover:text-white'
@@ -900,7 +900,7 @@ export default function FileBrowser() {
                                         <div className="border-t border-white/[0.06]">
                                             {[...Array(8)].map((_, i) => (
                                                 <div key={i} className="row-grid border-b border-white/[0.06] px-3 py-2.5">
-                                                    <div className="skeleton h-14 w-[104px]" />
+                                                    <div className="skeleton h-[38px] w-full min-[641px]:h-[51px] min-[1025px]:h-[60px]" />
                                                     <div className="space-y-2">
                                                         <div className="skeleton h-3.5 w-2/5" />
                                                         <div className="skeleton h-2.5 w-1/5" />
@@ -1077,14 +1077,14 @@ export default function FileBrowser() {
                     <span className="h-5 w-px bg-white/15" />
                     <button
                         onClick={() => setMoveItems({ files: selectedFilesList, folders: selectedFoldersList })}
-                        className="btn-secondary h-9 px-3.5 text-[14px]"
+                        className="btn-secondary h-11 flex-1 px-3.5 text-[14px] sm:h-9 sm:flex-none"
                     >
                         <FolderInput className="h-4 w-4" />
                         Move
                     </button>
                     <button
                         onClick={() => setDeleteConfirm({ type: 'multiple', items: [...selectedFilesList, ...selectedFoldersList] })}
-                        className="btn-secondary h-9 px-3.5 text-[14px] text-red-400 hover:text-red-300"
+                        className="btn-secondary h-11 flex-1 px-3.5 text-[14px] text-red-400 hover:text-red-300 sm:h-9 sm:flex-none"
                     >
                         <Trash2 className="h-4 w-4" />
                         Delete
