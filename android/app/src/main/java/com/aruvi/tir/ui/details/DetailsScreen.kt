@@ -409,7 +409,7 @@ private fun FocusablePlayButton(
         targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "btnScale"
     )

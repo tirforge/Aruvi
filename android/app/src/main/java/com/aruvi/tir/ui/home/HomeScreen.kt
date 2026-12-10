@@ -524,7 +524,7 @@ private fun HeroBanner(
         targetValue = if (isFocused) 1.035f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "heroScale"
     )

@@ -342,7 +342,7 @@ fun PlayerScreen(
                 initialScale = 0.8f,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessHigh
+                    stiffness = Spring.StiffnessMediumLow
                 )
             ),
             exit = fadeOut(animationSpec = tween(300))
@@ -1076,7 +1076,7 @@ private fun PlayPauseButton(
         targetValue = if (isFocused) 1.1f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "playBtnScale"
     )
@@ -1123,7 +1123,7 @@ private fun ControlIconButton(
         targetValue = if (isFocused) 1.12f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessHigh
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "ctrlBtnScale"
     )

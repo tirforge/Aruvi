@@ -39,7 +39,7 @@ fun TVButton(
         targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "buttonScale"
     )
@@ -94,7 +94,7 @@ fun TVIconButton(
         targetValue = if (isFocused) 1.15f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "iconButtonScale"
     )
