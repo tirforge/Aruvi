@@ -22,7 +22,7 @@ from sqlalchemy import select
 import subliminal
 from babelfish import Language, LanguageReverseError
 from guessit import guessit as _guessit
-from subliminal.video import Movie, Episode
+from subliminal.video import Movie, Episode, Video
 
 from ..database import get_db
 from ..models import File, User
@@ -79,6 +79,18 @@ _KEYS = {
     "video_profile",
 }
 
+# guessit and subliminal version-skew: guessit 4.x emits keys like
+# "video_profile" that subliminal 2.8's Video.__init__ no longer accepts
+# (also "edition"/"proper_count"/"format"/"stream"). Passing one raised
+# TypeError on EVERY search, which the route swallowed → subtitle search
+# always returned empty. Intersect with the installed signature so a
+# future rename degrades to fewer scoring hints, never a crash.
+import inspect as _inspect
+
+_VIDEO_PARAMS = (
+    set(_inspect.signature(Video.__init__).parameters) - {"self", "name", "title"}
+)
+
 
 def _video_from_name(name: str) -> object:
     """Build a subliminal Movie/Episode from a stored file name via guessit."""
@@ -88,7 +100,11 @@ def _video_from_name(name: str) -> object:
         or info.get("series")
         or os.path.splitext(os.path.basename(name))[0]
     )
-    kwargs = {k: v for k, v in info.items() if k in _KEYS and v is not None}
+    kwargs = {
+        k: v
+        for k, v in info.items()
+        if k in _KEYS and k in _VIDEO_PARAMS and v is not None
+    }
     year = kwargs.pop("year", None) or info.get("year")
     common = dict(year=int(year)) if year else {}
 
