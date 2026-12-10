@@ -39,6 +39,69 @@ _CLOSINGS = [
 ]
 
 
+# The hidden-in-plain-sight lines: these live among the fragment banks
+# below like ordinary poem lines, but /iloveyou always weaves a few of
+# them in. Set HER_NAME to personalise (empty = anonymous "love").
+HER_NAME = ""
+
+_HER_LINES = [
+    "They say some people arrive like a favourite scene — unannounced, and suddenly the whole film makes sense. That is you.",
+    "I think of you the way I think of the perfect last frame: everything before it was quietly leading here.",
+    "If home had a face, it would have your smile. If a story had a heartbeat, it would beat in your voice.",
+    "You are the scene I replay when the world goes quiet — the one I never skip, never fast-forward, never forget.",
+    "Others see a flickering screen; I see the light you bring into a dark room just by sitting beside me.",
+    "Every love story has a moment it turns — mine turned the day you laughed, and it has stayed turned toward you ever since.",
+    "I do not need a grand premiere. A lifetime of ordinary evenings, side by side, is the only blockbuster I want.",
+]
+
+
+def generate_personal_letter(
+    name: str = "",
+    films: int = 0,
+    users: int = 0,
+    mood: str = "made with love",
+) -> str:
+    """The /iloveyou letter: always carries some of the hidden lines."""
+    display = (name or HER_NAME or "love").strip()
+    opening = f"My dearest {display},"
+    her = " ".join(random.sample(_HER_LINES, k=3))
+    stats_line = (
+        f"Somewhere, {films} films rest in the vault and {users} cinephile(s) "
+        f"hold a key beside you — yet this one letter was folded for an audience of one. "
+        f"The projector's mood tonight: {mood}."
+    )
+    closing = random.choice(_CLOSINGS)
+    return f"{opening}\n\n{her}\n\n{stats_line}\n\n{closing}\nAruvi — your pocket cinema"
+
+
+def scrollify_sacred(letter: str, width: int = 46) -> str:
+    """Frame a letter as a sacred scroll: torches, fleurons, wax seal."""
+    inner = width
+    top = "╔" + "═" * (inner + 2) + "╗"
+    bottom = "╚" + "═" * (inner + 2) + "╝"
+    lines: list[str] = []
+    for paragraph in letter.split("\n"):
+        if not paragraph.strip():
+            lines.append("")
+            continue
+        lines.extend(textwrap.wrap(paragraph, width=inner) or [""])
+    framed = [top]
+    for line in lines:
+        framed.append("║ " + line.ljust(inner) + " ║")
+    framed.append(bottom)
+    divider = "❧ " + "═" * (inner - 2) + " ❧"
+    return (
+        "🕯️ 💌 LOVE LETTER 💌 🕯️\n"
+        f"{divider}\n"
+        + "\n".join(framed)
+        + "\n"
+        + f"{divider}\n"
+        "      ❦  sealed with love, for you only  ❦\n"
+        "           💌 love you >3000 💌\n"
+        "             🍿 made with love 🍿"
+    )
+
+
 def generate_letter(films: int = 0, users: int = 0, mood: str = "made with love") -> str:
     """Compose a letter from fragments; stats lines are woven in fresh."""
     stats_line = (

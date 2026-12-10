@@ -399,6 +399,40 @@ async def ilovearuvi(request: Request, format: str = "json"):
     }
 
 
+@app.get("/iloveyou", include_in_schema=False)
+async def iloveyou(request: Request, format: str = "json", name: str | None = None):
+    """Hidden gem: a personal love-letter scroll. No auth — some letters
+    are meant to be found by anyone curious enough to look."""
+    from .love_letter import generate_personal_letter, scrollify_sacred
+
+    files = users = 0
+    try:
+        from sqlalchemy import func, select
+
+        from .database import async_session
+        from .models import File, User
+
+        async with async_session() as db:
+            files = (await db.execute(select(func.count()).select_from(File))).scalar() or 0
+            users = (await db.execute(select(func.count()).select_from(User))).scalar() or 0
+    except Exception:
+        pass
+    mood = _server_mood()
+    scroll = scrollify_sacred(
+        generate_personal_letter(name=name or "", films=files, users=users, mood=mood)
+    )
+    if format == "text":
+        from fastapi.responses import PlainTextResponse
+
+        return PlainTextResponse(scroll)
+    return {
+        "message": "For you only. Made with love.",
+        "letter": scroll,
+        "stats": {"films": files, "cinephiles": users, "mood": mood},
+        "made_with": "love you >3000",
+    }
+
+
 @app.get("/teapot", include_in_schema=False)
 async def teapot():
     """RFC 2324 homage: a teapot refuses to brew coffee (418)."""
