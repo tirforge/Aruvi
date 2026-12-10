@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 from functools import lru_cache
 
 logger = logging.getLogger(__name__)
@@ -176,31 +176,18 @@ class Settings(BaseSettings):
     gdrive_client_secret: str = ""
     gdrive_redirect_uri: str = "https://your-domain.com/api/gdrive/auth/callback"
 
-    # Debug (env var UNEXPECTED_EVENT; legacy DEBUG_PASSWORD still read as
-    # a fallback so existing deployments keep working until rotated).
-    unexpected_event: str = Field("", alias="UNEXPECTED_EVENT")
+    # Debug — secret password guarding the /api/diag/* endpoints.
+    # Set via .env: DEBUG_PASSWORD=<secret>
+    debug_password: str = ""
 
-    @model_validator(mode="after")
-    def _fallback_legacy_debug_password(self):
-        if not self.unexpected_event:
-            legacy = os.environ.get("DEBUG_PASSWORD", "")
-            if legacy:
-                self.unexpected_event = legacy
-        return self
-
-    @property
-    def debug_password(self) -> str:
-        """Back-compat alias — the password now lives in UNEXPECTED_EVENT."""
-        return self.unexpected_event
-
-    @field_validator("unexpected_event", mode="after")
+    @field_validator("debug_password", mode="after")
     @classmethod
-    def _warn_weak_unexpected_event(cls, v: str) -> str:
-        # Guards /diag and /api/diag/*. A short password there is an
-        # online-brute-force target even behind rate limits.
+    def _warn_weak_debug_password(cls, v: str) -> str:
+        # Guards /diag, /api/diag/* endpoints. A short password there is
+        # an online-brute-force target even behind rate limits.
         if v and len(v) < 16:
             logger.warning(
-                "UNEXPECTED_EVENT is only %d chars — use 32+ random chars "
+                "DEBUG_PASSWORD is only %d chars — use 32+ random chars "
                 "(openssl rand -hex 24)",
                 len(v),
             )

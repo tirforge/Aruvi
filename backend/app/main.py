@@ -417,7 +417,7 @@ async def teapot():
 async def diagnostic(request: Request):
     """Diagnostic endpoint (logs, client status, env info)."""
     auth = request.headers.get("Authorization", "")
-    if not bearer_token_matches(auth, settings.unexpected_event):
+    if not bearer_token_matches(auth, settings.debug_password):
         raise HTTPException(status_code=401, detail="Invalid debug token")
     from .telegram import tg_client, clients, get_diag_logs
 
@@ -432,7 +432,7 @@ async def diagnostic(request: Request):
 @limiter.limit("10/minute")
 async def diag_bot_test(request: Request):
     auth = request.headers.get("Authorization", "")
-    if not bearer_token_matches(auth, settings.unexpected_event):
+    if not bearer_token_matches(auth, settings.debug_password):
         raise HTTPException(status_code=401, detail="Invalid debug token")
     from .telegram import tg_client
     import inspect
@@ -480,7 +480,7 @@ async def diag_bot_test(request: Request):
 @limiter.limit("10/minute")
 async def diag_bot_send(request: Request, chat_id: int = 0):
     auth = request.headers.get("Authorization", "")
-    if not bearer_token_matches(auth, settings.unexpected_event):
+    if not bearer_token_matches(auth, settings.debug_password):
         raise HTTPException(status_code=401, detail="Invalid debug token")
     if not chat_id:
         return {"error": "pass ?chat_id=YOUR_TELEGRAM_ID"}
@@ -503,7 +503,7 @@ async def api_v():
 
 def _has_debug_auth(request: Request) -> bool:
     auth = request.headers.get("Authorization", "")
-    return bearer_token_matches(auth, settings.unexpected_event)
+    return bearer_token_matches(auth, settings.debug_password)
 
 
 @app.get("/api/status")

@@ -148,7 +148,7 @@ async def _user_from_download_token(request: Request, file_id: int, db: AsyncSes
 async def streaming_debug(request: Request):
     # Allow the debug bearer token (DEBUG_PASSWORD) or a valid admin JWT.
     auth = request.headers.get("Authorization", "")
-    if not bearer_token_matches(auth, settings.unexpected_event):
+    if not bearer_token_matches(auth, settings.debug_password):
         try:
             token = auth.replace("Bearer ", "") if auth.startswith("Bearer ") else ""
             tid = verify_token(token) if token else None
