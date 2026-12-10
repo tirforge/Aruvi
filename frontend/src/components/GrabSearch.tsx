@@ -3,7 +3,7 @@
  */
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Search, Film, Download, ExternalLink, Copy, Check, Loader2, X, Zap, Play } from 'lucide-react';
-import { useGrabSearch, useGrabSelect, formatFileSize, GrabSearchResult, GrabSelectResponse } from '../lib/api';
+import { useGrabSearch, useGrabSelect, buildVlcIntentUrl, isMobileBrowser, formatFileSize, GrabSearchResult, GrabSelectResponse } from '../lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useAppStore } from '../lib/store';
@@ -18,8 +18,10 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 // Module scope: needed by both GrabSearch and the GrabbedModal child.
+// Mobile browsers get the intent:// form (vlc://https:// is mangled by
+// current VLC Android — see lib/api.ts openInVlc).
 const getVlcUrl = (url: string) => {
-  return 'vlc://' + url;
+  return isMobileBrowser() ? buildVlcIntentUrl(url) : 'vlc://' + url;
 };
 
 export default function GrabSearch() {
