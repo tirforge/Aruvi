@@ -353,7 +353,6 @@ Public branded watch pages, TV UI refresh, Material 3 color corrections,
 | **Troubleshooting** | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | **Web UI design + demo screens** | [docs/ui-design.md](docs/ui-design.md) |
 | **Mobile web & slim player** | [docs/mobile-web.md](docs/mobile-web.md) |
-| **Mobile web & slim player** | [docs/mobile-web.md](docs/mobile-web.md) |
 | Architecture (5 min) | [docs/architecture.md](docs/architecture.md) |
 | API reference | [docs/api.md](docs/api.md) |
 | Streaming engine | [docs/streaming.md](docs/streaming.md) |
