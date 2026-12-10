@@ -393,6 +393,20 @@ private fun showInFileManager(context: Context, item: DownloadItem) {
     // AOSP/Google Files first: exported FilesActivity + DocumentsContract
     // tree URI opens the folder directly (verified on device) — no
     // chooser, no file:// exposure, works on Samsung and stock alike.
+    if (treeUri != null) {
+        candidates += viewIntent(treeUri).apply {
+            component = ComponentName(
+                "com.google.android.documentsui",
+                "com.android.documentsui.files.FilesActivity"
+            )
+        }
+        candidates += viewIntent(treeUri).apply {
+            component = ComponentName(
+                "com.android.documentsui",
+                "com.android.documentsui.files.FilesActivity"
+            )
+        }
+    }
     for (pkg in listOf("com.google.android.documentsui", "com.android.documentsui")) {
         if (treeUri != null) candidates += viewIntent(treeUri).setPackage(pkg)
     }
@@ -418,20 +432,19 @@ private fun showInFileManager(context: Context, item: DownloadItem) {
     if (treeUri != null) candidates += viewIntent(treeUri)
     candidates += viewIntent(fileUri)
 
-    val pm = context.packageManager
+    // Try-start (no resolveActivity guard): on device, resolveActivity
+    // returned null for implicit directory VIEW intents that `am start`
+    // resolves fine, and the Samsung file:// candidate resolves but
+    // throws FileUriExposedException. startActivity adds CATEGORY_DEFAULT
+    // itself; failures (not found / not exported / exposed) fall through.
     for (intent in candidates) {
         try {
-            val resolved = pm.resolveActivity(
-                intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
-            )
             android.util.Log.d(
-                "Downloads", "showInFileManager try pkg=${intent.`package`} " +
-                    "cmp=${intent.component} data=${intent.data} -> ${resolved?.activityInfo?.name}"
+                "Downloads", "showInFileManager start pkg=${intent.`package`} " +
+                    "cmp=${intent.component} data=${intent.data}"
             )
-            if (resolved != null) {
-                context.startActivity(intent)
-                return
-            }
+            context.startActivity(intent)
+            return
         } catch (t: Throwable) {
             android.util.Log.w("Downloads", "showInFileManager candidate failed", t)
         }
