@@ -377,11 +377,12 @@ if (!('access_token' in data)) {
 function BotLink({ code }: { code?: string }) {
     const { data: botInfo } = useBotInfo();
     // Allowlist both halves before they reach the href sink: Telegram
-    // usernames are \w{5,32}, our login codes are [A-Z0-9]{6}.
+    // usernames are \w{5,32}, our login codes are [A-Z0-9]{6} legacy or
+    // [A-Z0-9]{8} current (mirrors the backend schema pattern).
     // Anything else (e.g. pasted URL text) renders a dead link instead.
     const username = botInfo?.username && /^\w{5,32}$/.test(botInfo.username)
         ? botInfo.username : undefined;
-    const startCode = code && /^[A-Z0-9]{6}$/.test(code) ? code : undefined;
+    const startCode = code && /^([A-Z0-9]{6}|[A-Z0-9]{8})$/.test(code) ? code : undefined;
     let botUrl = '#';
     if (username) {
         botUrl = `https://t.me/${username}`;
