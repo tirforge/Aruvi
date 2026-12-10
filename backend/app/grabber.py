@@ -1097,6 +1097,7 @@ async def _wait_for_file_auto_join(
     # Floor for ALL attempts: a file delivered just after attempt 1's window
     # expired has id < attempt-2's /start but is still THIS grab's file.
     first_sent_id = 0
+    handled_prompts: set[int] = set()
     for attempt in range(max_attempts):
         sent = await _send_with_retry(
             ivy, chat_id, start_command, deadline=send_deadline
@@ -1136,13 +1137,47 @@ async def _wait_for_file_auto_join(
                     # prompt from a previous grab caused redundant joins and
                     # spurious "admin approval" failures.
                     if msg.id > min_msg_id and _is_join_required(msg):
-                        # Auto-join every channel/group the bot wants, then send
-                        # /start once more so the bot re-checks membership.
+                        if msg.id in handled_prompts:
+                            continue  # already joined + clicked Try Again for this prompt
+                        handled_prompts.add(msg.id)
+                        # Auto-join every channel/group the bot wants, then
+                        # click its "Try Again" button — that callback is what
+                        # makes the bot re-check membership and deliver the
+                        # file (a fresh /start often does not). Even when the
+                        # join is only "requested" (pending approval), clicking
+                        # Try Again is what the bot expects; keep polling for
+                        # the file afterwards instead of giving up immediately.
                         for ref in _join_targets_from_message(msg):
                             status = await _resolve_entity(ivy, ref)
                             if status == "requested":
                                 pending_approval = True
-                        if re_start_after_join:
+                        clicked_try = False
+                        try:
+                            _try_btn = None
+                            for _row in msg.reply_markup.inline_keyboard or []:
+                                for _b in _row:
+                                    _t = (_b.text or "").lower()
+                                    if "try again" in _t or "retry" in _t or _t.strip() == "try":
+                                        _try_btn = _b
+                                        break
+                                if _try_btn is not None:
+                                    break
+                            if _try_btn is not None:
+                                _bid = _bot_key_from_msg(msg) or chat_id
+                                _lock = await _bot_click_lock(_bid)
+                                async with _lock:
+                                    await _pace_click(_bid)
+                                    await msg.click(_try_btn.text, timeout=10)
+                                    _note_click(_bid)
+                                clicked_try = True
+                                _log.info(
+                                    "grabber: clicked Try Again (%r) after join (pending=%s)",
+                                    _try_btn.text,
+                                    pending_approval,
+                                )
+                        except Exception as _e:
+                            _log.warning("grabber: Try Again click failed: %s", _e)
+                        if not clicked_try and re_start_after_join:
                             await _send_with_retry(
                                 ivy, chat_id, start_command, deadline=send_deadline
                             )
@@ -1153,10 +1188,10 @@ async def _wait_for_file_auto_join(
                 pass
             if file_msg:
                 return file_msg
-            if pending_approval:
-                # A join request is awaiting admin approval — the bot can't see
-                # membership yet, so further polling cannot deliver the file.
-                break
+            # NOTE: pending_approval no longer breaks the poll loop — after
+            # clicking Try Again the bot may still deliver (some channels
+            # auto-accept), so keep looking until the window ends; the
+            # _GrabError below only fires if no file arrived at all.
             if found_force_sub:
                 await asyncio.sleep(2)
                 continue
