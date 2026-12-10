@@ -91,7 +91,10 @@ fun SettingsScreen(
                 var logoutFocused by remember { mutableStateOf(false) }
                 val logoutScale by animateFocusFloatAsState(
                     targetValue = if (logoutFocused) 1.03f else 1f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
                     label = "logoutScale"
                 )
                 Box(
@@ -103,7 +106,7 @@ fun SettingsScreen(
                             scaleY = logoutScale
                         }
                         .border(
-                            width = if (logoutFocused) 2.dp else 1.dp,
+                            width = 2.dp,
                             color = if (logoutFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.15f),
                             shape = RoundedCornerShape(8.dp)
                         )
@@ -188,10 +191,10 @@ private fun SettingsSection(
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = TVSurface),
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(20.dp)
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 content = content
             )
@@ -234,7 +237,10 @@ private fun SettingsToggle(
     var toggleFocused by remember { mutableStateOf(false) }
     val toggleScale by animateFocusFloatAsState(
         targetValue = if (toggleFocused) 1.03f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "toggleScale"
     )
     Row(
@@ -245,16 +251,16 @@ private fun SettingsToggle(
                 scaleY = toggleScale
             }
             .border(
-                width = if (toggleFocused) 2.dp else 1.dp,
+                width = 2.dp,
                 color = if (toggleFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.15f),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(16.dp)
             )
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(
                 if (toggleFocused) TVCardFocused else Color.Transparent,
-                RoundedCornerShape(12.dp)
+                RoundedCornerShape(16.dp)
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
             .focusable()
             .onFocusChanged { toggleFocused = it.isFocused }
             .clickable { onCheckedChange() },

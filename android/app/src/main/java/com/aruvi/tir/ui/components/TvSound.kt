@@ -9,6 +9,11 @@ import android.view.SoundEffectConstants
  */
 object TvSound {
 
+    // Cached after first lookup: focus gains fire this per traversed card,
+    // and getSystemService is a binder-backed lookup on the main thread.
+    @Volatile
+    private var audioManager: AudioManager? = null
+
     /** Played when a card gains focus. */
     fun navigate(context: Context) = play(context, SoundEffectConstants.NAVIGATION_RIGHT)
 
@@ -17,8 +22,10 @@ object TvSound {
 
     private fun play(context: Context, constant: Int) {
         runCatching {
-            (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
-                ?.playSoundEffect(constant)
+            val manager = audioManager
+                ?: (context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                    ?.also { audioManager = it }
+            manager?.playSoundEffect(constant)
         }
     }
 }

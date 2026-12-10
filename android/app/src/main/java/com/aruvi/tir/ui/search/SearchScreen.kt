@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.tv.foundation.PivotOffsets
 import androidx.tv.foundation.lazy.grid.TvGridCells
 import androidx.tv.foundation.lazy.grid.TvLazyVerticalGrid
 import androidx.tv.foundation.lazy.grid.items
@@ -99,11 +100,12 @@ fun SearchScreen(
 
                     // Results grid
                     TvLazyVerticalGrid(
-                        columns = TvGridCells.Adaptive(200.dp),
+                        columns = TvGridCells.Adaptive(220.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .focusRequester(gridFocus),
                         contentPadding = PaddingValues(horizontal = 48.dp, vertical = 16.dp),
+                        pivotOffsets = PivotOffsets(0.03f, 0.03f),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -208,7 +210,7 @@ private fun SearchHeader(
                 .weight(1f)
                 .height(56.dp)
                 .border(
-                    width = if (searchFocused) 3.dp else 1.dp,
+                    width = 3.dp,
                     color = if (searchFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.15f),
                     shape = MaterialTheme.shapes.medium
                 )

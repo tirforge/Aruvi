@@ -627,9 +627,10 @@ async def _load_thumbnail_bytes(file: File, db: AsyncSession) -> bytes:
     if file.thumbnail_data:
         return file.thumbnail_data
 
-    if not file.thumbnail_file_id:
-        raise HTTPException(status_code=404, detail="Thumbnail not found")
-
+    # NOTE: no early 404 when thumbnail_file_id is unset — bulk-added files
+    # often have none stored even though the Telegram message itself carries
+    # video thumbs. Fall through to the message lookup below and only 404
+    # when neither source yields an image.
     try:
         # Get the message and download thumbnail
         message = await get_message_from_channel(file.channel_message_id)
@@ -648,6 +649,10 @@ async def _load_thumbnail_bytes(file: File, db: AsyncSession) -> bytes:
             thumbnail = message.photo
 
         if not thumbnail:
+            if not file.thumbnail_file_id:
+                raise HTTPException(
+                    status_code=404, detail=_THUMB_NOT_FOUND_IN_MESSAGE
+                )
             try:
                 thumb_bytes = await tg_client.download_media(
                     file.thumbnail_file_id, in_memory=True
@@ -673,8 +678,15 @@ async def _load_thumbnail_bytes(file: File, db: AsyncSession) -> bytes:
                 else bytes(thumb_bytes)
             )
 
-        # Cache for future requests
+        # Cache for future requests. Also backfill thumbnail_file_id from the
+        # message thumb we just used, so services.add_urls_to_file starts
+        # advertising thumbnail_url (and web/public poster paths work) for
+        # files that were bulk-added without one.
         file.thumbnail_data = data
+        if thumbnail is not None:
+            thumb_fid = getattr(thumbnail, "file_id", None)
+            if thumb_fid and not file.thumbnail_file_id:
+                file.thumbnail_file_id = thumb_fid
         await db.commit()
         return data
     except HTTPException:

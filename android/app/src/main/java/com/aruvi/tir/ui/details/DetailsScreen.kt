@@ -93,9 +93,12 @@ fun DetailsScreen(
                     AsyncImage(
                         model = viewModel.getThumbnailUrl(),
                         contentDescription = null,
+                        onError = { result ->
+                            android.util.Log.w("AruviThumb", "Details bg thumb failed: err=${result.result.throwable}")
+                        },
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
-                        alpha = 0.25f
+                        alpha = 0.18f
                     )
 
                     // Gradient overlays
@@ -241,33 +244,41 @@ fun DetailsScreen(
                                     )
                                 }
                                 uiState.isFileLocal -> {
-                                    // File is downloaded — show local file management
+                                    // File is downloaded — show local file management.
+                                    // Size lookup touches disk/MediaStore: memoize it
+                                    // instead of re-running on every recomposition
+                                    // (download ticks recompose this screen at 1 Hz).
+                                    val localFileSize = remember(uiState.localFilePath, uiState.totalBytes) {
+                                        uiState.totalBytes.takeIf { it > 0 }
+                                            ?: run {
+                                                val localPath = uiState.localFilePath ?: ""
+                                                if (localPath.startsWith("content://")) {
+                                                    try {
+                                                        context.contentResolver.openFileDescriptor(android.net.Uri.parse(localPath), "r")?.use { it.statSize } ?: 0L
+                                                    } catch (e: Exception) {
+                                                        0L
+                                                    }
+                                                } else {
+                                                    val f = File(localPath)
+                                                    if (f.exists()) f.length() else 0L
+                                                }
+                                            }
+                                    }
                                     LocalFileCard(
                                         fileName = file.fileName,
                                         filePath = uiState.localFilePath ?: "",
-                                        fileSize = viewModel.formatBytes(
-                                            uiState.totalBytes.takeIf { it > 0 }
-                                                ?: run {
-                                                    val localPath = uiState.localFilePath ?: ""
-                                                    if (localPath.startsWith("content://")) {
-                                                        try {
-                                                            context.contentResolver.openFileDescriptor(android.net.Uri.parse(localPath), "r")?.use { it.statSize } ?: 0L
-                                                        } catch (e: Exception) {
-                                                            0L
-                                                        }
-                                                    } else {
-                                                        val f = File(localPath)
-                                                        if (f.exists()) f.length() else 0L
-                                                    }
-                                                }
-                                        ),
+                                        fileSize = viewModel.formatBytes(localFileSize),
                                         onPlayOffline = { onPlayClick(fileId, 0L) },
                                         onDelete = { viewModel.deleteLocalFile(context) }
                                     )
                                 }
                                 else -> {
                                     FocusablePlayButton(
-                                        text = "Download",
+                                        text = if (uiState.downloadStatus == DownloadManager.STATUS_PAUSED) {
+                                            "Resume Download"
+                                        } else {
+                                            "Download"
+                                        },
                                         icon = Icons.Default.CloudDownload,
                                         isPrimary = false,
                                         onClick = { viewModel.startDownload(context) }
@@ -290,8 +301,8 @@ fun DetailsScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            shadowElevation = 12.dp,
+                            shape = RoundedCornerShape(20.dp),
+                            shadowElevation = 8.dp,
                             modifier = Modifier
                                 .fillMaxWidth(0.9f)
                                 .aspectRatio(16f / 9f)
@@ -299,6 +310,9 @@ fun DetailsScreen(
                             AsyncImage(
                                 model = viewModel.getThumbnailUrl(),
                                 contentDescription = file.fileName,
+                                onError = { result ->
+                                    android.util.Log.w("AruviThumb", "Details poster thumb failed: err=${result.result.throwable}")
+                                },
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
@@ -311,8 +325,8 @@ fun DetailsScreen(
                                 progress = { watchProgress.progressPercent / 100f },
                                 modifier = Modifier
                                     .fillMaxWidth(0.9f)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp)),
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
                                 color = TVPrimary,
                                 trackColor = TVProgressBackground
                             )
@@ -393,7 +407,10 @@ private fun FocusablePlayButton(
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.05f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "btnScale"
     )
 
@@ -407,32 +424,25 @@ private fun FocusablePlayButton(
             isFocused -> TVCardFocused
             else -> Color.Transparent
         },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .onFocusChanged { isFocused = it.isFocused }
-            .then(
-                if (isFocused && isPrimary) Modifier.shadow(
-                    elevation = 12.dp,
-                    shape = RoundedCornerShape(14.dp),
-                    ambientColor = TVPrimary.copy(alpha = 0.3f)
-                ) else Modifier
-            )
             .border(
-                width = if (isFocused) 2.dp else 1.dp,
+                width = 2.dp,
                 color = when {
                     isFocused -> TVFocusRing
                     isPrimary -> Color.Transparent
                     else -> TVTextSecondary.copy(alpha = 0.15f)
                 },
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(18.dp)
             )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 17.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

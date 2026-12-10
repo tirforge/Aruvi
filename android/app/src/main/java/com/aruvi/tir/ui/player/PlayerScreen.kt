@@ -149,7 +149,11 @@ fun PlayerScreen(
                             if (uiState.showSettings || uiState.showJumpDialog || uiState.error != null || uiState.showControls) {
                                 false
                             } else {
-                                viewModel.toggleSettings()
+                                // v4: ↑ with hidden controls OPENS the controls
+                                // (seek bar takes focus via the showControls
+                                // effect) — like the original app. Previously
+                                // this opened the Settings panel instead.
+                                viewModel.showControls()
                                 true
                             }
                         }
@@ -336,7 +340,10 @@ fun PlayerScreen(
             visible = uiState.showSeekIndicator,
             enter = fadeIn(animationSpec = tween(150)) + scaleIn(
                 initialScale = 0.8f,
-                animationSpec = spring(stiffness = Spring.StiffnessHigh)
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
             ),
             exit = fadeOut(animationSpec = tween(300))
         ) {
@@ -423,7 +430,7 @@ fun PlayerScreen(
     // When controls appear, move focus to the seek bar so the D-pad scrubs
     // immediately (standard streaming-app behavior). UP/DOWN then navigates
     // to the control buttons.
-    LaunchedEffect(uiState.showControls, uiState.showSettings, uiState.showJumpDialog, uiState.error) {
+    LaunchedEffect(uiState.showControls, uiState.showSettings, uiState.showJumpDialog, uiState.error, uiState.duration) {
         val canFocusControls = uiState.showControls &&
             !uiState.showSettings &&
             !uiState.showJumpDialog &&
@@ -463,7 +470,8 @@ private fun SeekIndicatorOverlay(
             modifier = Modifier.shadow(
                 elevation = 16.dp,
                 shape = RoundedCornerShape(20.dp),
-                ambientColor = TVPrimary.copy(alpha = 0.3f)
+                ambientColor = Color.Black.copy(alpha = 0.5f),
+                spotColor = Color.Black.copy(alpha = 0.6f)
             )
         ) {
             Row(
@@ -645,7 +653,9 @@ private fun ErrorOverlay(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     onClick = onBack,
                     isPrimary = !error.canRetry,
-                    modifier = Modifier.focusRequester(focusRequester)
+                    // Initial focus goes to the primary action: Retry when
+                    // retryable, otherwise Go Back.
+                    modifier = if (!error.canRetry) Modifier.focusRequester(focusRequester) else Modifier
                 )
                 
                 PlayerActionButton(
@@ -660,7 +670,8 @@ private fun ErrorOverlay(
                         text = "Retry",
                         icon = Icons.Default.Refresh,
                         onClick = onRetry,
-                        isPrimary = true
+                        isPrimary = true,
+                        modifier = Modifier.focusRequester(focusRequester)
                     )
                 }
             }
@@ -686,17 +697,17 @@ private fun PlayerActionButton(
             isFocused -> TVCardFocused
             else -> Color.Transparent
         },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 2.dp else 1.dp,
+                width = 2.dp,
                 color = if (isFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(18.dp)
             )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 28.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -741,10 +752,10 @@ private fun PlayerControls(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.Black.copy(alpha = 0.85f),
+                        Color.Black.copy(alpha = 0.75f),
                         Color.Transparent,
                         Color.Transparent,
-                        Color.Black.copy(alpha = 0.92f)
+                        Color.Black.copy(alpha = 0.85f)
                     )
                 )
             )
@@ -756,11 +767,12 @@ private fun PlayerControls(
             // handler knows when to let the focused control own LEFT/RIGHT.
             .onFocusChanged { onFocusChanged(it.hasFocus) }
     ) {
-        // ── Top bar ──
+        // ── Top bar ── (48dp horizontal: same edge as the seek bar below
+        // and every other TV screen, so title/buttons line up with content)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp, vertical = 24.dp)
+                .padding(horizontal = 48.dp, vertical = 24.dp)
                 .align(Alignment.TopStart),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -917,17 +929,17 @@ private fun EnhancedSeekBar(
                 .fillMaxWidth()
                 .onFocusChanged { seekBarFocused = it.hasFocus }
                 .border(
-                    width = if (seekBarFocused) 2.dp else 0.dp,
+                    width = 2.dp,
                     color = if (seekBarFocused) TVFocusRing.copy(alpha = 0.8f) else Color.Transparent,
-                    shape = RoundedCornerShape(6.dp)
+                    shape = RoundedCornerShape(10.dp)
                 )
         ) {
             // Track background
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(TVProgressBackground)
                     .align(Alignment.Center)
             )
@@ -936,8 +948,8 @@ private fun EnhancedSeekBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(bufferedProgress)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(TVPrimary.copy(alpha = 0.25f))
                     .align(Alignment.CenterStart)
             )
@@ -1062,7 +1074,10 @@ private fun PlayPauseButton(
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFocusFloatAsState(
         targetValue = if (isFocused) 1.1f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "playBtnScale"
     )
 
@@ -1108,7 +1123,7 @@ private fun ControlIconButton(
         targetValue = if (isFocused) 1.12f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessHigh
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "ctrlBtnScale"
     )
@@ -1122,7 +1137,9 @@ private fun ControlIconButton(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 2.dp else 0.dp,
+                // Always 2.dp (transparent unfocused): width swap on focus
+                // popped the ring geometry under the icon (v4 consistency).
+                width = 2.dp,
                 color = if (isFocused) TVFocusRing else Color.Transparent,
                 shape = CircleShape
             )
@@ -1163,7 +1180,7 @@ private fun JumpToPositionDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = Color(0xFF1A1D23),
+            color = TVCardBackground,
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .widthIn(max = 420.dp)
@@ -1304,7 +1321,7 @@ private fun TimeInputField(
             modifier = Modifier
                 .size(72.dp)
                 .border(
-                    width = if (isFocused) 2.dp else 1.dp,
+                    width = 2.dp,
                     color = if (isFocused) TVPrimary else TVTextSecondary.copy(alpha = 0.2f),
                     shape = RoundedCornerShape(12.dp)
                 )
@@ -1358,7 +1375,7 @@ private fun QuickJumpChip(
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 2.dp else 0.dp,
+                width = 2.dp,
                 color = if (isFocused) TVPrimary else Color.Transparent,
                 shape = RoundedCornerShape(10.dp)
             )
@@ -1420,7 +1437,7 @@ private fun SettingsPanel(
                 .fillMaxHeight()
                 .width(420.dp)
                 .align(Alignment.CenterEnd),
-            color = Color(0xFF141720),
+            color = TVSurfaceContainerLow,
             shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
         ) {
             Column(
@@ -1655,7 +1672,7 @@ private fun SettingsPanel(
                         .height(52.dp)
                         .onFocusChanged { extFocus = it.isFocused }
                         .border(
-                            width = if (extFocus) 2.dp else 0.dp,
+                            width = 2.dp,
                             color = if (extFocus) Color.White else Color.Transparent,
                             shape = RoundedCornerShape(12.dp)
                         )
@@ -1756,7 +1773,7 @@ private fun FocusableCloseButton(onClick: () -> Unit) {
             .clip(CircleShape)
             .background(if (isFocused) TVPrimary else Color.White.copy(alpha = 0.08f))
             .border(
-                width = if (isFocused) 3.dp else 0.dp,
+                width = 3.dp,
                 color = if (isFocused) Color.White else Color.Transparent,
                 shape = CircleShape
             )
@@ -1814,7 +1831,7 @@ private fun FocusableTrackItem(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 3.dp else if (isSelected) 1.dp else 0.dp,
+                width = 3.dp,
                 color = animatedBorderColor,
                 shape = RoundedCornerShape(12.dp)
             )
@@ -1889,7 +1906,7 @@ private fun FocusableSizeOption(
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 3.dp else if (isSelected) 1.dp else 0.dp,
+                width = 3.dp,
                 color = if (isFocused) Color.White else if (isSelected) TVPrimary else Color.Transparent,
                 shape = RoundedCornerShape(10.dp)
             )
@@ -1936,7 +1953,7 @@ private fun FocusableSpeedOption(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .border(
-                width = if (isFocused) 3.dp else if (isSelected) 1.dp else 0.dp,
+                width = 3.dp,
                 color = if (isFocused) Color.White else if (isSelected) TVPrimary else Color.Transparent,
                 shape = RoundedCornerShape(10.dp)
             )

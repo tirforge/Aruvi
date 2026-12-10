@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.tv.foundation.PivotOffsets
 import androidx.tv.foundation.lazy.list.TvLazyRow
 import androidx.tv.foundation.lazy.list.items
 import com.aruvi.tir.data.model.FileItem
@@ -39,7 +40,11 @@ fun ContentRow(
         // Horizontal scrollable items
         TvLazyRow(
             contentPadding = PaddingValues(horizontal = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            // No pivot pull: rows scroll only when the focused card would
+            // leave the viewport (default 0.25/0.1 pivots scrolled the
+            // whole row on every move — perceived as screen shake).
+            pivotOffsets = PivotOffsets(0.03f, 0.03f),
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             items(files, key = { it.id }) { file ->
                 val thumbnailUrl = "$serverUrl/api/stream/${file.id}/thumbnail"
@@ -86,7 +91,11 @@ fun FolderRow(
         // Horizontal scrollable folders
         TvLazyRow(
             contentPadding = PaddingValues(horizontal = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            // No pivot pull: rows scroll only when the focused card would
+            // leave the viewport (default 0.25/0.1 pivots scrolled the
+            // whole row on every move — perceived as screen shake).
+            pivotOffsets = PivotOffsets(0.03f, 0.03f),
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             items(folders, key = { it.id }) { folder ->
                 FolderCard(

@@ -31,6 +31,7 @@ import com.aruvi.tir.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aruvi.tir.ui.auth.LoginViewModel
 import com.aruvi.tir.ui.theme.*
 
@@ -39,7 +40,7 @@ fun MobileLoginScreen(
     viewModel: LoginViewModel = hiltViewModel(),
     onLoginSuccess: () -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(uiState.isLoggedIn) {
@@ -238,8 +239,12 @@ fun MobileLoginScreen(
                 
                 // Deep Link Button
                 Button(
+                    // Disabled until the real bot username loads: falling back
+                    // to "telegram" would send the user's login code to an
+                    // unrelated Telegram account.
+                    enabled = uiState.botUsername.isNotBlank(),
                     onClick = {
-                        val bot = uiState.botUsername.ifBlank { "telegram" }
+                        val bot = uiState.botUsername.ifBlank { return@Button }
                         val intent = android.content.Intent(
                             android.content.Intent.ACTION_VIEW,
                             android.net.Uri.parse("https://t.me/$bot?start=${uiState.loginCode}")

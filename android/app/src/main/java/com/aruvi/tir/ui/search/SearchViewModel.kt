@@ -123,6 +123,9 @@ class SearchViewModel @Inject constructor(
      * Clear search.
      */
     fun clearSearch() {
+        // Cancel any in-flight search so its completion can't repopulate
+        // results for the just-cleared query.
+        searchJob?.cancel()
         _uiState.value = _uiState.value.copy(
             query = "",
             results = emptyList(),

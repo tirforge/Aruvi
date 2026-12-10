@@ -103,7 +103,7 @@ fun TelePlayTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = Shapes,
-            typography = Typography,
+            typography = TvTypography,
             content = content
         )
     }

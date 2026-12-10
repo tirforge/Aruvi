@@ -2,6 +2,8 @@ package com.aruvi.tir.ui.mobile.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -108,7 +110,9 @@ fun FolderOptionsButton(onDelete: () -> Unit, onMove: () -> Unit) {
 
 @Composable
 fun InputDialog(title: String, initialValue: String = "", onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initialValue) }
+    // Keyed on initialValue: without it, reusing this dialog for a different
+    // file (rename A, then B in the same composition) keeps A's text.
+    var text by remember(initialValue) { mutableStateOf(initialValue) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -151,7 +155,14 @@ fun MovePickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            // Capped + scrollable: AlertDialog content does not scroll by
+            // itself, so libraries with many folders overflowed the dialog.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text("Select target folder:", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 12.dp))
 
                 if (navStack.isNotEmpty()) {

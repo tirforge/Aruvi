@@ -133,10 +133,20 @@ class SettingsRepository @Inject constructor(
      */
     suspend fun setServerUrl(url: String) {
         val normalized = normalizeServerUrl(url)
-        context.settingsDataStore.edit { prefs ->
-            prefs[PreferencesKeys.SERVER_URL] = normalized
+        if (normalized.isBlank()) {
+            // Blank means "use the build default": remove the stored value.
+            // Persisting "" made serverUrl/getServerUrl() return "" forever
+            // (non-null pref beats the ?: default), stranding login.
+            context.settingsDataStore.edit { prefs ->
+                prefs.remove(PreferencesKeys.SERVER_URL)
+            }
+            serverUrlCache.set(BuildConfig.DEFAULT_SERVER_URL.ifBlank { "http://localhost:7680" })
+        } else {
+            context.settingsDataStore.edit { prefs ->
+                prefs[PreferencesKeys.SERVER_URL] = normalized
+            }
+            serverUrlCache.set(normalized)
         }
-        serverUrlCache.set(normalized)
         serverUrlPrimed = true
     }
 

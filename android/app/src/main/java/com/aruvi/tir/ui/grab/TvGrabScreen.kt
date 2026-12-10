@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -307,7 +308,7 @@ onSearch: () -> Unit,
                 .height(56.dp)
                 .shadow(4.dp, MaterialTheme.shapes.medium)
                 .border(
-                    width = if (searchFocused) 3.dp else 1.dp,
+                    width = 3.dp,
                     color = if (searchFocused) TVFocusRing else TVTextSecondary.copy(alpha = 0.15f),
                     shape = MaterialTheme.shapes.medium
                 )
@@ -355,10 +356,10 @@ private fun TvGrabCard(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFocusFloatAsState(
-        targetValue = if (isFocused) 1.08f else 1f,
+        targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessHigh
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "cardScale"
     )
@@ -366,7 +367,7 @@ private fun TvGrabCard(
         targetValue = if (isFocused) 1f else 0.88f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessHigh
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "cardAlpha"
     )
@@ -377,19 +378,17 @@ private fun TvGrabCard(
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .width(200.dp)
+            .zIndex(if (isFocused) 1f else 0f)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 alpha = cardAlpha
             }
             .onFocusChanged { isFocused = it.isFocused }
-            .then(
-                if (isFocused) Modifier.shadow(
-                    elevation = 16.dp,
-                    shape = RoundedCornerShape(12.dp),
-                    ambientColor = TVAccentGlow,
-                    spotColor = TVPrimary.copy(alpha = 0.4f)
-                ) else Modifier
+            .border(
+                width = 2.dp,
+                color = if (isFocused) TVPrimary else Color.Transparent,
+                shape = RoundedCornerShape(12.dp)
             ),
     ) {
         Column(Modifier.padding(12.dp)) {

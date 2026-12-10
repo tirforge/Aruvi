@@ -7,8 +7,10 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,21 +46,32 @@ object FixedMotionDurationScale : MotionDurationScale {
  *
  * Only use this for animations that carry focus/selection feedback. Everything else should
  * keep respecting the user's reduced-motion setting.
+ *
+ * Animation curve: a fixed 320ms tween with emphasized-decelerate easing
+ * (cubic-bezier(.2,0,0,1)) instead of a spring. On low-end TV GPUs a
+ * spring's velocity term integrates per-frame and reads as shake/wobble
+ * while the lazy list simultaneously scrolls the focused card into view;
+ * a deterministic ease tween ends exactly on target. 320ms (up from the
+ * demo's snappy 180-200ms) reads fluid rather than instant on a 10-foot
+ * UI: fast attack, long soft settle. The [animationSpec] parameter is
+ * retained for call-site compatibility but deliberately not used.
  */
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun animateFocusFloatAsState(
     targetValue: Float,
-    animationSpec: AnimationSpec<Float> = spring(
+    @Suppress("UNUSED_PARAMETER") animationSpec: AnimationSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        stiffness = Spring.StiffnessMediumLow
     ),
     label: String = "focusFloat"
 ): State<Float> {
     val animatable = remember { Animatable(targetValue) }
     LaunchedEffect(targetValue, animationSpec) {
         withContext(FixedMotionDurationScale) {
-            animatable.animateTo(targetValue, animationSpec)
+            animatable.animateTo(
+                targetValue,
+                tween(durationMillis = 320, easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f))
+            )
         }
     }
     return animatable.asState()

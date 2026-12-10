@@ -31,6 +31,38 @@ router = APIRouter(prefix="/folders", tags=["Folders"])
 # scoped by Folder.user_id == current_user.id.
 
 
+def _subtree_counts(rows) -> dict[int, int]:
+    """folder_id -> direct files + all descendants' files.
+
+    `rows` is [(Folder, direct_count), ...] for ONE user (already scoped).
+    The TV home library card showed "0 files" for root folders whose files
+    live in subfolders, because the old count was direct-children only.
+    Accumulating over the in-memory parent map keeps this O(folders) with
+    no extra queries and no unscoped CTE.
+    """
+    direct: dict[int, int] = {}
+    children: dict[Optional[int], list[int]] = {}
+    for folder, count in rows:
+        direct[folder.id] = count
+        children.setdefault(folder.parent_id, []).append(folder.id)
+
+    totals: dict[int, int] = {}
+
+    def _total(fid: int, seen: frozenset) -> int:
+        if fid in totals:
+            return totals[fid]
+        if fid in seen:  # parent cycle — count self only, never loop
+            return direct.get(fid, 0)
+        seen = seen | {fid}
+        t = direct.get(fid, 0) + sum(_total(c, seen) for c in children.get(fid, []))
+        totals[fid] = t
+        return t
+
+    for fid in direct:
+        _total(fid, frozenset())
+    return totals
+
+
 @router.get("", response_model=List[FolderResponse])
 async def list_folders(
     parent_id: Optional[int] = Query(None, description="Filter by parent folder ID"),
@@ -38,7 +70,8 @@ async def list_folders(
     current_user: User = Depends(get_current_user),
 ):
     """List user's folders optimally."""
-    # Select folder and count of files in one query
+    # Fetch ALL of the user's folders with direct counts in one query, roll
+    # counts up over subfolders, then apply the parent filter for the reply.
     stmt = (
         select(Folder, func.count(File.id).label("file_count"))
         .outerjoin(File, File.folder_id == Folder.id)
@@ -47,13 +80,9 @@ async def list_folders(
         .order_by(Folder.name)
     )
 
-    if parent_id is not None:
-        stmt = stmt.where(Folder.parent_id == parent_id)
-    else:
-        stmt = stmt.where(Folder.parent_id.is_(None))
-
     result = await db.execute(stmt)
     rows = result.all()
+    totals = _subtree_counts(rows)
 
     return [
         FolderResponse(
@@ -63,9 +92,10 @@ async def list_folders(
             user_id=folder.user_id,
             created_at=folder.created_at,
             updated_at=folder.updated_at,
-            file_count=file_count,
+            file_count=totals.get(folder.id, file_count),
         )
         for folder, file_count in rows
+        if folder.parent_id == parent_id
     ]
 
 
@@ -86,10 +116,12 @@ async def get_folder_tree(
 
     result = await db.execute(stmt)
     rows = result.all()
+    totals = _subtree_counts(rows)
 
     # Build tree
     folder_map = {}
     for folder, file_count in rows:
+        file_count = totals.get(folder.id, file_count)
         folder_map[folder.id] = {
             "id": folder.id,
             "name": folder.name,
