@@ -1628,6 +1628,9 @@ async def grab_selected(
         # (row/col) matching is only trusted on the recorded page; text matching
         # (the frontend always sends file_name) works on any page up to depth.
         btn = None
+        fallback_btn = None
+        fallback_page = None
+        seen_texts: list[str] = []
         page_msg = result_msg
         # Text matching works on any page, so a wrong recorded depth must not
         # hide the button: walk all pages in text mode (the loop breaks on
@@ -1635,6 +1638,7 @@ async def grab_selected(
         walk_limit = MAX_PAGES if (depth is None or target_file_name) else max(depth, 0)
         for _attempt in range(2):
             page_idx = 0
+            seen_texts = []
             while page_msg is not None and page_idx <= walk_limit:
                 if (
                     not page_msg.reply_markup
@@ -1647,6 +1651,13 @@ async def grab_selected(
                     for col_idx, page_btn in enumerate(page_row):
                         if _is_nav_button(page_btn.text):
                             continue
+                        seen_texts.append(page_btn.text)
+                        # Positional fallback candidate at the recorded depth:
+                        # used only if text matching fails on every page
+                        # (e.g. bot menu re-rendered with different labels).
+                        if page_idx == (depth or 0) and row_idx == row and col_idx == col:
+                            fallback_btn = page_btn
+                            fallback_page = page_msg
                         if target_file_name:
                             # Compare mojibake-repaired forms of BOTH sides:
                             # search results are repaired before reaching the
@@ -1715,12 +1726,27 @@ async def grab_selected(
                 return None
             page_msg = result_msg
 
+        if btn is None and fallback_btn is not None and fallback_page is not None:
+            _log.warning(
+                "grabber: text match failed, falling back to positional "
+                "button [%s][%s] (%r) at recorded depth",
+                row,
+                col,
+                fallback_btn.text,
+            )
+            btn = fallback_btn
+            page_msg = fallback_page
+
         if btn is None:
             _log.error(
                 "grabber: button [%s][%s]%s not found",
                 row,
                 col,
                 f" ({target_file_name!r})" if target_file_name else "",
+            )
+            _log.error(
+                "grabber: buttons seen during walk (last attempt): %r",
+                seen_texts[:12],
             )
             to_del_ids = [m.id for m in (sent, result_msg) if m]
             try:
