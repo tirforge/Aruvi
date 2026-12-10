@@ -418,9 +418,21 @@ async def iloveyou(request: Request, format: str = "json", name: str | None = No
     except Exception:
         pass
     mood = _server_mood()
-    scroll = scrollify_sacred(
-        generate_personal_letter(name=name or "", films=files, users=users, mood=mood)
+    plain = generate_personal_letter(
+        name=name or "", films=files, users=users, mood=mood
     )
+    scroll = scrollify_sacred(plain)
+    # Browsers (Accept: text/html) get the beautiful envelope page;
+    # curl/Postman get the scroll (text) or JSON. ?format= overrides.
+    accept = request.headers.get("accept", "")
+    if format == "html" or (format == "json" and "text/html" in accept):
+        from fastapi.responses import HTMLResponse
+
+        from .love_letter import render_html_letter
+
+        return HTMLResponse(
+            render_html_letter(plain, films=files, users=users, mood=mood)
+        )
     if format == "text":
         from fastapi.responses import PlainTextResponse
 
