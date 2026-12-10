@@ -11,7 +11,11 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import org.json.JSONArray
+import org.json.JSONObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -53,6 +57,9 @@ data class DownloadTask(
     val localPath: String? = null
 )
 
+private const val PREFS_NAME = "aruvi_downloads"
+private const val PREFS_KEY = "tasks_json_v1"
+
 /**
  * Custom file downloader that supports true pause/resume using HTTP Range headers.
  *
@@ -79,6 +86,90 @@ class FileDownloader(
     // Each attempt resumes from the partial file via a Range header.
     private val maxAttempts = 10
     private val retryDelayMs = 5_000L
+
+    // Persisted task list: completed downloads used to vanish from the
+    // Downloads tab after any process death (the map was memory-only).
+    // Restored RUNNING/PENDING tasks come back PAUSED (byte counts are
+    // re-derived from the partial file on resume); COMPLETED/FAILED persist
+    // as-is. Saves trigger on status/localPath/total changes only (the
+    // signature below excludes progress/speed churn).
+    init {
+        try {
+            val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(PREFS_KEY, null)
+            if (!raw.isNullOrEmpty()) {
+                val arr = JSONArray(raw)
+                val restored = mutableMapOf<Long, DownloadTask>()
+                var maxId = 0L
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val statusName = o.optString("status", "PAUSED")
+                    if (statusName == DownloadStatus.CANCELLED.name) continue
+                    val parsed = try {
+                        DownloadStatus.valueOf(statusName)
+                    } catch (_: Exception) {
+                        DownloadStatus.PAUSED
+                    }
+                    val status = when (parsed) {
+                        DownloadStatus.RUNNING, DownloadStatus.PENDING -> DownloadStatus.PAUSED
+                        else -> parsed
+                    }
+                    val task = DownloadTask(
+                        id = o.optLong("id"),
+                        fileId = o.optInt("fileId"),
+                        fileName = o.optString("fileName"),
+                        url = o.optString("url"),
+                        mimeType = if (o.has("mimeType")) o.optString("mimeType") else null,
+                        status = status,
+                        downloadedBytes = o.optLong("downloadedBytes"),
+                        totalBytes = o.optLong("totalBytes", -1L),
+                        speed = 0L,
+                        error = if (o.has("error")) o.optString("error") else null,
+                        localPath = if (o.has("localPath")) o.optString("localPath") else null
+                    )
+                    if (task.id > 0 && task.url.isNotEmpty()) {
+                        restored[task.id] = task
+                        if (task.id > maxId) maxId = task.id
+                    }
+                }
+                if (restored.isNotEmpty()) {
+                    _tasks.value = restored
+                    nextId.set(maxId + 1)
+                }
+            }
+        } catch (_: Exception) {
+        }
+        scope.launch(Dispatchers.IO) {
+            _tasks.map { tasks ->
+                tasks.values.sortedBy { it.id }.joinToString("|") {
+                    "${it.id}:${it.status}:${it.localPath}:${it.totalBytes}"
+                }
+            }.distinctUntilChanged().collect { saveTasks() }
+        }
+    }
+
+    private fun saveTasks() {
+        try {
+            val arr = JSONArray()
+            for (t in _tasks.value.values) {
+                val o = JSONObject()
+                o.put("id", t.id)
+                o.put("fileId", t.fileId)
+                o.put("fileName", t.fileName)
+                o.put("url", t.url)
+                if (t.mimeType != null) o.put("mimeType", t.mimeType)
+                o.put("status", t.status.name)
+                o.put("downloadedBytes", t.downloadedBytes)
+                o.put("totalBytes", t.totalBytes)
+                if (t.localPath != null) o.put("localPath", t.localPath)
+                if (t.error != null) o.put("error", t.error)
+                arr.put(o)
+            }
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(PREFS_KEY, arr.toString()).commit()
+        } catch (_: Exception) {
+        }
+    }
 
     /**
      * Enqueue a new download. Returns the download task ID.
