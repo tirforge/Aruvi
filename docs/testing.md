@@ -25,40 +25,40 @@ testpaths = tests
 
 ## What's Covered (18 tests)
 
-### `TestAuthRotation` — refresh token rotation
+### `TestAuthRotation` -- refresh token rotation
 | Test | Proves |
 |------|--------|
-| `test_refresh_token_rotation_rejects_replay` | First refresh rotates; replaying the OLD token → 401 "invalidated"; new token works; exactly **1** session row remains |
+| `test_refresh_token_rotation_rejects_replay` | First refresh rotates; replaying the OLD token -> 401 "invalidated"; new token works; exactly **1** session row remains |
 
-### `TestAuthRotation` — download tokens
+### `TestAuthRotation` -- download tokens
 | Test | Proves |
 |------|--------|
 | `test_download_token_binds_file_id` | Token minted for file 42 authorizes file 42 |
-| `test_wrong_file_id_rejected` | Same token on file 43 → **403** (IDOR blocked) |
-| `test_malformed_sub_returns_none` | JWT with `sub="notanint"` → `None`, no crash |
+| `test_wrong_file_id_rejected` | Same token on file 43 -> **403** (IDOR blocked) |
+| `test_malformed_sub_returns_none` | JWT with `sub="notanint"` -> `None`, no crash |
 
-### `TestParseRangeHeader` — HTTP Range parsing (8 cases)
-| Test | Input → Result |
+### `TestParseRangeHeader` -- HTTP Range parsing (8 cases)
+| Test | Input -> Result |
 |------|----------------|
-| no header | `None` → full content (200) |
-| normal | `bytes=0-99` → (0, 99) |
-| open-ended | `bytes=100-` → (100, EOF) |
-| suffix | `bytes=-500` → last 500 bytes |
-| clamped end | end > size → clamped to size-1 |
-| multipart rejected | `bytes=0-1,5-6` → single coalesced range, not multi-part |
-| zero-byte + GET | size=0, no header → full 200 |
-| zero-byte + Range | size=0 with header → handled without 416 crash |
+| no header | `None` -> full content (200) |
+| normal | `bytes=0-99` -> (0, 99) |
+| open-ended | `bytes=100-` -> (100, EOF) |
+| suffix | `bytes=-500` -> last 500 bytes |
+| clamped end | end > size -> clamped to size-1 |
+| multipart rejected | `bytes=0-1,5-6` -> single coalesced range, not multi-part |
+| zero-byte + GET | size=0, no header -> full 200 |
+| zero-byte + Range | size=0 with header -> handled without 416 crash |
 
-### `TestPatchListenerQueue` — bot listener handling
+### `TestPatchListenerQueue` -- bot listener handling
 | Test | Proves |
 |------|--------|
-| `test_fifo_delivery` | Two replies arrive out of order → listener gets them in arrival order, both delivered |
+| `test_fifo_delivery` | Two replies arrive out of order -> listener gets them in arrival order, both delivered |
 | `test_command_not_swallowed` | `/start` from a user with a pending listener is routed as a command, not eaten by the listener |
 
 ### `TestDiskCacheUniqueTemp`
 | Test | Proves |
 |------|--------|
-| `test_concurrent_put_no_tear` | Concurrent `put()` calls on one chunk → one complete value wins, never a mix |
+| `test_concurrent_put_no_tear` | Concurrent `put()` calls on one chunk -> one complete value wins, never a mix |
 
 ### `TestGDriveRawWrite`
 | Test | Proves |
@@ -78,17 +78,17 @@ Each test gets a **fresh SQLite DB** in its own tmpdir:
 
 ```
 temp_db fixture:
-  1. tempfile.mkdtemp()                    ← unique per test
+  1. tempfile.mkdtemp()                    <- unique per test
   2. Set DATABASE_URL to sqlite+aiosqlite:///<tmpdir>/t.db
   3. importlib.reload(app.config / database / models)
-  4. create_all()                          ← fresh schema
+  4. create_all()                          <- fresh schema
   5. yield AsyncSession
   6. dispose engine + shutil.rmtree(tmpdir)
 ```
 
 This is why tests can run in any order and never see each other's rows (the old shared-DB approach hit `UNIQUE constraint failed: users.telegram_id`).
 
-Env vars needed by app imports are set in `tests/conftest.py` **before** any `app.*` import — dummy Telegram tokens etc. No real credentials are ever touched.
+Env vars needed by app imports are set in `tests/conftest.py` **before** any `app.*` import -- dummy Telegram tokens etc. No real credentials are ever touched.
 
 ---
 
@@ -110,17 +110,17 @@ Rules of thumb:
 1. **Need a DB?** Take the `temp_db` fixture (it *is* the session).
 2. **Need a user?** Take `sample_user` instead.
 3. **Pure function?** No fixture needed (`parse_range_header` tests).
-4. **Telegram-dependent code?** Monkeypatch the client object — never hit the network.
+4. **Telegram-dependent code?** Monkeypatch the client object -- never hit the network.
 5. Keep one behavior assertion-cluster per test; name it after the behavior.
 
 ---
 
 ## What's NOT Covered (gaps)
 
-- Live streaming pipeline (needs real Telegram) — covered by manual diag checks instead:
+- Live streaming pipeline (needs real Telegram) -- covered by manual diag checks instead:
   ```bash
   curl -H "Authorization: Bearer $DEBUG_PASSWORD" \
-    "http://localhost:7680/api/diag/stream?msg=197&chat=-1003950847652" \
+    "http://localhost:7680/api/diag/stream?msg=197&chat=-100xxxxxxxxxxxx" \
     -H "Range: bytes=0-1023" -o /dev/null -w "%{http_code} %{size_download}\n"
   # expect: 206 1024
   ```

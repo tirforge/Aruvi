@@ -9,4 +9,4 @@ Fix: coerce any ArrayBuffer view into the bundle's Buffer before the checks.
 Apply after `bun install`, before `bun vite build`:
     cp patches/generationHelpers.patched.js node_modules/telegram/tl/generationHelpers.js
 
-Verified working end-to-end (phone → code → 2FA) on aaruvi.space/telegram-tools.
+Verified working end-to-end (phone -> code -> 2FA) on aaruvi.space/telegram-tools.

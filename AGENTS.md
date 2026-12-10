@@ -6,14 +6,15 @@ Aruvi = Telegram-backed media streaming platform. Files live in a Telegram chann
 
 **Repo:** https://github.com/tirforge/Aruvi (public release)
 **Live deploy:** `/home/container/grabber-deploy` (clones fresh daily at 3:30 AM IST)
+**AI agents:** read [`AI_CONTEXT.md`](AI_CONTEXT.md) first -- canonical repo map, config-default rules, and streaming/auth invariants. This file is the live-deploy runbook.
 
 ---
 
 ## Critical Rules
 
-1. **Never combine kill + start in one command** — `setsid` holds the shell pipe
-2. **Test locally first** — `compileall -q app`, `tsc --noEmit`, `vite build`
-3. **Don't commit secrets** — `.env` has PAT in git remote URL already
+1. **Never combine kill + start in one command** -- `setsid` holds the shell pipe
+2. **Test locally first** -- `compileall -q app`, `tsc --noEmit`, `vite build`
+3. **Don't commit secrets** -- `.env` and `session/` are gitignored; never commit secrets (origin is clean `https://github.com/tirforge/Aruvi.git` -- no PAT in the remote URL)
 
 ---
 
@@ -81,10 +82,10 @@ npx tsc --noEmit && npx eslint . --ext ts,tsx --max-warnings 0 && npx vite build
 
 ## Architecture Cheat Sheet
 
-- **RAM cache** = 300 MB/video (hot, lost on restart)
+- **RAM cache** = 300 MB/video code default (hot, lost on restart; shipped `.env.example` live-tunes to 64 MB/video for ~1 GB VPS)
 - **Disk cache** = 18 GB total / 6 GB/video (persists 7 days after last use; new uploads/grabs warm automatically)
 - **11 bots** = 1 main + 10 helpers (round-robin chunk downloads)
-- **Prefetcher** = silently downloads ~192 MB ahead while you watch
+- **Prefetcher** = silently downloads ~192 MB ahead while you watch (code default; shipped `.env.example` live-tunes to 80 MB)
 - **Backpressure** = permits acquired ONLY on successful chunk delivery
 - **Refresh tokens rotate** = replay = 401; server stores SHA256 hash only
 - **Download tokens bind to file_id** = prevents cross-user access
@@ -114,12 +115,11 @@ DATABASE_URL=postgresql+asyncpg://...
 ```bash
 # Stream range test
 curl -H "Authorization: Bearer $DEBUG_PASSWORD" \
-  "http://localhost:7680/diag/stream?msg=197&chat=-1003950847652" \
+  "http://localhost:7680/diag/stream?msg=197&chat=-100xxxxxxxxxxxx" \
   -H "Range: bytes=0-1023"
 
-# Active streams
-curl -H "Authorization: Bearer $DEBUG_PASSWORD" \
-  http://localhost:7680/diag/active
+# Public-safe status dashboard (no auth needed; logs/per-video stripped without DEBUG_PASSWORD)
+curl http://localhost:7680/api/status
 
 # Cache info
 curl -H "Authorization: Bearer $DEBUG_PASSWORD" \
@@ -130,7 +130,7 @@ curl -H "Authorization: Bearer $DEBUG_PASSWORD" \
 
 ## Log File
 
-`/home/container/grabber.log` — stdout/stderr from `run.py`
+`/home/container/grabber.log` -- stdout/stderr from `run.py`
 
 Useful greps:
 ```bash
@@ -147,8 +147,8 @@ grep "Housekeeping" grabber.log
 | Symptom | Check |
 |---------|-------|
 | 401 on refresh | Client using stale token (rotation) |
-| Slow first play | Cold cache — normal |
-| Endless `upload.GetFile` | Stuck media session → restart |
+| Slow first play | Cold cache -- normal |
+| Endless `upload.GetFile` | Stuck media session -> restart |
 | `Batch timed out` | Disk slow / memory pressure |
 | Bots won't connect | Bad token in `.env` |
-| `sqlite3 locked` | Two processes → kill zombies |
+| `sqlite3 locked` | Two processes -> kill zombies |
