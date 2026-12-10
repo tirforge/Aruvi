@@ -19,28 +19,54 @@ android {
         localProperties.load(localPropertiesFile.inputStream())
     }
 
-    flavorDimensions += "device"
+    flavorDimensions += listOf("device", "edition")
+
+    // Server URL baked into the APK (BuildConfig.DEFAULT_SERVER_URL), by edition:
+    // - demo:     ARUVI_DEMO_SERVER_URL env, else https://movie.aaruvi.space
+    // - selfhost: ARUVI_SERVER_URL env (set even when empty to force blank ->
+    //             http://localhost:7680 fallback, user edits it on the login
+    //             screen) or -PARUVI_SERVER_URL=..., else the legacy
+    //             TELEGRAM_TV_SERVER_URL from local.properties.
+    // Users can always change it in-app (login Server Settings / Profile).
+    fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    val envServerUrl = System.getenv("ARUVI_SERVER_URL")
+    val propServerUrl = findProperty("ARUVI_SERVER_URL") as String?
+    val selfHostServerUrl = when {
+        envServerUrl != null -> envServerUrl
+        propServerUrl != null -> propServerUrl
+        else -> localProperties.getProperty("TELEGRAM_TV_SERVER_URL", "http://localhost:7680")
+    }
+    val demoServerUrl = System.getenv("ARUVI_DEMO_SERVER_URL")?.takeIf { it.isNotBlank() }
+        ?: "https://movie.aaruvi.space"
+
     productFlavors {
         create("tv") {
             dimension = "device"
             targetSdk = 36
-            versionCode = 21
-            versionName = "3.0.1"
         }
         create("mobile") {
             dimension = "device"
             targetSdk = 36
-            versionCode = 21
-            versionName = "3.0.1"
+        }
+        // Demo edition installs side-by-side with the self-host build
+        // (different applicationId) and points at the public demo server.
+        create("demo") {
+            dimension = "edition"
+            applicationIdSuffix = ".demo"
+            buildConfigField("String", "DEFAULT_SERVER_URL", quoted(demoServerUrl))
+            resValue("string", "app_name", "Aruvi Demo")
+        }
+        create("selfhost") {
+            dimension = "edition"
+            buildConfigField("String", "DEFAULT_SERVER_URL", quoted(selfHostServerUrl))
         }
     }
 
     defaultConfig {
         applicationId = "com.aruvi.tir"
         minSdk = 28
-
-        val serverUrl = localProperties.getProperty("TELEGRAM_TV_SERVER_URL", "http://localhost:7680")
-        buildConfigField("String", "DEFAULT_SERVER_URL", "\"$serverUrl\"")
+        versionCode = 22
+        versionName = "4.0.0"
     }
 
     signingConfigs {
