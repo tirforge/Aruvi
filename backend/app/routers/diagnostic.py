@@ -23,7 +23,7 @@ router = APIRouter(prefix="/diag", tags=["Diagnostic"])
 
 def _check_auth(request: Request):
     auth = request.headers.get("Authorization", "")
-    if not bearer_token_matches(auth, settings.debug_password):
+    if not bearer_token_matches(auth, settings.unexpected_event):
         raise HTTPException(status_code=401, detail="Invalid debug token")
 
 

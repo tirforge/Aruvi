@@ -11,9 +11,8 @@
  * `privileged` telling us which we got.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import {
-    Check, Copy, Lock, Pause, Play, RefreshCw, ShieldAlert,
+    Check, Copy, Pause, Play, RefreshCw, ShieldAlert,
 } from 'lucide-react';
 import {
     useStats,
@@ -29,9 +28,6 @@ const LOG_LEVELS: Array<{ id: LogLevel; label: string }> = [
     { id: 'warn', label: 'Warn' },
     { id: 'error', label: 'Error' },
 ];
-
-/** Tab-scoped, never localStorage: closing the tab forgets the password. */
-const PASSWORD_KEY = 'aruvi-stats-password';
 
 /** 0–100, never NaN. */
 function pct(value: number): number {
@@ -220,17 +216,8 @@ export default function StatsView() {
     const [logLevel, setLogLevel] = useState<LogLevel>('all');
     const [follow, setFollow] = useState(true);
     const [copied, setCopied] = useState(false);
-    const [password, setPassword] = useState(() => {
-        try {
-            return sessionStorage.getItem(PASSWORD_KEY) ?? '';
-        } catch {
-            return '';
-        }
-    });
-    const [draft, setDraft] = useState('');
     const logRef = useRef<HTMLDivElement>(null);
     const copiedTimerRef = useRef<number | null>(null);
-    const queryClient = useQueryClient();
 
     useEffect(() => {
         return () => {
@@ -238,62 +225,16 @@ export default function StatsView() {
         };
     }, []);
 
-    const unlocked = password.length > 0;
+    // Admin JWT is the only lock: signing in as an administrator opens the
+    // booth directly. A 403 here means "not an admin" (the backend's
+    // get_current_admin detail); a 401 is left to the JWT refresh interceptor.
     const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useStats(
-        unlocked,
+        true,
         paused,
-        password,
     );
-
-    // 403 is overloaded on purpose: the backend uses "Admin access required"
-    // for a non-admin and "Invalid stats password" for the env secret. A 401
-    // is left alone so the app's JWT refresh interceptor still handles expiry.
     const errorStatus = (error as { response?: { status?: number; data?: { detail?: string } } } | null)?.response?.status;
-    const errorDetail = (error as { response?: { data?: { detail?: string } } } | null)?.response?.data?.detail ?? '';
-    const passwordRejected = errorStatus === 403 && /password/i.test(errorDetail);
-    const notAdmin = errorStatus === 403 && /admin/i.test(errorDetail);
-    const gateError = passwordRejected
-        ? 'That password did not match.'
-        : errorStatus === 503
-            ? 'DEBUG_PASSWORD is not set on the server.'
-            : '';
-    const locked = !unlocked || Boolean(gateError) || notAdmin;
-
-    // Locking must also forget the payload (logs included) that was cached
-    // under the old secret. The effect runs after `password` clears, so the
-    // query is already disabled and cannot refetch on removal.
-    useEffect(() => {
-        if (!password) queryClient.removeQueries({ queryKey: ['stats'] });
-    }, [password, queryClient]);
-
-    const unlock = (e: React.FormEvent) => {
-        e.preventDefault();
-        const value = draft.trim();
-        if (!value) return;
-        try {
-            sessionStorage.setItem(PASSWORD_KEY, value);
-        } catch {
-            // storage blocked — the password still lives in this render
-        }
-        // Drop any payload cached under the previous secret (logs included).
-        if (value === password) {
-            void refetch();
-            return;
-        }
-        queryClient.removeQueries({ queryKey: ['stats'] });
-        setPassword(value);
-    };
-
-    const lock = () => {
-        try {
-            sessionStorage.removeItem(PASSWORD_KEY);
-        } catch {
-            // nothing to clear
-        }
-        setPassword('');
-        setDraft('');
-        setPaused(false);
-    };
+    const notAdmin = errorStatus === 403;
+    const locked = notAdmin;
 
     const history = useMemo<StatsHistoryPoint[]>(() => data?.history ?? [], [data]);
     const logs = useMemo(() => data?.logs ?? [], [data]);
@@ -344,56 +285,16 @@ export default function StatsView() {
                 </h1>
 
                 <div className="mt-8 flex min-h-[340px] items-center justify-center">
-                    {notAdmin ? (
-                        <div className="glass-panel w-full max-w-md p-7 text-center">
-                            <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full border border-red-500/25 bg-red-500/10">
-                                <ShieldAlert className="h-5 w-5 text-red-600 dark:text-red-400" />
-                            </div>
-                            <h2 className="display text-[24px] text-white">Administrators only</h2>
-                            <p className="mt-1.5 text-[14.5px] leading-relaxed text-dark-400">
-                                This room shows the streamer log and per-video cache. Ask an
-                                administrator for access.
-                            </p>
+                    <div className="glass-panel w-full max-w-md p-7 text-center">
+                        <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full border border-red-500/25 bg-red-500/10">
+                            <ShieldAlert className="h-5 w-5 text-red-600 dark:text-red-400" />
                         </div>
-                    ) : (
-                        <form onSubmit={unlock} className="glass-panel w-full max-w-md p-7">
-                            <div className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-white/[0.03]">
-                                <Lock className="h-5 w-5 text-dark-300" />
-                            </div>
-                            <h2 className="display text-center text-[24px] text-white">The booth is locked</h2>
-                            <p className="mt-1.5 text-center text-[14.5px] leading-relaxed text-dark-400">
-                                System stats, the chunk cache and the streamer log are for
-                                administrators. Enter the{' '}
-                                <span className="font-mono text-[13px] text-dark-200">DEBUG_PASSWORD</span>{' '}
-                                from the server environment.
-                            </p>
-
-                            <label htmlFor="stats-password" className="mt-5 block font-mono text-[11px] uppercase tracking-[0.14em] text-dark-500">
-                                Stats password
-                            </label>
-                            <input
-                                id="stats-password"
-                                type="password"
-                                autoFocus
-                                autoComplete="off"
-                                value={draft}
-                                onChange={(e) => setDraft(e.target.value)}
-                                placeholder="••••••••"
-                                className="input mt-2"
-                            />
-
-                            {gateError && (
-                                <p className="mt-2 font-mono text-[12px] text-red-600 dark:text-red-400">{gateError}</p>
-                            )}
-
-                            <button type="submit" className="btn-primary mt-4 w-full">
-                                Unlock
-                            </button>
-                            <p className="mt-3 text-center font-mono text-[11px] text-dark-500">
-                                Kept in this tab only · never stored on the server
-                            </p>
-                        </form>
-                    )}
+                        <h2 className="display text-[24px] text-white">Administrators only</h2>
+                        <p className="mt-1.5 text-[14.5px] leading-relaxed text-dark-400">
+                            This room shows the streamer log and per-video cache. Ask an
+                            administrator for access.
+                        </p>
+                    </div>
                 </div>
             </div>
         );
@@ -489,15 +390,6 @@ export default function StatsView() {
                     >
                         <RefreshCw className="h-4 w-4" />
                         Refresh
-                    </button>
-                    <button
-                        onClick={lock}
-                        className="btn-ghost h-9 px-3 text-[14px]"
-                        title="Lock the room"
-                        aria-label="Lock the stats room"
-                    >
-                        <Lock className="h-4 w-4" />
-                        Lock
                     </button>
                 </div>
             </header>

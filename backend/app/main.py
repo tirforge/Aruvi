@@ -5,7 +5,6 @@ FastAPI main application with Telegram MTProto client lifecycle.
 import asyncio
 import ctypes
 import gc
-import hmac
 import logging
 import mimetypes
 import os
@@ -233,6 +232,8 @@ class SecurityHeadersMiddleware:
                 message.setdefault("headers", [])
                 headers = [
                     *message["headers"],
+                    (b"x-made-with", b"love"),
+                    (b"x-powered-by", b"Aruvi <3"),
                     (b"x-content-type-options", b"nosniff"),
                     (b"x-frame-options", b"SAMEORIGIN"),
                     (b"x-xss-protection", b"1; mode=block"),
@@ -334,6 +335,19 @@ async def health_head():
     return ""
 
 
+def _server_mood(now=None) -> str:
+    from datetime import datetime
+
+    now = now or datetime.now()
+    if now.weekday() == 4:
+        return "popcorn ready — it's Friday"
+    if 2 <= now.hour < 5:
+        return "projecting quietly"
+    if now.hour < 12:
+        return "morning matinee"
+    return "made with love"
+
+
 @app.get("/health")
 async def health():
     """Health check with client connection status."""
@@ -342,7 +356,60 @@ async def health():
     return {
         "status": "healthy",
         "client_connected": tg_client.is_connected if tg_client else False,
+        "made_with": "love you >3000",
+        "mood": _server_mood(),
     }
+
+
+@app.get("/ilovearuvi", include_in_schema=False)
+async def ilovearuvi(request: Request, format: str = "json"):
+    """Easter egg: a procedurally generated love letter, as a scroll.
+
+    Letters are composed in-repo by app.love_letter (Strachey-style
+    fragments) — no external API: every public generator found required
+    bearer-token credits, and the GitHub datasets are scraped with
+    unclear licensing. ``?format=text`` returns the scroll as plain text.
+    """
+    from .love_letter import generate_letter, scrollify
+
+    files = users = 0
+    try:
+        from sqlalchemy import func, select
+
+        from .database import async_session
+        from .models import File, User
+
+        async with async_session() as db:
+            files = (await db.execute(select(func.count()).select_from(File))).scalar() or 0
+            users = (await db.execute(select(func.count()).select_from(User))).scalar() or 0
+    except Exception:
+        pass
+    mood = _server_mood()
+    scroll = scrollify(generate_letter(films=files, users=users, mood=mood))
+    if format == "text":
+        from fastapi.responses import PlainTextResponse
+
+        return PlainTextResponse(scroll)
+    return {
+        "message": "I love you — and so does this server. Made with love.",
+        "letter": scroll,
+        "stats": {"films": files, "cinephiles": users, "mood": mood},
+        "hint": "Psst — on the web UI, try the Konami code: up up down down left right left right B A",
+        "made_with": "love you >3000",
+    }
+
+
+@app.get("/teapot", include_in_schema=False)
+async def teapot():
+    """RFC 2324 homage: a teapot refuses to brew coffee (418)."""
+    return JSONResponse(
+        status_code=418,
+        content={
+            "detail": "I'm a teapot",
+            "short_and_stout": "Here is my handle, here is my spout — I stream films, not coffee.",
+            "made_with": "love",
+        },
+    )
 
 
 @app.get("/diag")
@@ -350,7 +417,7 @@ async def health():
 async def diagnostic(request: Request):
     """Diagnostic endpoint (logs, client status, env info)."""
     auth = request.headers.get("Authorization", "")
-    if not bearer_token_matches(auth, settings.debug_password):
+    if not bearer_token_matches(auth, settings.unexpected_event):
         raise HTTPException(status_code=401, detail="Invalid debug token")
     from .telegram import tg_client, clients, get_diag_logs
 
@@ -365,7 +432,7 @@ async def diagnostic(request: Request):
 @limiter.limit("10/minute")
 async def diag_bot_test(request: Request):
     auth = request.headers.get("Authorization", "")
-    if not bearer_token_matches(auth, settings.debug_password):
+    if not bearer_token_matches(auth, settings.unexpected_event):
         raise HTTPException(status_code=401, detail="Invalid debug token")
     from .telegram import tg_client
     import inspect
@@ -413,7 +480,7 @@ async def diag_bot_test(request: Request):
 @limiter.limit("10/minute")
 async def diag_bot_send(request: Request, chat_id: int = 0):
     auth = request.headers.get("Authorization", "")
-    if not bearer_token_matches(auth, settings.debug_password):
+    if not bearer_token_matches(auth, settings.unexpected_event):
         raise HTTPException(status_code=401, detail="Invalid debug token")
     if not chat_id:
         return {"error": "pass ?chat_id=YOUR_TELEGRAM_ID"}
@@ -436,7 +503,7 @@ async def api_v():
 
 def _has_debug_auth(request: Request) -> bool:
     auth = request.headers.get("Authorization", "")
-    return bearer_token_matches(auth, settings.debug_password)
+    return bearer_token_matches(auth, settings.unexpected_event)
 
 
 @app.get("/api/status")
@@ -454,44 +521,16 @@ async def api_status(request: Request):
     return status
 
 
-def _has_stats_password(request: Request) -> bool:
-    """Check the env ``DEBUG_PASSWORD`` for the stats room.
-
-    The user's JWT already occupies ``Authorization: Bearer``, so the stats
-    password travels in ``X-Stats-Password``. A bare bearer is also accepted
-    for curl/scripting, where there is no JWT to collide with.
-    """
-    expected = settings.debug_password
-    if not expected:
-        return False
-    supplied = request.headers.get("X-Stats-Password", "")
-    if not supplied:
-        auth = request.headers.get("Authorization", "")
-        if auth.startswith("Bearer "):
-            supplied = auth[7:]
-    return bool(supplied) and hmac.compare_digest(supplied, expected)
-
-
 @app.get("/stats")
 @app.get("/api/stats")
 async def stats(request: Request, _admin=Depends(get_current_admin)):
     """Full system snapshot for the admin-only Stats room.
 
-    Two locks: a valid **admin** JWT (``get_current_admin``) and the
-    ``DEBUG_PASSWORD`` from the environment, sent as ``X-Stats-Password``.
-    The payload includes logs and per-video cache entries, so it must never
-    be reachable by ordinary users or by the public dashboard.
+    A valid **admin** JWT (``get_current_admin``) is the only lock: once
+    signed in as an administrator the booth opens directly, no second
+    password. The payload includes logs and per-video cache entries, so
+    it must never be reachable by ordinary users or the public dashboard.
     """
-    if not settings.debug_password:
-        raise HTTPException(
-            status_code=503,
-            detail="Stats password not configured (set DEBUG_PASSWORD in .env)",
-        )
-    if not _has_stats_password(request):
-        # 403, not 401: the web client's 401 interceptor rotates the JWT, and a
-        # wrong stats password must not kick off a token refresh.
-        raise HTTPException(status_code=403, detail="Invalid stats password")
-
     payload = await get_status()
     payload["privileged"] = True
     return payload

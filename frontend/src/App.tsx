@@ -12,6 +12,7 @@ import PublicWatch from './components/PublicWatch';
 // initial bundle; it is fetched on first play instead.
 const MediaPlayer = lazy(() => import('./components/MediaPlayer'));
 import { useAppStore } from './lib/store';
+import { popcornConfetti } from './lib/easterEgg';
 import logo from './assets/logo.png';
 
 function AuthCallback() {
@@ -478,6 +479,82 @@ function MovieHome() {
 
 function App() {
   const previewFile = useAppStore((s) => s.previewFile);
+  const addToast = useAppStore((s) => s.addToast);
+
+  // Easter egg: Konami code with progressive rewards (toast → popcorn → party title).
+  useEffect(() => {
+    const SEQ = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+    let buf: string[] = [];
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      buf.push(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+      if (buf.length > SEQ.length) buf = buf.slice(-SEQ.length);
+      if (buf.length === SEQ.length && SEQ.every((k, i) => buf[i] === k)) {
+        buf = [];
+        let count = 1;
+        try {
+          count = Number(localStorage.getItem('aruvi-konami-count') || '0') + 1;
+          localStorage.setItem('aruvi-konami-count', String(count));
+        } catch { /* storage unavailable — first-tier reward still shows */ }
+        if (count === 1) {
+          addToast('You found a secret! Made with love ❤️ Try it again…', 'info');
+        } else {
+          popcornConfetti();
+          addToast(`Konami ×${count} — made with love, projected with pride 🍿❤️`, 'info');
+        }
+        if (count >= 3) {
+          const orig = document.title;
+          document.title = '❤️ Aruvi — made with love ❤️';
+          window.setTimeout(() => { document.title = orig; }, 6000);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [addToast]);
+
+  // Easter egg: tab-away swap — title + favicon confess while you're gone.
+  useEffect(() => {
+    const origTitle = document.title;
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const origHref = icon?.href;
+    const heart = 'data:image/svg+xml,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">❤️</text></svg>',
+    );
+    const onVis = () => {
+      if (document.hidden) {
+        document.title = 'Come back! ❤️ — Aruvi';
+        if (icon) icon.href = heart;
+      } else {
+        document.title = origTitle;
+        if (icon && origHref) icon.href = origHref;
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  // Easter egg: idle wink once per session when no film is playing.
+  useEffect(() => {
+    let last = Date.now();
+    let shown = false;
+    const bump = () => { last = Date.now(); };
+    const timer = window.setInterval(() => {
+      if (!shown && !previewFile && Date.now() - last > 90_000) {
+        shown = true;
+        addToast('Still there? 🍿', 'info');
+      }
+    }, 15000);
+    window.addEventListener('mousemove', bump, { passive: true });
+    window.addEventListener('keydown', bump);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('mousemove', bump);
+      window.removeEventListener('keydown', bump);
+    };
+  }, [previewFile, addToast]);
+
   return (
     <>
       <GlobalContextMenu />

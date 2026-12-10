@@ -709,29 +709,26 @@ bots: StatsBot[];
 privileged: boolean;
 }
 
-// A 403 (wrong password / not an admin) or 503 (DEBUG_PASSWORD unset) will
-// not fix itself by polling; a network blip or 5xx will, so keep the gauge
-// live through those and stop only on the permanent ones.
+// A 403 (not an admin) will not fix itself by polling; a network blip or
+// 5xx will, so keep the gauge live through those and stop only on 403/503.
 const permanentStatsError = (error: unknown): boolean => {
 const status = (error as { response?: { status?: number } } | null)?.response?.status;
 return status === 403 || status === 503;
 };
 
-export const useStats = (enabled: boolean, paused: boolean, password: string) => {
+export const useStats = (enabled: boolean, paused: boolean) => {
 return useQuery<SystemStats>({
-// The password is part of the key: a new unlock is a new query, and the old
-// (rejected) result is never shown for the new secret.
-queryKey: ['stats', password],
+// Admin JWT is the only lock (sent by the api interceptor): signing in
+// as an administrator opens the booth directly, no second password.
+queryKey: ['stats'],
 queryFn: async () => {
-const { data } = await api.get<SystemStats>('/stats', {
-headers: { 'X-Stats-Password': password },
-});
+const { data } = await api.get<SystemStats>('/stats');
 return data;
 },
-enabled: enabled && password.length > 0,
+enabled,
 // The Stats room is a live gauge: poll while it is open, stop when paused
-// or when the room is locked. A rejected password stops the timer too, so a
-// locked room cannot hammer the endpoint.
+// or when permanently rejected (403 not-an-admin), so a locked room
+// cannot hammer the endpoint.
 refetchInterval: (query) => {
 if (paused || permanentStatsError(query.state.error)) return false;
 return 2000;
