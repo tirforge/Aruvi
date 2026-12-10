@@ -259,47 +259,226 @@ $env:ARUVI_SERVER_URL = "https://movie.your-domain.com"
 
 Users can override the server any time in-app (login screen → **Server
 Settings**, or Profile), so a blank baked URL still works. Full edition
-table: [README APK editions](../README.md#apk-editions-v400).
+table: [CHANGELOG APK editions](CHANGELOG.md#apk-editions-400).
 
-## 8. Exposing your server publicly
+## 8. Exposing your server publicly (your own domain)
 
 On your own network, `http://localhost:7680` is enough. To watch from
-outside (or to cast — see the warning below), give the server a public
-HTTPS URL:
+outside — or to cast (see the warning in 8.6) — give the server a public
+HTTPS URL on **your own domain** (for example `movie.example.com`). Pick
+one method:
 
-- **Cloudflare Tunnel (recommended, free, no open ports):**
+| Method | Open ports? | Domain needed? | Best for |
+|--------|-------------|----------------|----------|
+| **Cloudflare Tunnel** | None | Yes, on Cloudflare DNS | Most people — free HTTPS, no router/firewall changes |
+| **Nginx reverse proxy** | 80 + 443 on your VPS | Yes, DNS pointed at your VPS | You already run a VPS web server |
+| Caddy / Traefik proxy | 80 + 443 | Yes | Automatic HTTPS without certbot steps |
 
-  ```bash
-  cloudflared tunnel --url http://localhost:7680
-  # -> https://movie.your-domain.tunnel.example.com
-  ```
+Whichever method you pick, the same three things must happen: **(1)** the
+domain resolves to your server, **(2)** `.env` knows the public URL, and
+**(3)** the app is pointed at the public URL (steps 8.2 and 8.5).
 
-  Behind a tunnel, set `SERVER_HOST=127.0.0.1` in `.env` so the origin port
-  on 7680 is **not** reachable directly, bypassing the tunnel's protections.
-  The tunnel still connects via localhost.
+### 8.1 Point your domain at the server (DNS)
 
-- **Or any reverse proxy** (nginx, Caddy, Traefik...) forwarding to port
-  7680 on the host, with HTTPS in front.
+You need a domain (any registrar) and a **subdomain** for Aruvi, e.g.
+`movie` on `example.com` → `movie.example.com`.
 
-Then set the public URL everywhere it is used:
+- **Cloudflare Tunnel:** no A record needed. In the Cloudflare dashboard
+  (step 8.3) you bind a **Public Hostname** (`movie.example.com`) to your
+  tunnel — Cloudflare creates the DNS entry for you. Your domain's DNS must
+  be hosted on Cloudflare (free plan is fine) for this.
+- **Nginx on a VPS:** create an **A record** at your DNS provider:
+  name `movie`, value = your VPS **public IPv4 address**, TTL auto/300.
+  Add `www` as a CNAME to `movie` only if you want it. Wait for DNS
+  propagation (usually a few minutes), then check from your machine:
+  `nslookup movie.example.com` should print your VPS IP.
+  - On Cloudflare DNS specifically: leave the proxy **grey-cloud (DNS
+    only)** if nginx + certbot terminates HTTPS on the VPS itself. Turn it
+    orange (proxied) only if you use an Origin Certificate / Cloudflare
+    SSL mode *Full (strict)* instead of certbot.
+
+### 8.2 Add the public URL in `.env` (server side)
 
 ```bash
-# .env
-WEB_BASE_URL=https://movie.your-domain.com
+# .env — your public URL, exactly as users/apps will reach it (no trailing slash)
+WEB_BASE_URL=https://movie.example.com
+SERVER_PORT=7680
 ```
 
-...and point the Android app at the same URL (Settings → Server URL, or bake
-it in with `ARUVI_SERVER_URL`, section 7). Restart after changing `.env`.
+- Manual / host install behind a tunnel or local nginx: also set
+  `SERVER_HOST=127.0.0.1` so port 7680 is **not** reachable directly from
+  the internet, bypassing your tunnel/proxy protections. The tunnel and a
+  same-host nginx both connect via localhost, so they still work.
+- **Docker caveat:** do *not* set `SERVER_HOST=127.0.0.1` inside the
+  container — Docker's published port reaches the container's network IP,
+  and a loopback bind breaks it. Instead, to keep the published port
+  private on the host, override the port mapping in a compose override
+  file (`docker-compose.override.yml`):
+  ```yaml
+  services:
+    backend:
+      ports:
+        - "127.0.0.1:7680:7680"
+  ```
+- Apply and restart: `docker compose restart` (Docker) or restart
+  `python run.py` (manual). `.env` changes never apply without a restart.
+
+### 8.3 Cloudflare Tunnel (recommended)
+
+**Quick test tunnel (no domain, URL changes every run):**
+
+```bash
+cloudflared tunnel --url http://localhost:7680
+# -> prints a https://*.trycloudflare.com URL — fine for a one-off test,
+#    NOT for your app's saved server URL (it changes on every restart)
+```
+
+**Named tunnel with your domain — dashboard method (easiest):**
+
+1. Cloudflare dashboard → **Zero Trust → Networks → Cloudflare Tunnel →
+   Create a tunnel**. Name it (e.g. `aruvi`), platform **Linux/Debian**
+   (or your OS), and run the install command it shows on the host that
+   runs Aruvi — this installs `cloudflared` as a service.
+2. Still in the tunnel's settings → **Public Hostname → Add a public
+   hostname**: subdomain `movie`, domain `example.com`, path *(leave
+   blank)*, service type **HTTP**, URL `localhost:7680`.
+3. Save. Cloudflare creates the DNS record and TLS for
+   `https://movie.example.com` automatically. The connector service
+   restarts with the machine, so the tunnel survives reboots.
+
+**Named tunnel — CLI method (same result, config file):**
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create aruvi
+cloudflared tunnel route dns aruvi movie.example.com
+```
+
+`~/.cloudflared/config.yml`:
+
+```yaml
+tunnel: <tunnel-uuid-from-create-output>
+credentials-file: /home/<you>/.cloudflared/<tunnel-uuid>.json
+ingress:
+  - hostname: movie.example.com
+    service: http://localhost:7680
+  - service: http_status:404
+```
+
+```bash
+cloudflared tunnel run aruvi          # test in the foreground first
+sudo cloudflared service install      # then run it as a service (auto-start)
+```
+
+Treat the tunnel credentials file/token like a password — it never goes
+in git. With Docker, `cloudflared` runs on the **host** and reaches the
+published `localhost:7680` port, so no compose changes are needed.
+
+### 8.4 Nginx reverse proxy (own VPS + domain)
+
+Use this if Aruvi runs on a VPS you already administer and DNS (8.1)
+points `movie.example.com` at it. Install nginx, then create
+`/etc/nginx/sites-available/aruvi`:
+
+```nginx
+server {
+    listen 80;
+    server_name movie.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:7680;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Streaming: never buffer video/range responses, and allow long plays
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        client_max_body_size 0;
+    }
+}
+```
+
+Why these matter: `proxy_buffering off` is essential — buffering delays
+the first frame, stores streamed chunks on disk, and stalls seeks.
+The long timeouts keep 3-hour films from being cut mid-play. `HEAD`
+requests pass through by default — never strip them (see 8.6).
+
+Enable, test, reload, then get HTTPS:
+
+```bash
+sudo ln -s /etc/nginx/sites-available/aruvi /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d movie.example.com   # Let's Encrypt cert + auto HTTPS redirect
+sudo certbot renew --dry-run                # verify auto-renewal works
+```
+
+Notes:
+
+- Docker on the same host: nginx proxies to the published
+  `127.0.0.1:7680:7680` (see the override in 8.2). If nginx runs in a
+  *container* instead, put both in one compose network and proxy to
+  `aruvi-backend:7680`, and don't publish Aruvi's 7680 on the host at all.
+- **Caddy alternative** (automatic HTTPS, no certbot): a one-line
+  `Caddyfile` — `movie.example.com { reverse_proxy 127.0.0.1:7680 }` —
+  then `sudo systemctl reload caddy`. Streaming works out of the box.
+
+### 8.5 Add the domain as the server URL in the app
+
+The server URL is whatever the **app** connects to — it must be the
+public `https://` domain, with no path and no trailing slash:
+
+- **Already-installed APK (no rebuild):** on the login screen open
+  **Server Settings** (gear icon), or after login go to **Profile → Server
+  URL**, set `https://movie.example.com`, save, and log in again. This
+  works for the self-host APKs on phone/tablet and TV alike.
+- **Bake it into a self-host APK build** (so fresh installs default to
+  your domain; full flavor reference in section 7):
+
+  ```bash
+  # bash
+  ARUVI_SERVER_URL=https://movie.example.com ./gradlew assembleMobileSelfhostRelease assembleTvSelfhostRelease
+  ```
+  ```powershell
+  # PowerShell
+  $env:ARUVI_SERVER_URL = "https://movie.example.com"
+  .\gradlew :app:assembleMobileSelfhostRelease :app:assembleTvSelfhostRelease
+  ```
+- The demo APKs default to the public demo server; users can still
+  override the URL in-app as above to point them at your domain.
+
+### 8.6 Verify end-to-end, and the Chromecast warning
+
+Run these from a network that is **not** your server's LAN (phone on
+mobile data is the honest test):
+
+```bash
+curl -I https://movie.example.com/health   # expect HTTP 200
+curl -I https://movie.example.com/         # expect HTTP 200 — a 405 here means your proxy strips HEAD
+```
+
+Then open `https://movie.example.com` in a browser (web UI loads), play
+a film and seek, and confirm playback in the app with the domain set.
+
+| Symptom | Likely cause |
+|---------|--------------|
+| `502 Bad Gateway` | Tunnel connector down, or nginx up but backend down — check `docker compose ps` / `cloudflared` service status |
+| `405` on `/` | Proxy strips `HEAD` — fix the proxy config (8.4); the web player probes size with `HEAD` and shows a black player |
+| Domain doesn't resolve | DNS A record missing/wrong IP (8.1), or propagation still pending |
+| Works on LAN, fails outside | DNS points at a LAN IP, or router hairpin/port issue — tunnel method (8.3) avoids this entirely |
+| Certificate warning | nginx without certbot yet (8.4), or Cloudflare SSL mode mismatched with a grey-cloud record |
 
 > **Chromecast warning:** the Cast device fetches the stream *directly* from
 > the server URL in the app. `localhost`, `127.0.0.1`, and LAN-only IPs
 > (`192.168.x.x`) can never work for casting — discovery may succeed but
 > playback fails. Casting needs a publicly routable URL (tunnel or reverse
 > proxy above). See the README "Casting to Chromecast" section.
-
-Also make sure your proxy passes `HEAD` requests through: the web player
-probes size with `HEAD` before playing, and a proxy that strips it causes a
-black player with `HEAD 405`.
 
 ## 9. Updating, backup, and troubleshooting
 
