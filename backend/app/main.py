@@ -189,7 +189,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # because grabbed-file previews stream from external HTTPS URLs.
 _CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'wasm-unsafe-eval' "
+    "script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com "
     "'sha256-P9cyZ+jGmaX/RdPB0kagwg2Pkq5C0YOKa22zpKwUFyU=' "
     "'sha256-a9tCDnJ2TD85VsVSZKPQlqFxz0e07uDQoELRt84ks40='; "
     "style-src 'self' 'unsafe-inline'; "
