@@ -66,16 +66,16 @@ fun NavGraph(
         startDestination = startDestination,
         // Smooth directional push/pop instead of an instant hard cut.
         enterTransition = {
-            fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 12 }
+            fadeIn(tween(300)) + slideInHorizontally(tween(300)) { it / 12 }
         },
         exitTransition = {
-            fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { -it / 12 }
+            fadeOut(tween(240)) + slideOutHorizontally(tween(300)) { -it / 12 }
         },
         popEnterTransition = {
-            fadeIn(tween(220)) + slideInHorizontally(tween(220)) { -it / 12 }
+            fadeIn(tween(300)) + slideInHorizontally(tween(300)) { -it / 12 }
         },
         popExitTransition = {
-            fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 12 }
+            fadeOut(tween(240)) + slideOutHorizontally(tween(300)) { it / 12 }
         }
     ) {
         // Login Screen
@@ -159,10 +159,10 @@ composable(Screen.Home.route) {
             ),
             // Player opens with a simple fade: sliding a full-screen video
             // surface looks heavy and causes a visible black edge on TV.
-            enterTransition = { fadeIn(tween(250)) },
-            exitTransition = { fadeOut(tween(200)) },
-            popEnterTransition = { fadeIn(tween(250)) },
-            popExitTransition = { fadeOut(tween(200)) }
+            enterTransition = { fadeIn(tween(300)) },
+            exitTransition = { fadeOut(tween(240)) },
+            popEnterTransition = { fadeIn(tween(300)) },
+            popExitTransition = { fadeOut(tween(240)) }
         ) {
             PlayerScreen(
                 onBackClick = {

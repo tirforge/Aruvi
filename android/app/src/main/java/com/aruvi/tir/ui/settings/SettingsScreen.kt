@@ -93,7 +93,7 @@ fun SettingsScreen(
                     targetValue = if (logoutFocused) 1.03f else 1f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium
+                        stiffness = Spring.StiffnessMediumLow
                     ),
                     label = "logoutScale"
                 )
@@ -239,7 +239,7 @@ private fun SettingsToggle(
         targetValue = if (toggleFocused) 1.03f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "toggleScale"
     )

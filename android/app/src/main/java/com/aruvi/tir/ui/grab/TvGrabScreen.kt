@@ -359,7 +359,7 @@ private fun TvGrabCard(
         targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessHigh
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "cardScale"
     )
@@ -367,7 +367,7 @@ private fun TvGrabCard(
         targetValue = if (isFocused) 1f else 0.88f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessHigh
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "cardAlpha"
     )
