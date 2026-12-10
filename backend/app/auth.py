@@ -93,6 +93,26 @@ def create_refresh_token(telegram_id: int, version: int = 0) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
+def create_web_login_ticket(telegram_id: int, version: int = 0) -> str:
+    """One-time web-login ticket embedded in bot "Open Web" links.
+
+    Replaces putting a full access token in the URL (bot.py used to mint
+    a 7-day access token per link): the ticket alone grants nothing, is
+    single-use (its SHA-256 is stored in refresh_sessions and deleted on
+    exchange), and expires in 24h. Exchanging it mints the real
+    access+refresh pair (see POST /auth/exchange-ticket).
+    """
+    expire = datetime.now(timezone.utc) + timedelta(hours=24)
+    payload = {
+        "sub": str(telegram_id),
+        "exp": expire,
+        "type": "weblogin",
+        "ver": version,
+        "jti": secrets.token_urlsafe(16),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
+
+
 def verify_token_payload(token: str, token_type: str = "access") -> Optional[dict]:
     """Verify JWT token and return full payload if valid."""
     try:
@@ -137,7 +157,10 @@ async def get_current_user_opt(
         telegram_id = (
             int(payload.get("sub")) if payload and payload.get("sub") else None
         )
-        token_version = payload.get("ver") if payload else None
+        # Missing "ver" (pre-versioning tokens) counts as 0, so
+        # logout-all (auth_version bump) invalidates them too instead
+        # of the old `is not None` check silently exempting them.
+        token_version = (payload.get("ver") or 0) if payload else 0
     except Exception:
         return None
     if not telegram_id:
@@ -180,7 +203,10 @@ async def get_current_user(
         telegram_id = (
             int(payload.get("sub")) if payload and payload.get("sub") else None
         )
-        token_version = payload.get("ver") if payload else None
+        # Missing "ver" (pre-versioning tokens) counts as 0, so
+        # logout-all (auth_version bump) invalidates them too instead
+        # of the old `is not None` check silently exempting them.
+        token_version = (payload.get("ver") or 0) if payload else 0
     except Exception:
         telegram_id = None
         token_version = None

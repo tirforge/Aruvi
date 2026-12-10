@@ -138,12 +138,13 @@ async def _user_from_download_token(request: Request, file_id: int, db: AsyncSes
     token_version = payload.get("ver")
     result = await db.execute(select(User).where(User.telegram_id == tid))
     user = result.scalar_one_or_none()
-    if user and (token_version is None or token_version >= user.auth_version):
+    if user and (token_version or 0) >= user.auth_version:
         return user
     return None
 
 
 @router.get("/debug")
+@limiter.limit("10/minute")
 async def streaming_debug(request: Request):
     # Allow the debug bearer token (DEBUG_PASSWORD) or a valid admin JWT.
     auth = request.headers.get("Authorization", "")

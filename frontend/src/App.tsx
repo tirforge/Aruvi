@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useSearchParams, useNavigate } from 'react-router-dom';
 import { useEffect, useState, useRef, useCallback, lazy, Suspense } from 'react';
 import { ArrowUpRight, ShieldAlert } from 'lucide-react';
-import { useCurrentUser, useLoginWithCode, useBotInfo, useGenerateLoginCode, useVerifyLoginCode, useAccessToken } from './lib/api';
+import { useCurrentUser, useLoginWithCode, useBotInfo, useGenerateLoginCode, useVerifyLoginCode, useAccessToken, API_BASE } from './lib/api';
 import { getStoredLoginCode, storeLoginCode, clearStoredLoginCode, parseExpiry } from './lib/loginCode';
 import FileBrowser from './components/FileBrowser';
 import GlobalContextMenu from './components/GlobalContextMenu';
@@ -17,71 +17,96 @@ import logo from './assets/logo.png';
 function AuthCallback() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
-    const token = searchParams.get('token');
-const [status, setStatus] = useState('Processing...');
-const [saved, setSaved] = useState(false);
+    const ticket = searchParams.get('ticket');
+    const [status, setStatus] = useState('Processing your login link…');
+    const [pending, setPending] = useState<{ access_token: string; refresh_token: string; username?: string; first_name?: string } | null>(null);
 
     useEffect(() => {
-        if (token) {
-            try {
-                localStorage.setItem('access_token', token);
-                const check = localStorage.getItem('access_token');
-                if (check === token) {
-setSaved(true);
-setStatus('Token saved! Redirecting...');
-// Actually redirect — without this the page sat on the spinner forever.
-navigate('/', { replace: true });
-                } else {
-                    setStatus('Failed to save token to localStorage');
-                }
-            } catch (e) {
-                setStatus(`Error: ${e}`);
-            }
-        } else {
-            setStatus('No token in URL');
+        if (!ticket) {
+            setStatus('No login ticket in this link. Open the web link from the Aruvi bot again (/web).');
+            return;
         }
-    }, [token, navigate]);
+        let cancelled = false;
+        (async () => {
+            try {
+                // Single-use ticket exchange. The ticket itself is never
+                // stored; only the minted pair is, and only after the
+                // user confirms the account identity below (login-CSRF
+                // links would otherwise silently sign the browser into
+                // the attacker's account).
+                const res = await fetch(`${API_BASE}/api/auth/exchange-ticket`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ticket }),
+                });
+                if (!res.ok) throw new Error('exchange failed');
+                const data = await res.json();
+                const meRes = await fetch(`${API_BASE}/api/auth/me`, {
+                    headers: { Authorization: `Bearer ${data.access_token}` },
+                });
+                const me = meRes.ok ? await meRes.json() : null;
+                if (cancelled) return;
+                setPending({
+                    access_token: data.access_token,
+                    refresh_token: data.refresh_token,
+                    username: me?.username,
+                    first_name: me?.first_name,
+                });
+                setStatus('');
+            } catch (e) {
+                if (!cancelled) {
+                    setStatus('This login link is invalid, expired, or already used. Send /web to the Aruvi bot for a new one.');
+                }
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [ticket]);
+
+    const finish = () => {
+        if (!pending) return;
+        localStorage.setItem('access_token', pending.access_token);
+        localStorage.setItem('refresh_token', pending.refresh_token);
+        navigate('/', { replace: true });
+    };
+
+    const identity = pending?.username
+        ? `@${pending.username}`
+        : pending?.first_name || 'this account';
 
     return (
         <div className="grid min-h-screen place-items-center bg-dark-950 p-4">
             <div className="anim-rise w-full max-w-md text-center">
-                <span className="mx-auto mb-5 block h-9 w-9 animate-spin rounded-full border border-primary-500/25 border-t-primary-500" />
-                <p className="display text-[26px] text-white">Signing you in</p>
-                <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-dark-500">{status}</p>
-
-                {token && !saved && (
-                    <div className="glass-card mt-6 p-4 text-left">
-                        <p className="mb-2 font-mono text-[11px] text-dark-500">
-                            Token received — tap to copy
+                {pending ? (
+                    <div className="glass-card p-7 text-left">
+                        <p className="display text-[22px] text-white">Sign in to Aruvi</p>
+                        <p className="mt-3 text-[14px] leading-relaxed text-dark-300">
+                            This link signs you in as <span className="text-white">{identity}</span>.
+                            Continue only if that is you.
                         </p>
-                        <button
-                            onClick={() => {
-                                navigator.clipboard.writeText(token).then(() => {
-                                    setStatus('Token copied! Open browser DevTools console and run:\nlocalStorage.setItem("access_token", "paste-token-here")');
-                                }).catch(() => {
-                                    setStatus('Copy failed (browser blocked clipboard). Long-press / Ctrl+C the token above.');
-                                });
-                            }}
-                            className="break-all text-left font-mono text-[12px] text-primary-400 transition-colors hover:text-primary-300"
-                        >
-                            {token.substring(0, 50)}…
-                        </button>
-                        <div className="mt-4">
-                            <a
-                                href="/"
-                                className="btn-secondary h-9 w-full text-[13px]"
-                                onClick={() => localStorage.setItem('access_token', token)}
+                        <div className="mt-6 flex gap-3">
+                            <button onClick={finish} className="btn-primary flex-1">
+                                Continue
+                            </button>
+                            <button
+                                onClick={() => navigate('/login', { replace: true })}
+                                className="btn-secondary flex-1"
                             >
-                                Try manual login
-                                <ArrowUpRight className="h-3 w-3" />
-                            </a>
+                                Cancel
+                            </button>
                         </div>
                     </div>
+                ) : (
+                    <>
+                        <span className="mx-auto mb-5 block h-9 w-9 animate-spin rounded-full border border-primary-500/25 border-t-primary-500" />
+                        <p className="display text-[26px] text-white">Signing you in</p>
+                        <p className="mt-2 font-mono text-[11.5px] leading-relaxed text-dark-500">{status}</p>
+                    </>
                 )}
             </div>
         </div>
     );
 }
+
 
 // Add Key icon to imports if not already imported (it's not, need to check imports)
 // Wait, I can't easily add imports here without multiple replace.
@@ -261,10 +286,10 @@ if (!('access_token' in data)) {
                                 <input
                                     id="login-code"
                                     type="text"
-                                    placeholder="SIX CHARACTER CODE"
+                                    placeholder="LOGIN CODE"
                                     value={code}
                                     onChange={(e) => setCode(e.target.value.toUpperCase())}
-                                    maxLength={6}
+                                    maxLength={8}
                                     autoComplete="one-time-code"
                                     spellCheck={false}
                                     className="code-input"
@@ -278,7 +303,7 @@ if (!('access_token' in data)) {
 
                             <button
                                 type="submit"
-                                disabled={code.length < 6 || isVerifying}
+                                disabled={(code.length !== 6 && code.length !== 8) || isVerifying}
                                 className="btn-primary mt-3 h-11 w-full text-[14.5px]"
                             >
                                 {isVerifying ? (

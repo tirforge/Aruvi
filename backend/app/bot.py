@@ -6,6 +6,7 @@ Handles commands, file uploads, and inline callbacks.
 import asyncio
 import functools
 import json
+from hashlib import sha256
 import secrets
 import string
 import traceback
@@ -28,9 +29,9 @@ from .telegram import (
     delete_from_storage_channel,
 )
 from .database import async_session
-from .models import User, File, Folder, LoginCode
+from .models import User, File, Folder, LoginCode, RefreshSession
 from .config import get_settings
-from .auth import create_access_token, create_download_token
+from .auth import create_web_login_ticket, create_download_token
 from .media_types import classify_file_type
 from . import gdrive as gdrive_mod
 from . import login_events
@@ -165,24 +166,50 @@ async def _resolve_user_id(db, telegram_id: int):
     return result.scalar_one_or_none()
 
 
+async def _mint_web_login_ticket(telegram_id: int, user_id: int, version: int) -> str:
+    """Mint a single-use web-login ticket and store its hash (24h TTL).
+
+    The ticket carries no session by itself: POST /auth/exchange-ticket
+    deletes this row and mints the real token pair. Links therefore stop
+    being full access tokens sitting in chat history, and /logout_all
+    (auth_version bump) kills outstanding tickets via the ver check.
+    """
+    ticket = create_web_login_ticket(telegram_id, version=version)
+    async with async_session() as db:
+        db.add(
+            RefreshSession(
+                user_id=user_id,
+                token_hash=sha256(ticket.encode()).hexdigest(),
+                expires_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                + timedelta(hours=24),
+            )
+        )
+        await db.commit()
+    return ticket
+
+
 async def get_web_app_button(
     telegram_id: int, text: str = "🌐 Open Web"
 ) -> InlineKeyboardButton:
-    """Create a URL button with authenticated link. Uses a regular URL button
-    instead of WebApp because the domain is not registered with BotFather.
+    """Create a URL button with a single-use web-login ticket link. Uses a
+    regular URL button instead of WebApp because the domain is not
+    registered with BotFather.
 
     Embeds the user's current ``auth_version`` so links keep working after
-    /logout_all bumps it (a stale ver=0 token would be rejected forever)."""
+    /logout_all bumps it (a stale ver=0 ticket would be rejected forever)."""
     from urllib.parse import quote
 
     async with async_session() as db:
         result = await db.execute(
-            select(User.auth_version).where(User.telegram_id == telegram_id)
+            select(User.id, User.auth_version).where(
+                User.telegram_id == telegram_id
+            )
         )
-        version = result.scalar_one_or_none() or 0
-    token = create_access_token(telegram_id, version=version)
-    encoded_token = quote(token, safe="")
-    web_url = f"{settings.web_base_url}/auth?token={encoded_token}"
+        row = result.first()
+    user_id, version = (row[0], row[1] or 0) if row else (0, 0)
+    ticket = await _mint_web_login_ticket(telegram_id, user_id, version)
+    encoded_ticket = quote(ticket, safe="")
+    web_url = f"{settings.web_base_url}/auth?ticket={encoded_ticket}"
     return InlineKeyboardButton(text, url=web_url)
 
 
@@ -532,14 +559,16 @@ async def web_command(client, message: Message):
         message.from_user.last_name,
     )
 
-    token = create_access_token(message.from_user.id, version=user.auth_version)
-    web_url = f"{settings.web_base_url}/auth?token={token}"
+    ticket = await _mint_web_login_ticket(
+        message.from_user.id, user.id, user.auth_version
+    )
+    web_url = f"{settings.web_base_url}/auth?ticket={ticket}"
 
     await message.reply(
         "🌐 **Web Interface**\n\n"
         "Click the link below to access your files:\n"
         f"👉 {web_url}\n\n"
-        "__(Link expires in 7 days)__"
+        "__(Link valid 24 hours, single use — send /web again for a new one)__"
     )
 
 
@@ -638,7 +667,7 @@ async def login_command(client, message: Message):
     alphabet = string.ascii_uppercase + string.digits
     login_code = None
     for _ in range(5):
-        code = "".join(secrets.choice(alphabet) for _ in range(6))
+        code = "".join(secrets.choice(alphabet) for _ in range(8))
 
         async with async_session() as db:
             login_code = LoginCode(
@@ -931,17 +960,20 @@ async def handle_callback(client, callback: CallbackQuery):
 
         async with async_session() as db:
             v_result = await db.execute(
-                select(User.auth_version).where(
+                select(User.id, User.auth_version).where(
                     User.telegram_id == callback.from_user.id
                 )
             )
-            version = v_result.scalar_one_or_none() or 0
-        token = create_access_token(callback.from_user.id, version=version)
-        web_url = f"{settings.web_base_url}/auth?token={token}"
+            row = v_result.first()
+        user_id, version = (row[0], row[1] or 0) if row else (0, 0)
+        ticket = await _mint_web_login_ticket(
+            callback.from_user.id, user_id, version
+        )
+        web_url = f"{settings.web_base_url}/auth?ticket={ticket}"
         text = (
             f"🌐 **Web Interface**\n\n"
             f"👉 {web_url}\n\n"
-            "__(Link valid for 7 days — use logout-all to revoke early)__\n\n"
+            "__(Link valid 24 hours, single use — send /web again for a new one)__\n\n"
             "💡 Tap the button below to open directly:"
         )
         try:
