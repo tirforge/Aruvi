@@ -27,6 +27,7 @@ from .config import get_settings
 from .utils import spawn_background
 from .media_types import classify_file_type
 from .telegram_errors import flood_wait_seconds, is_slowmode
+from .text_decode import repair_mojibake
 
 _log = logging.getLogger(__name__)
 
@@ -579,7 +580,7 @@ async def _page_step(ivy: Client, msg, find_fn, timeout: float = 8.0) -> object 
     bot_id = _bot_key_from_msg(msg)
 
     clicked = False
-    for attempt in range(1, 4):
+    for attempt in range(1, 6):
         try:
             lock = await _bot_click_lock(bot_id)
             async with lock:
@@ -620,7 +621,7 @@ async def _page_step(ivy: Client, msg, find_fn, timeout: float = 8.0) -> object 
             else:
                 backoff = 2 + attempt
             _log.warning(
-                "grabber: page-nav click attempt %d/3 failed (%s); retrying in %.1fs",
+                "grabber: page-nav click attempt %d/5 failed (%s); retrying in %.1fs",
                 attempt,
                 e,
                 backoff,
@@ -1979,7 +1980,7 @@ async def grab_selected(
                 user_id=db_user.id,
                 file_id=file_id,
                 file_unique_id=file_unique_id,
-                file_name=file_name,
+                file_name=repair_mojibake(file_name),
                 file_size=file_size,
                 mime_type=mime_type,
                 file_type=file_type,

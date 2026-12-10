@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from .models import File, WatchProgress
 from sqlalchemy.orm import defer
 from .media_types import classify_file_type
+from .text_decode import repair_mojibake
 
 # A film is finished once 90% of its runtime is behind the viewer. The fixed
 # two-hour mark is only a fallback for rows with no known runtime (older
@@ -51,7 +52,9 @@ def add_urls_to_file(file: File) -> dict:
         "folder_id": file.folder_id,
         "file_id": file.file_id,
         "file_unique_id": file.file_unique_id,
-        "file_name": file.file_name,
+        # Repair upstream mojibake (e.g. "SDR Ã—" for "SDR ×") at the display
+        # boundary so already-stored rows render correctly on every client.
+        "file_name": repair_mojibake(file.file_name),
         "file_size": file.file_size,
         "mime_type": file.mime_type,
         "file_type": effective_type,
