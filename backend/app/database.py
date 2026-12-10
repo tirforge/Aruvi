@@ -394,7 +394,7 @@ async def init_db():
                         "WHERE completed = TRUE "
                         "AND position >= :fallback "
                         "AND duration IS NOT NULL AND duration > :fallback "
-                        "AND position < duration * :ratio"
+                        "AND position < duration * CAST(:ratio AS numeric)"
                     ),
                     {
                         "fallback": _WATCH_COMPLETE_SECONDS,
@@ -408,7 +408,7 @@ async def init_db():
                         "UPDATE watch_progress SET completed = TRUE "
                         "WHERE completed = FALSE "
                         "AND duration IS NOT NULL AND duration > 0 "
-                        "AND position >= duration * :ratio"
+                        "AND position >= duration * CAST(:ratio AS numeric)"
                     ),
                     {"ratio": _WATCH_COMPLETE_RATIO},
                 )
@@ -427,6 +427,67 @@ async def init_db():
             if marked:
                 logger.info(
                     "Marked %d watch-progress row(s) complete at 90%% runtime",
+                    marked,
+                )
+
+    # One-time corrective pass: the rules above only ever *added* completion
+    # flags, so rows retired by older logic can sit below 90% and wrongly hide
+    # a film from Continue watching. Align every row with the 90% rule (and the
+    # two-hour fallback for rows with no runtime).
+    async with engine.begin() as conn:
+        done = (
+            await conn.execute(
+                text(
+                    "SELECT value FROM app_meta "
+                    "WHERE key = 'watch_complete_ratio_v3'"
+                )
+            )
+        ).scalar()
+        if not done:
+            unmarked = (
+                await conn.execute(
+                    text(
+                        "UPDATE watch_progress SET completed = FALSE "
+                        "FROM files "
+                        "WHERE files.id = watch_progress.file_id "
+                        "AND watch_progress.completed = TRUE "
+                        "AND coalesce(watch_progress.duration, files.duration) > 0 "
+                        "AND watch_progress.position "
+                        "< coalesce(watch_progress.duration, files.duration) "
+                        "* CAST(:ratio AS numeric)"
+                    ),
+                    {"ratio": _WATCH_COMPLETE_RATIO},
+                )
+            ).rowcount
+            marked = (
+                await conn.execute(
+                    text(
+                        "UPDATE watch_progress SET completed = TRUE "
+                        "FROM files "
+                        "WHERE files.id = watch_progress.file_id "
+                        "AND watch_progress.completed = FALSE "
+                        "AND coalesce(watch_progress.duration, files.duration) > 0 "
+                        "AND watch_progress.position "
+                        ">= coalesce(watch_progress.duration, files.duration) "
+                        "* CAST(:ratio AS numeric)"
+                    ),
+                    {"ratio": _WATCH_COMPLETE_RATIO},
+                )
+            ).rowcount
+            await conn.execute(
+                text(
+                    "INSERT INTO app_meta (key, value) "
+                    "VALUES ('watch_complete_ratio_v3', '1')"
+                )
+            )
+            if unmarked:
+                logger.info(
+                    "Un-marked %d stale watch-progress row(s) below 90%% runtime",
+                    unmarked,
+                )
+            if marked:
+                logger.info(
+                    "Re-marked %d watch-progress row(s) past 90%% runtime",
                     marked,
                 )
 
