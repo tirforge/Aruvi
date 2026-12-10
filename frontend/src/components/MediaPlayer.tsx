@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMemo, useRef, useEffect, useCallback } from 'react';
 import { X, Play, Pause, SkipBack, SkipForward, Download, ExternalLink, AlertTriangle, Copy, Music, Film, ChevronDown, ChevronUp, Subtitles, Search, Loader2 } from 'lucide-react';
-import { TelegramFile, formatDuration, useUpdateProgress, useFile, getFileDownloadToken, useAccessToken, searchInternetSubtitles, fetchSubtitleContent, SubtitleCandidate, API_BASE, backendUrl, isTrustedBackendUrl, queuePendingProgress, clearPendingProgress } from '../lib/api';
+import { TelegramFile, formatDuration, useUpdateProgress, useFile, getFileDownloadToken, useAccessToken, searchInternetSubtitles, fetchSubtitleContent, SubtitleCandidate, API_BASE, backendUrl, isTrustedBackendUrl, openInVlc, queuePendingProgress, clearPendingProgress } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import AuthImage from './AuthImage';
 
@@ -508,7 +508,7 @@ ${start.replace(',', '.')} --> ${end.replace(',', '.')}`
         void (async () => {
             const url = await mintExternalUrl();
             if (!url) { addToast('Could not open in VLC', 'error'); return; }
-            window.open(`vlc://${url}`, '_blank', 'noopener,noreferrer');
+            openInVlc(url, window.location.href);
         })();
     };
 

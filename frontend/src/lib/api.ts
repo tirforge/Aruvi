@@ -173,6 +173,39 @@ return false;
 }
 };
 
+// Open a stream URL in VLC. The legacy `vlc://<https-url>` form is broken on
+// current VLC Android: it expands `vlc://https://host/...` into the malformed
+// MRL `http://https//host/...` (verified in VLC's own log on device:
+// "Media location: http://https//movie..."), so playback never starts. On
+// mobile browsers use an Android intent:// URI scoped to the VLC package,
+// which delivers a clean ACTION_VIEW with the https stream URL (verified
+// playing on device); `browser_fallback_url` keeps Chrome on the page when
+// VLC is absent. Desktop keeps the vlc:// protocol form (registered by
+// desktop VLC installs) -- callers that prefer copy-to-clipboard on desktop
+// keep doing so.
+export const isMobileBrowser = (): boolean =>
+typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+export const buildVlcIntentUrl = (absoluteStreamUrl: string, fallbackUrl?: string): string => {
+try {
+const u = new URL(absoluteStreamUrl, window.location.origin);
+const scheme = u.protocol.replace(':', '');
+const target = `${u.host}${u.pathname}${u.search}`;
+const fb = fallbackUrl ? `;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)}` : '';
+return `intent://${target}#Intent;scheme=${scheme};package=org.videolan.vlc${fb};end`;
+} catch {
+return `vlc://${absoluteStreamUrl}`;
+}
+};
+
+export const openInVlc = (absoluteStreamUrl: string, fallbackUrl?: string): void => {
+if (isMobileBrowser()) {
+window.location.href = buildVlcIntentUrl(absoluteStreamUrl, fallbackUrl);
+} else {
+window.open(`vlc://${absoluteStreamUrl}`, '_blank', 'noopener,noreferrer');
+}
+};
+
 // Add auth token to requests
 api.interceptors.request.use((config) => {
 const token = localStorage.getItem('access_token');

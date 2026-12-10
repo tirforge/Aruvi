@@ -7,7 +7,7 @@ import {
     useFloating,
 } from '@floating-ui/react-dom';
 import { useAppStore } from '../lib/store';
-import { TelegramFile, Folder, api, useFolders, getFileDownloadToken, useAccessToken, backendUrl, isTrustedBackendUrl } from '../lib/api';
+import { TelegramFile, Folder, api, useFolders, getFileDownloadToken, useAccessToken, backendUrl, isTrustedBackendUrl, openInVlc } from '../lib/api';
 import { Play, Download, Link, Edit, FolderInput, Trash2, Globe, ShieldOff, HardDriveDownload, ExternalLink } from 'lucide-react';
 
 // Module-level so its identity is stable: a fresh array each render makes
@@ -304,7 +304,7 @@ export default function GlobalContextMenu() {
                                                         ? backendUrl(f.public_stream_url)
                                                         : `${base}${sep}token=${encodeURIComponent(minted)}`;
                                                     if (!isTrustedBackendUrl(url)) throw new Error('Untrusted stream origin');
-                                                    window.open(`vlc://${url}`, '_blank', 'noopener,noreferrer');
+                                                    openInVlc(url, window.location.href);
                                                 } catch (err) {
                                                     console.error('Failed to mint stream token:', err);
                                                     addToast('Could not open in VLC', 'error');

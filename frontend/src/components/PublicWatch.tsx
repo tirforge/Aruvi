@@ -13,7 +13,7 @@ import {
     Smartphone,
     Sun,
 } from 'lucide-react';
-import { API_BASE, backendUrl, formatDuration, formatFileSize } from '../lib/api';
+import { API_BASE, backendUrl, buildVlcIntentUrl, formatDuration, formatFileSize } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { titleOf } from '../lib/title';
 import logo from '../assets/logo.png';
@@ -201,7 +201,9 @@ export default function PublicWatch() {
 
     const openInVlc = useCallback(async () => {
         if (isMobileBrowser()) {
-            window.location.href = `vlc://${streamUrl}`;
+            // intent:// scoped to VLC: the vlc://https:// form is mangled by
+            // current VLC Android into http://https//... (see lib/api.ts).
+            window.location.href = buildVlcIntentUrl(streamUrl, watchUrl);
             return;
         }
         // Desktop VLC does not register a vlc:// handler, so hand the direct
@@ -212,7 +214,7 @@ export default function PublicWatch() {
         } catch {
             note('Copy the direct link below, then open it in VLC (Open Network Stream).');
         }
-    }, [note, streamUrl]);
+    }, [note, streamUrl, watchUrl]);
 
     // Mount the engine only after the viewer presses Play: the page itself
     // stays light, and the 11 MB player module is fetched on demand.
@@ -332,7 +334,7 @@ export default function PublicWatch() {
                         <p className="mono-label text-[10px] text-dark-500">shared from Aruvi</p>
                     </div>
                     <a
-                        href={`vlc://${streamUrl}`}
+                        href={isMobileBrowser() ? buildVlcIntentUrl(streamUrl, watchUrl) : `vlc://${streamUrl}`}
                         className="-mr-2 hidden min-h-11 items-center gap-1.5 px-2 text-[12px] text-dark-400 hover:text-white sm:inline-flex lg:min-h-0 lg:py-0"
                     >
                         <ExternalLink className="h-3.5 w-3.5" />
