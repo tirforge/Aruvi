@@ -928,11 +928,8 @@ private fun EnhancedSeekBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { seekBarFocused = it.hasFocus }
-                .border(
-                    width = 2.dp,
-                    color = if (seekBarFocused) TVFocusRing.copy(alpha = 0.8f) else Color.Transparent,
-                    shape = RoundedCornerShape(10.dp)
-                )
+            // No focus outline around the seekbar (user-reported white bar):
+            // focus is shown by the thumb/track emphasis instead.
         ) {
             // Track background
             Box(
@@ -953,28 +950,6 @@ private fun EnhancedSeekBar(
                     .background(TVPrimary.copy(alpha = 0.25f))
                     .align(Alignment.CenterStart)
             )
-
-            // Chapter marks (10% intervals)
-            if (duration > 60_000) { // Only for videos > 1 min
-                Row(modifier = Modifier.fillMaxWidth().height(6.dp).align(Alignment.Center)) {
-                    for (i in 1..9) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .fillMaxHeight()
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .align(Alignment.CenterEnd)
-                            )
-                        }
-                    }
-                    Box(modifier = Modifier.weight(1f))
-                }
-            }
 
             // Playback slider. Focused by default when controls appear; DPAD
             // LEFT/RIGHT drives the accelerated seek (with the big overlay
