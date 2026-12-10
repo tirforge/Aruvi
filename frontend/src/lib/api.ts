@@ -192,7 +192,10 @@ const u = new URL(absoluteStreamUrl, window.location.origin);
 const scheme = u.protocol.replace(':', '');
 const target = `${u.host}${u.pathname}${u.search}`;
 const fb = fallbackUrl ? `;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)}` : '';
-return `intent://${target}#Intent;scheme=${scheme};package=org.videolan.vlc${fb};end`;
+// type=video/* is load-bearing: our stream URLs have no file extension,
+// and VLC's VIEW filter does not resolve an untyped https intent (verified
+// on device: scoped VIEW without type -> "unable to resolve Intent").
+return `intent://${target}#Intent;scheme=${scheme};package=org.videolan.vlc;type=video/*${fb};end`;
 } catch {
 return `vlc://${absoluteStreamUrl}`;
 }
