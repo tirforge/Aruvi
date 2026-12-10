@@ -4,7 +4,6 @@ Procedurally composes short greeting texts from fragment banks and
 frames them as decorated scrolls for seasonal messages.
 """
 
-import os
 import random
 import textwrap
 
@@ -36,9 +35,9 @@ _CLOSINGS = [
 ]
 
 
-# Special greeting lines, woven among the banks above. The addressee
-# name is never stored in the repo: it comes from the
-# ARUVI_GREETING_NAME environment variable on the server only.
+# Special greeting lines, woven among the banks above.
+DEFAULT_GREETING_NAME = "Arsha"
+
 _SPECIAL_LINES = [
     "I know you can't read this — or maybe I won't even remember writing this fucking thing.",
     "I always wanted to see you, but I'm in college now, in another place, and there is no chance — no way — to see you.",
@@ -62,9 +61,7 @@ def generate_special_letter(
     mood: str = "made with love",
 ) -> str:
     """The special greeting: fixed narrative spine, randomised middle."""
-    display = (
-        name or os.environ.get("ARUVI_GREETING_NAME", "") or "love"
-    ).strip()
+    display = (name or DEFAULT_GREETING_NAME or "love").strip()
     opening = f"Dear {display},"
     mid = sorted(random.sample(range(2, 6), k=3))
     para2 = " ".join([_SPECIAL_LINES[1]] + [_SPECIAL_LINES[i] for i in mid])
