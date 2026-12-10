@@ -353,7 +353,7 @@ never touch them.
 | `sqlite3.OperationalError: locked` | Two backend processes running at once. Stop the duplicate; run only one instance against the same `data/` |
 
 More runbook detail (log greps, health checks, cache clearing):
-[docs/deployment.md](deployment.md).
+[deployment.md](deployment.md).
 
 ## 10. Security checklist
 

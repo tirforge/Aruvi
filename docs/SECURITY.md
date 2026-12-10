@@ -48,6 +48,6 @@ release notes unless they ask to remain anonymous.
 - Rotate bot tokens, `JWT_SECRET`, and session files immediately if they
   may have leaked.
 
-See [`docs/installation.md`](docs/installation.md) for setup, and
-[`docs/architecture.md`](docs/architecture.md) for how the pieces fit
+See [`installation.md`](installation.md) for setup, and
+[`architecture.md`](architecture.md) for how the pieces fit
 together.

@@ -291,7 +291,7 @@ on Android 10/11) to discover Cast devices.
 ## What's new
 
 Full release history — unreleased changes on `main`, v4.0.0, and earlier —
-lives in [CHANGELOG.md](CHANGELOG.md). Current `main` highlights: slim
+lives in [CHANGELOG.md](docs/CHANGELOG.md). Current `main` highlights: slim
 movi-player web build, mobile-first responsive web redesign, and web
 hardening (CSP font allowlist, immutable hashed assets, `HEAD` on the SPA
 shell).
@@ -307,7 +307,7 @@ shell).
   release keystore separately; losing it means you cannot update the
   signed APK in place.
 - Please report vulnerabilities privately via GitHub Security Advisories
-  rather than a public issue — see [SECURITY.md](SECURITY.md).
+  rather than a public issue — see [SECURITY.md](docs/SECURITY.md).
 
 ## Documentation
 
@@ -326,11 +326,11 @@ shell).
 | Grabber (add groups) | [docs/grabber.md](docs/grabber.md) |
 | Deploy & runbook | [docs/deployment.md](docs/deployment.md) |
 | Testing | [docs/testing.md](docs/testing.md) |
-| Changelog | [CHANGELOG.md](CHANGELOG.md) |
-| Security policy | [SECURITY.md](SECURITY.md) |
-| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Agent cheat sheet | [AGENTS.md](AGENTS.md) |
-| AI agent context (repo map + invariants) | [AI_CONTEXT.md](AI_CONTEXT.md) |
+| Changelog | [CHANGELOG.md](docs/CHANGELOG.md) |
+| Security policy | [SECURITY.md](docs/SECURITY.md) |
+| Contributing | [CONTRIBUTING.md](docs/CONTRIBUTING.md) |
+| Agent cheat sheet | [AGENTS.md](docs/AGENTS.md) |
+| AI agent context (repo map + invariants) | [AI_CONTEXT.md](docs/AI_CONTEXT.md) |
 
 ## Troubleshooting
 
@@ -348,7 +348,7 @@ Full table (plus updates/backup): [docs/installation.md](docs/installation.md#9-
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the full dev setup. Short version:
+See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full dev setup. Short version:
 
 ```bash
 # backend

@@ -3,8 +3,8 @@
 Thanks for helping improve Aruvi. This guide covers local development for
 the backend, frontend, and Android app.
 
-For background reading, see [`docs/installation.md`](docs/installation.md),
-[`docs/architecture.md`](docs/architecture.md), and
+For background reading, see [`installation.md`](installation.md),
+[`architecture.md`](architecture.md), and
 [`AI_CONTEXT.md`](AI_CONTEXT.md) if present in your checkout.
 
 ## Backend (Python 3.11+)
@@ -105,8 +105,8 @@ Android, from `android/`:
   values shipped in `.env.example` (for example, smaller caches for a
   ~1 GB VPS). When you change a default anywhere, update the other place
   and the related docs so the two do not drift silently - see the
-  architecture notes in [`docs/architecture.md`](docs/architecture.md).
+  architecture notes in [`architecture.md`](architecture.md).
 - Update the docs when behaviour changes, especially
-  [`docs/installation.md`](docs/installation.md) for setup changes.
+  [`installation.md`](installation.md) for setup changes.
 - Report security issues privately as described in
   [`SECURITY.md`](SECURITY.md) - never in a public issue or PR.
