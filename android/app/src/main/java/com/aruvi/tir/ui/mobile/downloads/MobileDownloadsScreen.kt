@@ -1,6 +1,14 @@
 package com.aruvi.tir.ui.mobile.downloads
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aruvi.tir.download.DownloadStatus
@@ -30,9 +39,11 @@ import com.aruvi.tir.ui.theme.*
 
 @Composable
 fun MobileDownloadsScreen(
-    viewModel: DownloadsViewModel = hiltViewModel()
+    viewModel: DownloadsViewModel = hiltViewModel(),
+    onPlayLocal: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var deleteId by remember { mutableStateOf<Long?>(null) }
 
     if (deleteId != null) {
@@ -105,11 +116,24 @@ fun MobileDownloadsScreen(
                     val onDelete = remember(item.id) { { deleteId = item.id } }
                     val onPause = remember(item.id, viewModel) { { viewModel.pauseDownload(item.id) } }
                     val onResume = remember(item.id, viewModel) { { viewModel.resumeDownload(item.id) } }
+                    // Card tap on a completed download opens it in the
+                    // in-app player (local file URI; see resolveLocalPlayUri).
+                    val onOpen = remember(item.id, item.localPath) {
+                        {
+                            val uri = resolveLocalPlayUri(context, item.localPath)
+                            if (uri != null) {
+                                onPlayLocal(uri)
+                            } else {
+                                Toast.makeText(context, "File not found", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
                     DownloadItemCard(
                         item = item,
                         onDelete = onDelete,
                         onPause = onPause,
-                        onResume = onResume
+                        onResume = onResume,
+                        onOpen = onOpen
                     )
                 }
             }
@@ -122,17 +146,22 @@ fun DownloadItemCard(
     item: DownloadItem,
     onDelete: () -> Unit,
     onPause: () -> Unit,
-    onResume: () -> Unit
+    onResume: () -> Unit,
+    onOpen: () -> Unit
 ) {
     val context = LocalContext.current
-    
+
     GlassmorphismSurface(
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                // Whole-card tap plays a completed download in the in-app
+                // player. Always present (enabled only when COMPLETED) so
+                // the node tree stays stable across status changes.
+                .clickable(enabled = item.status == DownloadStatus.COMPLETED) { onOpen() }
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Icon based on status
@@ -237,38 +266,9 @@ fun DownloadItemCard(
                     when (item.status) {
                         DownloadStatus.RUNNING, DownloadStatus.PENDING -> onPause()
                         DownloadStatus.PAUSED, DownloadStatus.FAILED -> onResume()
-                        DownloadStatus.COMPLETED -> {
-                            try {
-                                val path = item.localPath
-                                val contentUri = if (path != null && path.startsWith("content://")) {
-                                    android.net.Uri.parse(path)
-                                } else if (path != null) {
-                                    val file = java.io.File(path)
-                                    if (file.exists()) {
-                                        androidx.core.content.FileProvider.getUriForFile(
-                                            context,
-                                            "${context.packageName}.provider",
-                                            file
-                                        )
-                                    } else {
-                                        null
-                                    }
-                                } else {
-                                    null
-                                }
-                                if (contentUri != null) {
-                                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                        setDataAndType(contentUri, item.mimeType ?: "video/*")
-                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(android.content.Intent.createChooser(intent, "Open with"))
-                                } else {
-                                    android.widget.Toast.makeText(context, "File not found", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            } catch (e: Exception) {
-                                android.widget.Toast.makeText(context, "Cannot open file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        // Folder button: reveal the file in the device file
+                        // manager (play moves to the card tap, above).
+                        DownloadStatus.COMPLETED -> showInFileManager(context, item)
                         DownloadStatus.CANCELLED -> Unit
                     }
                 },
@@ -280,7 +280,7 @@ fun DownloadItemCard(
                     DownloadStatus.PAUSED, DownloadStatus.FAILED ->
                         Triple(Icons.Default.PlayArrow, "Resume", MaterialTheme.colorScheme.primary)
                     DownloadStatus.COMPLETED ->
-                        Triple(Icons.Default.Folder, "Open File", MaterialTheme.colorScheme.primary)
+                        Triple(Icons.Default.Folder, "Show in file manager", MaterialTheme.colorScheme.primary)
                     DownloadStatus.CANCELLED ->
                         Triple(Icons.Default.Error, "Cancelled", MaterialTheme.colorScheme.error)
                 }
@@ -297,4 +297,131 @@ fun DownloadItemCard(
             }
         }
     }
+}
+
+/**
+ * Playable URI string for a completed download, for the in-app player
+ * (PlayerViewModel's directUrl path; DefaultDataSource handles content://
+ * and file:// locally). MediaStore content URIs pass through as-is; raw
+ * paths must exist and become file:// URIs.
+ */
+private fun resolveLocalPlayUri(context: Context, localPath: String?): String? {
+    if (localPath.isNullOrEmpty()) return null
+    if (localPath.startsWith("content://")) {
+        val ok = try {
+            context.contentResolver.query(
+                Uri.parse(localPath), arrayOf(MediaStore.MediaColumns._ID), null, null, null
+            )?.use { it.moveToFirst() } ?: false
+        } catch (_: Exception) {
+            false
+        }
+        return if (ok) localPath else null
+    }
+    val file = java.io.File(localPath)
+    return if (file.exists()) Uri.fromFile(file).toString() else null
+}
+
+/** Folder holding a downloaded file, derived from its MediaStore row or path. */
+private fun downloadFolder(context: Context, item: DownloadItem): java.io.File {
+    val fallback = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    val path = item.localPath ?: return fallback
+    if (!path.startsWith("content://")) {
+        return java.io.File(path).parentFile ?: fallback
+    }
+    try {
+        context.contentResolver.query(
+            Uri.parse(path),
+            arrayOf(MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME),
+            null, null, null
+        )?.use { c ->
+            if (c.moveToFirst()) {
+                val rel = c.getString(0)?.trim('/').orEmpty()
+                if (rel.isNotEmpty()) {
+                    return java.io.File(Environment.getExternalStorageDirectory(), rel)
+                }
+            }
+        }
+    } catch (_: Exception) {
+    }
+    return fallback
+}
+
+/**
+ * Open the folder containing [item] in the device file manager.
+ * OEMs disagree on the intent contract (verified on Samsung SM-E176B:
+ * My Files opens the folder from a file:// directory VIEW intent scoped
+ * to its package; Files by Google opens it via a generic directory VIEW),
+ * and apps may not hand file:// URIs to other apps, so candidates are
+ * tried in order and any failure falls through to the next.
+ */
+private fun showInFileManager(context: Context, item: DownloadItem) {
+    val folder = downloadFolder(context, item)
+    val dirMime = "vnd.android.document/directory"
+    val fileUri = Uri.fromFile(folder)
+    val providerUri = try {
+        FileProvider.getUriForFile(context, "${context.packageName}.provider", folder)
+    } catch (_: Exception) {
+        null
+    }
+    // DocumentsContract tree URI for primary-storage folders (e.g. Download).
+    val treeUri: Uri? = run {
+        try {
+            val root = Environment.getExternalStorageDirectory()
+            val rel = folder.canonicalPath
+                .removePrefix(root.canonicalPath)
+                .trim('/')
+                .replace(java.io.File.separator, "/")
+            if (rel.isEmpty()) null
+            else DocumentsContract.buildTreeDocumentUri(
+                "com.android.externalstorage.documents", "primary:$rel"
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+    fun viewIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, dirMime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val candidates = mutableListOf<Intent>()
+    // Samsung My Files (explicit component: opens directly, no chooser).
+    candidates += viewIntent(fileUri).apply {
+        component = ComponentName(
+            "com.sec.android.app.myfiles",
+            "com.sec.android.app.myfiles.ui.MainActivity"
+        )
+    }
+    if (providerUri != null) {
+        candidates += viewIntent(providerUri).apply {
+            component = ComponentName(
+                "com.sec.android.app.myfiles",
+                "com.sec.android.app.myfiles.ui.MainActivity"
+            )
+        }
+    }
+    // AOSP/Google Files, scoped (no chooser where supported).
+    for (pkg in listOf("com.google.android.documentsui", "com.android.documentsui")) {
+        if (treeUri != null) candidates += viewIntent(treeUri).setPackage(pkg)
+        candidates += viewIntent(fileUri).setPackage(pkg)
+    }
+    // Generic handlers (system chooser if several file managers exist).
+    if (treeUri != null) candidates += viewIntent(treeUri)
+    candidates += viewIntent(fileUri)
+
+    val pm = context.packageManager
+    for (intent in candidates) {
+        try {
+            if (pm.resolveActivity(intent, 0) != null) {
+                context.startActivity(intent)
+                return
+            }
+        } catch (_: Throwable) {
+            // ActivityNotFound / FileUriExposed / Security: next candidate.
+        }
+    }
+    Toast.makeText(
+        context,
+        "Saved in ${folder.absolutePath}",
+        Toast.LENGTH_LONG
+    ).show()
 }
