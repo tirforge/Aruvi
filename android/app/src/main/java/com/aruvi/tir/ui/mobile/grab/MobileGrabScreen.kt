@@ -308,8 +308,8 @@ modifier = Modifier.weight(1f),
 shape = RoundedCornerShape(8.dp)
 ) {
 Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
-Spacer(Modifier.width(8.dp))
-Text(stringResource(com.aruvi.tir.R.string.vlc), maxLines = 1, softWrap = false)
+Spacer(Modifier.width(6.dp))
+Text(stringResource(com.aruvi.tir.R.string.vlc), maxLines = 1, softWrap = false, fontSize = 14.sp)
 }
                         FilledTonalButton(
                             onClick = {
@@ -320,8 +320,8 @@ Text(stringResource(com.aruvi.tir.R.string.vlc), maxLines = 1, softWrap = false)
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Icon(Icons.Default.Download, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(com.aruvi.tir.R.string.download_action), maxLines = 1, softWrap = false)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(com.aruvi.tir.R.string.download_action), maxLines = 1, softWrap = false, fontSize = 14.sp)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
