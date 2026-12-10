@@ -145,6 +145,25 @@ account. Unsharing sets `public_hash = NULL`, which instantly disables the watch
 page, the poster/info endpoints and the raw stream. Sharing again mints a fresh
 hash; the old link stops working.
 
+## What's new in v4.0.0
+
+- **Downloads crash fixed:** completing a download no longer crashes the app (stable item layout), and downloads now persist across restarts — completed files stay listed, interrupted ones resume as Paused
+- **Downloads tab:** tap a completed card to play it in-app; the folder button opens your file manager at the file's location
+- **Security hardening:** single-use web-login tickets, 8-character login codes, rate-limited debug endpoints, CSP/diag endpoints off by default, refresh-token limits, 24h access tokens, SSRF guard on subtitle downloads, `SERVER_HOST` honoured behind tunnels
+- **Four APKs:** demo editions pre-pointed at the public demo server, self-host editions for your own server (see [APK editions](#apk-editions-v400))
+
+[Full release notes →](https://github.com/tirforge/Aruvi/releases/tag/v4.0.0)
+
+### APK editions (v4.0.0)
+
+| File | For | Default server |
+|---|---|---|
+| `demo-apk-mobile.apk`, `demo-apk-tv.apk` | Trying the public demo instantly | `https://movie.aaruvi.space` |
+| `aruvi-mobile.apk`, `aruvi-tv.apk` | Your own self-hosted server | Set at build time via the `ARUVI_SERVER_URL` env var (below); shipped builds fall back to `http://localhost:7680` — change it any time on the login screen's **Server Settings** |
+
+Demo builds install side-by-side with self-host builds (separate package id,
+labelled “Aruvi Demo”); self-host builds update in place over v3.0.1.
+
 ## What's new in v3.0.1
 
 - Public, branded watch pages with browser / app / VLC choices and app deep links (`aruvi://watch/...`)
@@ -215,8 +234,9 @@ Then point the Android app at that public URL:
 
 - **Android:** Settings → Server URL → `https://movie.your-domain.tunnel.example.com`
 
-> The signed `Aruvi` APKs ship with `https://movie.aaruvi.space` as the default
+> The **demo** APKs ship with `https://movie.aaruvi.space` as the default
 > server, which is already publicly reachable — casting works out of the box there.
+> Self-host APKs bake whatever `ARUVI_SERVER_URL` was set to at build time.
 
 ### Permissions
 
@@ -313,6 +333,28 @@ cp local.properties.example local.properties
 ./gradlew assembleMobileDebug   # phone/tablet
 ./gradlew assembleTvDebug       # Android TV
 ```
+
+Two flavor dimensions: **device** (`mobile` / `tv`) × **edition** (`demo` /
+`selfhost`). The baked-in default server URL
+(`BuildConfig.DEFAULT_SERVER_URL`) is chosen at build time:
+
+- **demo** — `ARUVI_DEMO_SERVER_URL` env, else `https://movie.aaruvi.space`
+- **selfhost** — `ARUVI_SERVER_URL` env (or `-PARUVI_SERVER_URL=...`), else the
+  legacy `TELEGRAM_TV_SERVER_URL` from `local.properties`
+
+```bash
+# Your own server baked into a self-host release build (bash)
+ARUVI_SERVER_URL=https://movie.your-domain.com ./gradlew assembleSelfhostMobileRelease assembleSelfhostTvRelease
+```
+
+```powershell
+# PowerShell
+$env:ARUVI_SERVER_URL = "https://movie.your-domain.com"
+.\gradlew :app:assembleSelfhostMobileRelease :app:assembleSelfhostTvRelease
+```
+
+Users can override it in-app any time (login → Server Settings, or Profile),
+so an empty/blank baked URL still works out of the box.
 
 ---
 

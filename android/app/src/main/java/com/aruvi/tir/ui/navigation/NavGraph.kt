@@ -198,7 +198,7 @@ composable(Screen.Home.route) {
         }
 // Grab Screen
 composable(Screen.Grab.route) {
-    if (BuildConfig.FLAVOR == "tv") {
+    if (BuildConfig.FLAVOR_device == "tv") {
         TvGrabScreen(
             onBackClick = { navController.popBackStack() },
             onPlayStream = { url ->

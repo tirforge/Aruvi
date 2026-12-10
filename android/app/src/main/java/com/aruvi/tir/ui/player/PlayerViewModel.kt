@@ -1797,7 +1797,7 @@ while (isActive) {
 
     /** True only for the phone flavor; the TV flavor stops playback on exit. */
     private val supportsBackgroundPlayback: Boolean
-        get() = BuildConfig.FLAVOR != "tv"
+        get() = BuildConfig.FLAVOR_device != "tv"
 
     /** Pause local playback when the TV app is backgrounded (Home button). */
     fun onAppBackgrounded() {
