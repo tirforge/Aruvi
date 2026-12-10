@@ -1629,7 +1629,10 @@ async def grab_selected(
         # (the frontend always sends file_name) works on any page up to depth.
         btn = None
         page_msg = result_msg
-        walk_limit = MAX_PAGES if depth is None else max(depth, 0)
+        # Text matching works on any page, so a wrong recorded depth must not
+        # hide the button: walk all pages in text mode (the loop breaks on
+        # find, so the extra clicks only happen when the button is deep).
+        walk_limit = MAX_PAGES if (depth is None or target_file_name) else max(depth, 0)
         for _attempt in range(2):
             page_idx = 0
             while page_msg is not None and page_idx <= walk_limit:
@@ -1645,7 +1648,14 @@ async def grab_selected(
                         if _is_nav_button(page_btn.text):
                             continue
                         if target_file_name:
-                            if page_btn.text == target_file_name:
+                            # Compare mojibake-repaired forms of BOTH sides:
+                            # search results are repaired before reaching the
+                            # client, but the bot's live button text may still
+                            # carry the upstream corruption (Ã— for ×) — an
+                            # exact match then fails on every such file.
+                            if repair_mojibake(page_btn.text) == repair_mojibake(
+                                target_file_name
+                            ):
                                 btn = page_btn
                                 break
                         elif depth is None:
