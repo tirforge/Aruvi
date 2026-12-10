@@ -192,11 +192,14 @@ _CSP = (
     "script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com "
     "'sha256-P9cyZ+jGmaX/RdPB0kagwg2Pkq5C0YOKa22zpKwUFyU=' "
     "'sha256-a9tCDnJ2TD85VsVSZKPQlqFxz0e07uDQoELRt84ks40='; "
-    "style-src 'self' 'unsafe-inline'; "
+    # fonts.googleapis/gstatic: movi-player @imports Inter from Google
+    # Fonts (vendored engine UI font); without the allowlist Chrome logs
+    # a CSP violation and the player falls back to a system font.
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "img-src 'self' data: blob: https:; "
     "media-src 'self' blob: https:; "
     "connect-src 'self' https: wss:; "
-    "font-src 'self' data:; "
+    "font-src 'self' data: https://fonts.gstatic.com; "
     "worker-src 'self' blob:; "
     "manifest-src 'self'; "
     "frame-ancestors 'self'; "
@@ -237,10 +240,19 @@ class SecurityHeadersMiddleware:
                     (b"strict-transport-security", b"max-age=31536000; includeSubDomains"),
                     (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=()"),
                 ]
+                path = scope.get("path", "")
+                # Hashed Vite assets never change under their URL: cache
+                # them immutably at the origin so repeat visits skip the
+                # (busy, single-box) origin entirely.
+                if path.startswith("/assets/") and not any(
+                    k.lower() == b"cache-control" for k, _v in message["headers"]
+                ):
+                    headers.append(
+                        (b"cache-control", b"public, max-age=31536000, immutable")
+                    )
                 # CSP only on HTML documents (API/media responses don't
                 # need it and one legacy operator page carries its own
                 # inline script we don't control hashes for).
-                path = scope.get("path", "")
                 is_html = any(
                     k.lower() == b"content-type" and b"text/html" in v.lower()
                     for k, v in message["headers"]
@@ -507,7 +519,7 @@ if os.path.exists("app/static/assets"):
 NO_CACHE_HEADERS = {"Cache-Control": "no-cache, no-store, must-revalidate"}
 
 
-@app.get("/", include_in_schema=False)
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
 async def index():
     if os.path.exists("app/static/index.html"):
         return FileResponse("app/static/index.html", headers=NO_CACHE_HEADERS)
@@ -581,7 +593,7 @@ def _encoded_response(
     )
 
 
-@app.get("/{full_path:path}")
+@app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 async def serve_spa(request: Request, full_path: str):
     """Serve the React SPA for any non-API routes."""
     if _is_spa_bypass(full_path):
