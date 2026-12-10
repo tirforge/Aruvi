@@ -111,18 +111,21 @@ fun MediaCard(
                 )
             }
 
-            // Thumbnail
-            AsyncImage(
-                model = thumbnailUrl,
-                contentDescription = file.fileName,
-                onError = { result ->
-                    android.util.Log.w("AruviThumb", "MediaCard thumb failed: url=$thumbnailUrl err=${result.result.throwable}")
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-                contentScale = ContentScale.Crop
-            )
+            // Thumbnail — skipped entirely when the file has none (callers
+            // pass ""), instead of firing a request that 404s per card.
+            if (thumbnailUrl.isNotBlank()) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = file.fileName,
+                    onError = { result ->
+                        android.util.Log.w("AruviThumb", "MediaCard thumb failed: url=$thumbnailUrl err=${result.result.throwable}")
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f),
+                    contentScale = ContentScale.Crop
+                )
+            }
 
             // Gradient overlay
             Box(
@@ -338,15 +341,17 @@ fun LargeMediaCard(
                 )
             }
 
-            AsyncImage(
-                model = thumbnailUrl,
-                contentDescription = file.fileName,
-                onError = { result ->
-                    android.util.Log.w("AruviThumb", "LargeMediaCard thumb failed: url=$thumbnailUrl err=${result.result.throwable}")
-                },
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            if (thumbnailUrl.isNotBlank()) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = file.fileName,
+                    onError = { result ->
+                        android.util.Log.w("AruviThumb", "LargeMediaCard thumb failed: url=$thumbnailUrl err=${result.result.throwable}")
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
 
             // Gradient overlay
             Box(

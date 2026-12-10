@@ -128,7 +128,7 @@ fun FolderCard(
 
                 folder.fileCount?.let { count ->
                     Text(
-                        text = "$count files",
+                        text = if (count == 1) "1 file" else "$count files",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isFocused) TVSecondary else TVTextSecondary
                     )
