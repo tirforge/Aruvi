@@ -226,6 +226,7 @@ fun DownloadItemCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
 
             // Single always-present action button (crash fix, see above):
             // swapping Pause/Resume/Folder IconButtons in/out at completion
