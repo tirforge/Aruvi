@@ -18,10 +18,10 @@ powered by multi-bot parallel streaming with a two-tier (RAM + disk) cache.
 
 ```text
 aruvi/
-|-- backend/      # FastAPI backend (streaming engine, Telegram bot, API, subtitles)
-|-- frontend/     # React SPA (web player + file manager)
-|-- android/      # Native Android / Android-TV app (Kotlin + Jetpack Compose)
-`-- docs/         # Installation, architecture, streaming, auth, data model, deployment
+├── backend/      # FastAPI backend (streaming engine, Telegram bot, API, subtitles)
+├── frontend/     # React SPA (web player + file manager)
+├── android/      # Native Android / Android-TV app (Kotlin + Jetpack Compose)
+└── docs/         # Installation, architecture, streaming, auth, data model, deployment
 ```
 
 ## Features
