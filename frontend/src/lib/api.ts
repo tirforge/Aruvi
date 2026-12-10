@@ -205,6 +205,12 @@ export const openInVlc = (absoluteStreamUrl: string, fallbackUrl?: string): void
 if (isMobileBrowser()) {
 window.location.href = buildVlcIntentUrl(absoluteStreamUrl, fallbackUrl);
 } else {
+// Desktop VLC usually has NO vlc:// protocol handler registered (stock
+// Windows VLC leaves HKCR\vlc absent — verified on a real machine), so
+// window.open alone fails silently. Copy the stream URL first: if a
+// handler does exist it opens VLC, otherwise the user can paste into
+// VLC Media > Open Network Stream.
+if (navigator.clipboard) void navigator.clipboard.writeText(absoluteStreamUrl).catch(() => {});
 window.open(`vlc://${absoluteStreamUrl}`, '_blank', 'noopener,noreferrer');
 }
 };
