@@ -221,7 +221,7 @@ fun HomeScreen(
                                 ContentSection(
                                     index = "03",
                                     title = "Your Library",
-                                    subtitle = "${uiState.folders.size} folders",
+                                    subtitle = if (uiState.folders.size == 1) "1 folder" else "${uiState.folders.size} folders",
                                     icon = Icons.Default.Folder
                                 ) {
                                     FolderRow(
