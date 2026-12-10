@@ -166,120 +166,131 @@ fun DownloadItemCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 
-                // Progress & Speed for running downloads
-                if (item.status == DownloadStatus.RUNNING) {
-                     val progress = if (item.totalSize > 0) item.downloadedSize.toFloat() / item.totalSize else 0f
-                     LinearProgressIndicator(
-                         progress = { progress },
-                         modifier = Modifier.fillMaxWidth().height(4.dp),
-                         color = MobilePrimary,
-                         trackColor = MaterialTheme.colorScheme.surfaceVariant
-                     )
-                     Spacer(modifier = Modifier.height(4.dp))
-                     
-                     Row(
-                         modifier = Modifier.fillMaxWidth(),
-                         horizontalArrangement = Arrangement.SpaceBetween
-                     ) {
-                         Text(
-                             text = "${(progress * 100).toInt()}% • ${Formatter.formatFileSize(context, item.speed)}/s",
-                             style = MaterialTheme.typography.labelSmall,
-                             color = MobilePrimary
-                         )
-                         Text(
-                             text = "${Formatter.formatFileSize(context, item.downloadedSize)} / ${Formatter.formatFileSize(context, item.totalSize)}",
-                             style = MaterialTheme.typography.labelSmall,
-                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                         )
-                     }
-                } else if (item.status == DownloadStatus.PAUSED && item.totalSize > 0) {
-                    // Show progress bar for paused items
-                    val progress = item.downloadedSize.toFloat() / item.totalSize
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                // Progress — STABLE structure for every status (crash fix):
+                // the RUNNING branch used to be swapped for a single Text at
+                // completion, removing/adding LayoutNodes mid-apply and
+                // tripping a Compose LayoutNode.layoutDelegate NPE
+                // (onChildRemoved) on download completion. Same nodes always:
+                // one progress bar + one status row; only values/colors vary.
+                val progressFrac = when (item.status) {
+                    DownloadStatus.COMPLETED -> 1f
+                    DownloadStatus.PENDING -> 0f
+                    else -> if (item.totalSize > 0) {
+                        (item.downloadedSize.toFloat() / item.totalSize).coerceIn(0f, 1f)
+                    } else 0f
+                }
+                val progressColor = when (item.status) {
+                    DownloadStatus.RUNNING -> MobilePrimary
+                    DownloadStatus.PAUSED -> MaterialTheme.colorScheme.onSurfaceVariant
+                    DownloadStatus.FAILED, DownloadStatus.CANCELLED ->
+                        MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.primary
+                }
+                LinearProgressIndicator(
+                    progress = { progressFrac },
+                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                    color = progressColor,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text(
-                        text = "Paused • ${(progress * 100).toInt()}% • ${Formatter.formatFileSize(context, item.downloadedSize)} / ${Formatter.formatFileSize(context, item.totalSize)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MobilePrimary
-                    )
-                } else {
-                    Text(
-                        text = when(item.status) {
+                        text = when (item.status) {
+                            DownloadStatus.RUNNING ->
+                                "${(progressFrac * 100).toInt()}% \u2022 ${Formatter.formatFileSize(context, item.speed)}/s"
+                            DownloadStatus.PAUSED ->
+                                "Paused \u2022 ${(progressFrac * 100).toInt()}%"
+                            DownloadStatus.COMPLETED ->
+                                "Completed \u2022 ${Formatter.formatFileSize(context, item.totalSize)}"
                             DownloadStatus.PENDING -> "Pending"
-                            DownloadStatus.PAUSED -> "Paused"
-                            DownloadStatus.COMPLETED -> "Completed • ${Formatter.formatFileSize(context, item.totalSize)}"
                             DownloadStatus.FAILED -> "Failed"
                             DownloadStatus.CANCELLED -> "Cancelled"
-                            else -> ""
                         },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (item.status == DownloadStatus.RUNNING) MobilePrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (item.status == DownloadStatus.RUNNING ||
+                            item.status == DownloadStatus.PAUSED ||
+                            item.status == DownloadStatus.FAILED
+                        ) {
+                            "${Formatter.formatFileSize(context, item.downloadedSize)} / ${Formatter.formatFileSize(context, item.totalSize)}"
+                        } else {
+                            ""
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
 
-            // Pause button for running/pending downloads
-            if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.PENDING) {
-                IconButton(onClick = onPause) {
-                    Icon(Icons.Default.Pause, "Pause", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-
-            // Resume button for paused/failed downloads
-            if (item.status == DownloadStatus.PAUSED || item.status == DownloadStatus.FAILED) {
-                IconButton(onClick = onResume) {
-                    Icon(Icons.Default.PlayArrow, "Resume", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-
-            // Open file button for completed downloads
-            if (item.status == DownloadStatus.COMPLETED) {
-                IconButton(onClick = {
-                    try {
-                        val path = item.localPath
-                        val contentUri = if (path != null && path.startsWith("content://")) {
-                            android.net.Uri.parse(path)
-                        } else if (path != null) {
-                            val file = java.io.File(path)
-                            if (file.exists()) {
-                                androidx.core.content.FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.provider",
-                                    file
-                                )
-                            } else {
-                                null
+            // Single always-present action button (crash fix, see above):
+            // swapping Pause/Resume/Folder IconButtons in/out at completion
+            // changed the node tree mid-apply. One button, icon+action by
+            // status; disabled for CANCELLED.
+            IconButton(
+                onClick = {
+                    when (item.status) {
+                        DownloadStatus.RUNNING, DownloadStatus.PENDING -> onPause()
+                        DownloadStatus.PAUSED, DownloadStatus.FAILED -> onResume()
+                        DownloadStatus.COMPLETED -> {
+                            try {
+                                val path = item.localPath
+                                val contentUri = if (path != null && path.startsWith("content://")) {
+                                    android.net.Uri.parse(path)
+                                } else if (path != null) {
+                                    val file = java.io.File(path)
+                                    if (file.exists()) {
+                                        androidx.core.content.FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.provider",
+                                            file
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
+                                if (contentUri != null) {
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                        setDataAndType(contentUri, item.mimeType ?: "video/*")
+                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(android.content.Intent.createChooser(intent, "Open with"))
+                                } else {
+                                    android.widget.Toast.makeText(context, "File not found", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            } catch (e: Exception) {
+                                android.widget.Toast.makeText(context, "Cannot open file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
                             }
-                        } else {
-                            null
                         }
-
-                        if (contentUri != null) {
-                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                setDataAndType(contentUri, item.mimeType ?: "video/*")
-                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(android.content.Intent.createChooser(intent, "Open with"))
-                        } else {
-                            android.widget.Toast.makeText(context, "File not found", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    } catch (e: Exception) {
-                        android.widget.Toast.makeText(context, "Cannot open file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                        DownloadStatus.CANCELLED -> Unit
                     }
-                }) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = "Open File",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                },
+                enabled = item.status != DownloadStatus.CANCELLED
+            ) {
+                val (actionIcon, actionDesc, actionTint) = when (item.status) {
+                    DownloadStatus.RUNNING, DownloadStatus.PENDING ->
+                        Triple(Icons.Default.Pause, "Pause", MaterialTheme.colorScheme.primary)
+                    DownloadStatus.PAUSED, DownloadStatus.FAILED ->
+                        Triple(Icons.Default.PlayArrow, "Resume", MaterialTheme.colorScheme.primary)
+                    DownloadStatus.COMPLETED ->
+                        Triple(Icons.Default.Folder, "Open File", MaterialTheme.colorScheme.primary)
+                    DownloadStatus.CANCELLED ->
+                        Triple(Icons.Default.Error, "Cancelled", MaterialTheme.colorScheme.error)
                 }
+                Icon(
+                    imageVector = actionIcon,
+                    contentDescription = actionDesc,
+                    tint = actionTint
+                )
             }
-            
+
+
             IconButton(onClick = onDelete) {
                 Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
