@@ -363,14 +363,12 @@ async def health():
 
 @app.get("/ilovearuvi", include_in_schema=False)
 async def ilovearuvi(request: Request, format: str = "json"):
-    """Easter egg: a procedurally generated love letter, as a scroll.
+    """Seasonal greeting: a procedurally generated letter, as a scroll.
 
-    Letters are composed in-repo by app.love_letter (Strachey-style
-    fragments) — no external API: every public generator found required
-    bearer-token credits, and the GitHub datasets are scraped with
-    unclear licensing. ``?format=text`` returns the scroll as plain text.
+    Letters are composed in-repo by app.greetings (fragment banks) —
+    no external API. ``?format=text`` returns the scroll as plain text.
     """
-    from .love_letter import generate_letter, scrollify
+    from .greetings import generate_letter, scrollify
 
     files = users = 0
     try:
@@ -403,7 +401,7 @@ async def ilovearuvi(request: Request, format: str = "json"):
 async def iloveyou(request: Request, format: str = "text", name: str | None = None):
     """Hidden gem: a personal love-letter scroll. No auth — some letters
     are meant to be found by anyone curious enough to look."""
-    from .love_letter import generate_personal_letter, scrollify_sacred
+    from .greetings import generate_special_letter, scrollify_sacred
 
     files = users = 0
     try:
@@ -418,7 +416,7 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
     except Exception:
         pass
     mood = _server_mood()
-    plain = generate_personal_letter(
+    plain = generate_special_letter(
         name=name or "", films=files, users=users, mood=mood
     )
     scroll = scrollify_sacred(plain)

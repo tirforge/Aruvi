@@ -1,13 +1,10 @@
-"""A tiny love-letter generator, hosted in-repo.
+"""Greeting fragment banks and scroll formatting.
 
-No dependable free/keyless love-letter API exists (the AI services all
-require bearer-token credits, and the GitHub datasets are scraped with
-unclear licensing), so — in the spirit of Christopher Strachey's 1953
-Ferranti Mark I love letters, the first computer-generated poems — this
-module procedurally composes original letters from fragment banks and
-frames the result as a scroll.
+Procedurally composes short greeting texts from fragment banks and
+frames them as decorated scrolls for seasonal messages.
 """
 
+import os
 import random
 import textwrap
 
@@ -39,39 +36,50 @@ _CLOSINGS = [
 ]
 
 
-# The hidden-in-plain-sight lines: these live among the fragment banks
-# below like ordinary poem lines, but /iloveyou always weaves a few of
-# them in. Set HER_NAME to personalise (empty = anonymous "love").
-HER_NAME = ""
-
-_HER_LINES = [
-    "They say some people arrive like a favourite scene — unannounced, and suddenly the whole film makes sense. That is you.",
-    "I think of you the way I think of the perfect last frame: everything before it was quietly leading here.",
-    "If home had a face, it would have your smile. If a story had a heartbeat, it would beat in your voice.",
-    "You are the scene I replay when the world goes quiet — the one I never skip, never fast-forward, never forget.",
-    "Others see a flickering screen; I see the light you bring into a dark room just by sitting beside me.",
-    "Every love story has a moment it turns — mine turned the day you laughed, and it has stayed turned toward you ever since.",
-    "I do not need a grand premiere. A lifetime of ordinary evenings, side by side, is the only blockbuster I want.",
+# Special greeting lines, woven among the banks above. The addressee
+# name is never stored in the repo: it comes from the
+# ARUVI_GREETING_NAME environment variable on the server only.
+_SPECIAL_LINES = [
+    "I know you can't read this — or maybe I won't even remember writing this fucking thing.",
+    "I always wanted to see you, but I'm in college now, in another place, and there is no chance — no way — to see you.",
+    "I liked you very much.",
+    "Thanks for everything, and every gesture — I don't know why I liked you so much.",
+    "I don't know what was going through your mind, or what you thought when I proposed.",
+    "I don't know what you thought at that time, when you replied with such a sentence.",
+    "I overthought a lot of times, and I decided to do this because there is no way to see you after school.",
+    "On the last day of the tour, I decided to tell you this.",
+    "I don't know if it was a good or bad move.",
+    "Because of you, I named this project Aruvi — because your name begins with its first letter.",
+    "You came into my life like an aruvi falls, all at once — and even after you were gone from my sight, what I felt never stopped flowing.",
+    "I spent five months building a project named after your initial… instead of the hours that could've gone to actually knowing you. What can I do now?",
 ]
 
 
-def generate_personal_letter(
+def generate_special_letter(
     name: str = "",
     films: int = 0,
     users: int = 0,
     mood: str = "made with love",
 ) -> str:
-    """The /iloveyou letter: always carries some of the hidden lines."""
-    display = (name or HER_NAME or "love").strip()
-    opening = f"My dearest {display},"
-    her = " ".join(random.sample(_HER_LINES, k=3))
-    stats_line = (
-        f"Somewhere, {films} films rest in the vault and {users} cinephile(s) "
-        f"hold a key beside you — yet this one letter was folded for an audience of one. "
-        f"The projector's mood tonight: {mood}."
+    """The special greeting: fixed narrative spine, randomised middle."""
+    display = (
+        name or os.environ.get("ARUVI_GREETING_NAME", "") or "love"
+    ).strip()
+    opening = f"Dear {display},"
+    mid = sorted(random.sample(range(2, 6), k=3))
+    para2 = " ".join([_SPECIAL_LINES[1]] + [_SPECIAL_LINES[i] for i in mid])
+    para3 = " ".join(_SPECIAL_LINES[6:9])
+    para4 = " ".join(_SPECIAL_LINES[9:11])
+    closing = (
+        "THANKS FOR EVERYTHING...\n"
+        "GOD BLESS YOU...\n\n"
+        "(Do not read this, anyone else — only the intended one.)\n\n"
+        "Thirupathi, if you still remember me..."
     )
-    closing = random.choice(_CLOSINGS)
-    return f"{opening}\n\n{her}\n\n{stats_line}\n\n{closing}\nAruvi — your pocket cinema"
+    return (
+        f"{opening}\n\n{_SPECIAL_LINES[0]}\n\n{para2}\n\n{para3}\n\n"
+        f"{para4}\n\n{_SPECIAL_LINES[11]}\n\n{closing}"
+    )
 
 
 def scrollify_sacred(letter: str, width: int = 46) -> str:
@@ -91,7 +99,6 @@ def scrollify_sacred(letter: str, width: int = 46) -> str:
     framed.append(bottom)
     divider = "❧ " + "═" * (inner - 2) + " ❧"
     return (
-        "🕯️ 💌 LOVE LETTER 💌 🕯️\n"
         f"{divider}\n"
         + "\n".join(framed)
         + "\n"
