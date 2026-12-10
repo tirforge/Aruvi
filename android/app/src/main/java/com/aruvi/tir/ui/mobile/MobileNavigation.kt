@@ -240,7 +240,9 @@ restoreState = true
                     )
                 }
 composable(BottomNavItem.Downloads.route) {
-com.aruvi.tir.ui.mobile.downloads.MobileDownloadsScreen()
+com.aruvi.tir.ui.mobile.downloads.MobileDownloadsScreen(
+onPlayLocal = { localUri -> onNavigateToPlayer(0, localUri) }
+)
 }
 composable(BottomNavItem.Grab.route) {
 com.aruvi.tir.ui.mobile.grab.MobileGrabScreen(
