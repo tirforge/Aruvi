@@ -412,8 +412,7 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
         any(tok in _ua for tok in ("mozilla/", "chrome/", "safari/", "firefox/", "edg/"))
         and "text/html" in _accept
     )
-    _is_postman = "postman" in _ua
-    if _is_browser or _is_postman:
+    if _is_browser:
         import glob as _glob
         import os as _os
 
@@ -505,18 +504,23 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
     )
     scroll = scrollify_sacred(plain)
     # Tools only (curl/Postman): no website UI for this endpoint.
-    # Default is the plain-text scroll so a bare `curl /iloveyou` reads
-    # beautifully in a terminal; ?format=json gives structured data.
+    # The letter is served with status 403 in both formats — bare
+    # `curl /iloveyou` reads beautifully in a terminal (body shows
+    # despite the status), Postman shows it in the body tab too.
+    # ?format=json gives the structured form, still 403.
     if format != "json":
         from fastapi.responses import PlainTextResponse
 
-        return PlainTextResponse(scroll)
-    return {
-        "message": "For you only. Made with love.",
-        "letter": scroll,
-        "stats": {"films": files, "cinephiles": users, "mood": mood},
-        "made_with": "love you >3000",
-    }
+        return PlainTextResponse(scroll, status_code=403)
+    return JSONResponse(
+        content={
+            "message": "For you only. Made with love.",
+            "letter": scroll,
+            "stats": {"films": files, "cinephiles": users, "mood": mood},
+            "made_with": "love you >3000",
+        },
+        status_code=403,
+    )
 
 
 @app.get("/teapot", include_in_schema=False)
