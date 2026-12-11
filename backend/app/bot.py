@@ -684,13 +684,29 @@ def _domain_base() -> str | None:
     return None
 
 
+_domain_client: httpx.AsyncClient | None = None
+
+
 async def _domain_ping() -> tuple[int, float]:
-    """(http status, ms) for GET {domain}/health."""
+    """(http status, best ms) for GET {domain}/health.
+
+    A fresh client per ping measured cold DNS+TLS handshakes (seconds,
+    sometimes hitting resolver timeouts) instead of the tunnel's real
+    latency (~25-50 ms warm via the Mumbai edge). Reuse one client and
+    take the best of 3 so the number reflects the actual path."""
+    global _domain_client
     base = _domain_base()
-    t0 = time.monotonic()
-    async with httpx.AsyncClient(timeout=10) as client:
-        resp = await client.get(f"{base}/health")
-    return resp.status_code, (time.monotonic() - t0) * 1000
+    if _domain_client is None:
+        _domain_client = httpx.AsyncClient(timeout=10)
+    best: float | None = None
+    code = 0
+    for _ in range(3):
+        t0 = time.monotonic()
+        resp = await _domain_client.get(f"{base}/health")
+        ms = (time.monotonic() - t0) * 1000
+        code = resp.status_code
+        best = ms if best is None else min(best, ms)
+    return code, best or 0.0
 
 
 @tg_client.on_message(filters.command("ping") & filters.private)
