@@ -413,44 +413,73 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
         and "text/html" in _accept
     )
     if _is_browser:
+        import glob as _glob
+        import os as _os
+
         from fastapi.responses import HTMLResponse
 
-        # Browser face follows the website design system (dark booth
-        # tokens: #08090a ground, accent rgb(61 139 255), hairline
-        # borders, display serif + mono labels) like the login/error
-        # screens — a locked door, not a bare error page.
+        # Browser face follows the website design system exactly (dark
+        # booth tokens from frontend/src/index.css: surface rgb(13 15
+        # 17), hairline borders, accent rgb(61 139 255); fonts via the
+        # site's own /fonts/fonts.css — Agrave Pro display, Google Sans
+        # text, IBM Plex Mono labels; ticket/glass-card layout like the
+        # login and error screens) — a locked door, not a bare error page.
+        _logo_matches = sorted(
+            _glob.glob(_os.path.join("app/static/assets", "logo-*.png"))
+        )
+        _logo_src = (
+            "/assets/" + _os.path.basename(_logo_matches[0])
+            if _logo_matches
+            else "/favicon.ico"
+        )
         return HTMLResponse(
             content=(
                 "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                "<title>403 — Aruvi</title><style>"
+                "<title>403 — Aruvi</title>"
+                "<link rel=\"stylesheet\" href=\"/fonts/fonts.css\"><style>"
+                ":root{--line:rgba(242,239,233,.10);--line-2:rgba(242,239,233,.20);"
+                "--accent:61 139 255;--surface:13 15 17;"
+                "--font-sans:'Google Sans',Inter,system-ui,-apple-system,'Segoe UI',sans-serif;"
+                "--font-display:'Agrave Pro','Iowan Old Style',Georgia,serif;"
+                "--font-mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}"
+                "*{box-sizing:border-box}"
                 "body{margin:0;min-height:100vh;display:grid;place-items:center;"
-                "background:#08090a;color:#f2efe9;"
-                "font-family:Inter,system-ui,-apple-system,sans-serif;padding:24px}"
-                ".card{width:100%;max-width:420px;text-align:center;"
-                "border:1px solid rgba(242,239,233,.10);border-radius:12px;"
-                "background:rgba(242,239,233,.03);padding:36px 32px 32px}"
+                "background:#08090a;color:rgb(242,239,233);font-family:var(--font-sans);padding:24px}"
+                ".glow{position:fixed;inset:0 0 auto 0;height:440px;pointer-events:none;"
+                "background:radial-gradient(60% 100% at 50% 0%,rgb(var(--accent)/.10),transparent 70%)}"
+                ".card{position:relative;width:100%;max-width:420px;"
+                "background-color:rgb(var(--surface));border:1px solid var(--line);"
+                "border-radius:8px;overflow:hidden}"
+                ".head{text-align:center;padding:32px 32px 24px}"
                 ".logo{width:38px;height:38px;border-radius:6px;background:#101114;"
                 "object-fit:contain;padding:2px}"
-                ".brand{font-family:Georgia,'Times New Roman',serif;font-size:30px;margin:14px 0 0}"
-                ".eye{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;"
-                "letter-spacing:.18em;text-transform:uppercase;color:#8b8d90;margin:6px 0 28px}"
-                ".code{font-family:Georgia,serif;font-size:44px;margin:0;color:#f2efe9}"
-                ".msg{font-size:17px;line-height:1.5;margin:12px 0 6px}"
-                ".sub{color:#8b8d90;font-size:13px;line-height:1.6;margin:0 0 26px}"
-                ".btn{display:inline-block;padding:10px 22px;border-radius:6px;"
-                "border:1px solid rgba(242,239,233,.20);color:#f2efe9;text-decoration:none;"
-                "font-size:14px;transition:border-color .2s,color .2s}"
-                ".btn:hover{border-color:rgb(61 139 255);color:rgb(61 139 255)}"
-                "</style></head><body><div class=\"card\">"
-                "<img class=\"logo\" src=\"/favicon.ico\" alt=\"\">"
+                ".brand{font-family:var(--font-display);font-size:30px;line-height:1;margin:12px 0 0}"
+                ".eye{font-family:var(--font-mono);font-size:11.5px;color:#8b8d90;margin:8px 0 0}"
+                ".tear{border-top:1px dashed var(--line-2)}"
+                ".body{padding:26px 32px 30px;text-align:left}"
+                ".kicker{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.18em;"
+                "text-transform:uppercase;color:rgb(var(--accent));margin:0 0 10px}"
+                ".msg{font-family:var(--font-display);font-size:24px;line-height:1.3;margin:0 0 10px}"
+                ".sub{color:#a8a9a4;font-size:13.5px;line-height:1.6;margin:0 0 24px}"
+                ".btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;"
+                "background:transparent;color:rgb(242,239,233);border:1px solid var(--line-2);"
+                "border-radius:7px;padding:.7rem 1.3rem;font-family:var(--font-sans);"
+                "font-size:16px;font-weight:500;line-height:1.2;text-decoration:none;"
+                "transition:background-color .16s ease,border-color .16s ease}"
+                ".btn:hover{background:rgba(242,239,233,.05);border-color:rgba(242,239,233,.4)}"
+                "</style></head><body><div class=\"glow\"></div><main class=\"card\">"
+                "<div class=\"head\">"
+                f"<img class=\"logo\" src=\"{_logo_src}\" alt=\"\">"
                 "<p class=\"brand\">Aruvi</p>"
                 "<p class=\"eye\">Private film library</p>"
-                "<p class=\"code\">403</p>"
+                "</div><div class=\"tear\"></div>"
+                "<div class=\"body\">"
+                "<p class=\"kicker\">403 · Forbidden</p>"
                 "<p class=\"msg\">Not for you — only the intended one.</p>"
                 "<p class=\"sub\">This page is locked, and it is not for any other eyes.</p>"
                 "<a class=\"btn\" href=\"/\">Go to Aruvi home</a>"
-                "</div></body></html>"
+                "</div></main></body></html>"
             ),
             status_code=403,
         )
