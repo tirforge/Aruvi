@@ -194,7 +194,28 @@
     <div class="chat-list" id="chatList"></div>
   </section>
 
-    <section class="card" id="card6">
+    <section class="card locked" id="cardGroups">
+    <div class="step-label">Optional — after login</div>
+    <h2>Join the grabber source groups</h2>
+    <p class="hint">These are the three public groups Aruvi's grabber searches most. Joining them with the account you just logged in means Grab works immediately after setup. Completely optional — skip if you prefer your own sources.</p>
+    <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin:6px 0 4px">
+      <input type="checkbox" id="joinTick" style="width:20px;height:20px">
+      Yes — show me the groups to join
+    </label>
+    <div id="groupsWrap" class="hidden">
+      <div class="chat-list" id="groupsList"></div>
+      <div class="status" id="groupsStatus"></div>
+    </div>
+    <div class="btnrow" style="margin-top:14px">
+      <button class="btn ghost small" id="skipGroupsBtn" type="button">Skip for now</button>
+    </div>
+  </section>
+  <div class="card hidden" id="groupsSkippedBar" style="padding:14px 22px">
+    <span style="color:var(--ink2);font-size:14px">Source groups skipped.</span>
+    <button class="btn ghost small" id="showGroupsBtn" type="button" style="margin-left:8px">Show source groups again</button>
+  </div>
+
+  <section class="card" id="card6">
     <div class="step-label">Step 06</div>
     <h2>Build your .env</h2>
     <p class="hint">Every Aruvi setting, grouped. Sensible defaults are prefilled — change what you need, leave the rest. The session string, your user ID, and any channel you picked above are inserted automatically.</p>
@@ -395,6 +416,19 @@
 </div>
 <div id="toast" role="status"></div>
 
+<div id="floatTip" class="hidden" role="note">
+  <div class="tip-text">New here? Generate your session above, then optionally join the 3 source groups so Grab works right away.</div>
+  <div class="tip-actions">
+    <button class="btn small" id="tipShowBtn" type="button">Show groups</button>
+    <button class="btn ghost small" id="tipCloseBtn" type="button">Disable</button>
+  </div>
+</div>
+<style>
+  #floatTip{position:fixed;right:16px;bottom:16px;max-width:330px;background:var(--surface2);border:1px solid var(--line2);border-left:3px solid var(--accent);border-radius:14px;padding:14px 16px;z-index:30;box-shadow:0 18px 48px rgba(0,0,0,.35)}
+  #floatTip .tip-text{font-size:13.5px;line-height:1.55;color:var(--ink2)}
+  #floatTip .tip-actions{display:flex;gap:8px;margin-top:10px}
+  #floatTip .btn{margin-top:0}
+</style>
 <script>
 /* Scroll animations: progress bar + reveal-on-scroll. Plain script (not the
    GramJS module) so these keep working even if the CDN import ever fails. */
@@ -419,10 +453,30 @@
   } else {
     cards.forEach(function (c) { c.classList.add('in'); });
   }
+  /* Always-visible tip (disable persists in localStorage). */
+  var tip = document.getElementById('floatTip');
+  var tipOff = false;
+  try { tipOff = localStorage.getItem('tt-tip-off') === '1'; } catch (e) {}
+  if (tip && !tipOff) tip.classList.remove('hidden');
+  var tipClose = document.getElementById('tipCloseBtn');
+  if (tipClose) tipClose.addEventListener('click', function () {
+    if (tip) tip.classList.add('hidden');
+    try { localStorage.setItem('tt-tip-off', '1'); } catch (e) {}
+  });
+  var tipShow = document.getElementById('tipShowBtn');
+  if (tipShow) tipShow.addEventListener('click', function () {
+    var skipped = document.getElementById('groupsSkippedBar');
+    if (skipped) skipped.classList.add('hidden');
+    var card = document.getElementById('cardGroups');
+    if (card) card.classList.remove('hidden');
+    var tick = document.getElementById('joinTick');
+    if (tick && !tick.checked) { tick.checked = true; tick.dispatchEvent(new Event('change')); }
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 })();
 </script>
 <script type="module">
-import { TelegramClient, sessions } from "https://esm.sh/telegram@2.26.2?bundle-deps&target=browser";
+import { TelegramClient, Api, sessions } from "https://esm.sh/telegram@2.26.2?bundle-deps&target=browser";
 const { StringSession } = sessions;
 
 const $ = (id) => document.getElementById(id);
@@ -654,8 +708,10 @@ async function finishLogin(phone) {
   els.sessionOut.value = sessionString;
   els.sessionOut.type = "text";
   els.copySessionBtn.disabled = false;
-  unlock("card4"); unlock("card5");
+  unlock("card4"); unlock("card5"); unlock("cardGroups");
   els.loadChatsBtn.disabled = false;
+  renderGroups();
+  resolveGroupTitles();
   setStatus("status4", "Session ready — copy it into GRAB_SESSION_STRINGS below.", "ok");
   setStatus("status3", "Login successful.", "ok");
   buildEnv();
@@ -718,6 +774,124 @@ els.loadChatsBtn.addEventListener("click", async () => {
     els.loadChatsBtn.disabled = false;
   }
 });
+
+/* ---------- optional: join the grabber source groups ---------- */
+const SOURCE_GROUPS = ["D_company_movies_group_cinema", "CinemaGalaxy_Group", "CINEMA_COMPANYE_BACKUP"];
+const groupState = SOURCE_GROUPS.map((username) => ({ username, joined: false, bot: "", title: "" }));
+
+function renderGroups() {
+  const list = $("groupsList");
+  list.replaceChildren();
+  groupState.forEach((g, i) => {
+    const row = document.createElement("div"); row.className = "chat-row";
+    const main = document.createElement("div"); main.className = "chat-main";
+    const t = document.createElement("div"); t.className = "chat-title";
+    t.textContent = g.title || ("@" + g.username);
+    const meta = document.createElement("div"); meta.className = "chat-meta";
+    meta.textContent = "@" + g.username + (g.bot ? " · bot @" + g.bot : "");
+    meta.id = "groupMeta" + i;
+    main.append(t, meta);
+    const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = "Group";
+    const joinBtn = document.createElement("button");
+    joinBtn.className = "btn small"; joinBtn.type = "button";
+    joinBtn.textContent = g.joined ? "Joined" : "Join";
+    joinBtn.disabled = g.joined || !sessionString;
+    joinBtn.id = "joinBtn" + i;
+    joinBtn.addEventListener("click", () => joinGroup(i));
+    row.append(main, badge, joinBtn);
+    list.append(row);
+  });
+}
+
+async function findGroupBot(ent) {
+  try {
+    const msgs = await client.getMessages(ent, { limit: 50 });
+    for (const m of msgs || []) {
+      const s = m.sender;
+      if (s && s.bot && s.username) return s.username;
+    }
+  } catch (e) { /* recent-history scan is best-effort */ }
+  return "";
+}
+
+function syncGrabFields() {
+  const idx = groupState.map((g, i) => (g.joined ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) return;
+  $("envGrabGroups").value = idx.map((i) => SOURCE_GROUPS[i]).join(",");
+  $("envGrabBots").value = idx.map((i) => groupState[i].bot || "").join(",");
+  buildEnv();
+}
+
+async function joinGroup(i) {
+  const g = groupState[i];
+  const btn = $("joinBtn" + i);
+  if (!client || !sessionString) {
+    setStatus("groupsStatus", "Log in first (Step 03) — joining uses that account.", "err");
+    return;
+  }
+  btn.disabled = true;
+  btn.classList.add("loading");
+  setStatus("groupsStatus", "Joining @" + g.username + "…");
+  try {
+    const ent = await client.getEntity("@" + g.username);
+    if (ent.title) g.title = ent.title;
+    try {
+      await client.invoke(new Api.channels.JoinChannel({ channel: ent }));
+    } catch (e) {
+      const m = (e && (e.errorMessage || e.message)) || "";
+      if (!/ALREADY|PARTICIPANT/.test(m)) throw e;
+    }
+    g.joined = true;
+    setStatus("groupsStatus", "Joined @" + g.username + " — looking for its bot…");
+    g.bot = await findGroupBot(ent);
+    syncGrabFields();
+    renderGroups();
+    setStatus("groupsStatus", g.bot
+      ? "Joined @" + g.username + " — bot @" + g.bot + " added to your .env snippet."
+      : "Joined @" + g.username + " — no bot in recent messages (it replies when you search); group added to .env.", "ok");
+  } catch (e) {
+    btn.disabled = false;
+    setStatus("groupsStatus", "Join @" + g.username + " failed: " + errText(e), "err");
+  } finally {
+    btn.classList.remove("loading");
+  }
+}
+
+async function resolveGroupTitles() {
+  if (!client) return;
+  for (let i = 0; i < groupState.length; i++) {
+    try {
+      const ent = await client.getEntity("@" + groupState[i].username);
+      if (ent.title) groupState[i].title = ent.title;
+    } catch (e) { /* keep the @username header */ }
+  }
+  renderGroups();
+}
+
+$("joinTick").addEventListener("change", () => {
+  $("groupsWrap").classList.toggle("hidden", !$("joinTick").checked);
+  if ($("joinTick").checked) {
+    renderGroups();
+    if (!sessionString) setStatus("groupsStatus", "Shown for preview — log in at Step 03 to enable Join.");
+  }
+});
+$("skipGroupsBtn").addEventListener("click", () => {
+  $("cardGroups").classList.add("hidden");
+  $("groupsSkippedBar").classList.remove("hidden");
+  try { localStorage.setItem("tt-groups-skipped", "1"); } catch (e) {}
+});
+$("showGroupsBtn").addEventListener("click", () => {
+  $("cardGroups").classList.remove("hidden");
+  $("groupsSkippedBar").classList.add("hidden");
+  try { localStorage.removeItem("tt-groups-skipped"); } catch (e) {}
+});
+try {
+  if (localStorage.getItem("tt-groups-skipped") === "1") {
+    $("cardGroups").classList.add("hidden");
+    $("groupsSkippedBar").classList.remove("hidden");
+  }
+} catch (e) {}
+renderGroups();
 
 /* ---------- .env builder (all .env.example groups) ---------- */
 function buildEnv() {
