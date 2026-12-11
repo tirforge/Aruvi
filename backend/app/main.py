@@ -412,7 +412,8 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
         any(tok in _ua for tok in ("mozilla/", "chrome/", "safari/", "firefox/", "edg/"))
         and "text/html" in _accept
     )
-    if _is_browser:
+    _is_postman = "postman" in _ua
+    if _is_browser or _is_postman:
         import glob as _glob
         import os as _os
 
