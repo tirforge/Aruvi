@@ -999,7 +999,10 @@ $("dlEnvBtn").addEventListener("click", () => {
   const blob = new Blob([els.envOut.value], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = ".env";
+  // NB: a literal ".env" filename becomes "env.txt" in Chrome (leading dot
+  // stripped + .txt appended for text/plain), so ship "aruvi.env" — rename
+  // to .env on the server if your tooling wants the dotfile.
+  a.download = "aruvi.env";
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
