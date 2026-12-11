@@ -37,6 +37,8 @@ class AdminUserResponse(UserResponse):
     file_count: int = 0
     folder_count: int = 0
     storage_bytes: int = 0
+    # Admin-only: PII the user shared with the bot, never in self responses.
+    phone_number: Optional[str] = None
 
 
 class AdminStats(BaseModel):

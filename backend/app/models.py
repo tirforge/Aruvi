@@ -35,6 +35,9 @@ class User(Base):
     username: Mapped[Optional[str]] = mapped_column(String(255))
     first_name: Mapped[Optional[str]] = mapped_column(String(255))
     last_name: Mapped[Optional[str]] = mapped_column(String(255))
+    # Only populated when the user voluntarily shares their own contact
+    # card with the bot; shown in the admin panel.
+    phone_number: Mapped[Optional[str]] = mapped_column(String(32))
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     auth_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     gdrive_token: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

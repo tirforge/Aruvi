@@ -618,6 +618,38 @@ async def drive_command(client, message: Message):
     )
 
 
+@tg_client.on_message(filters.contact & filters.private)
+@_log_exceptions
+async def contact_handler(client, message: Message):
+    """Store the sender's own shared phone number for the admin panel.
+
+    Telegram only exposes a phone number when the user deliberately shares
+    their contact card with the bot — it is never requested proactively,
+    and someone else's card is ignored."""
+    contact = getattr(message, "contact", None)
+    tg_user = getattr(message, "from_user", None)
+    if contact is None or tg_user is None:
+        return
+    if getattr(contact, "user_id", None) not in (None, tg_user.id):
+        return
+    phone = (getattr(contact, "phone_number", None) or "").strip()
+    if not phone:
+        return
+    await get_or_create_user(
+        tg_user.id, tg_user.username, tg_user.first_name, tg_user.last_name
+    )
+    async with async_session() as db:
+        result = await db.execute(select(User).where(User.telegram_id == tg_user.id))
+        db_user = result.scalar_one_or_none()
+        if db_user is not None and db_user.phone_number != phone:
+            db_user.phone_number = phone
+            await db.commit()
+    try:
+        await message.reply("Phone number saved. Thank you!")
+    except Exception:
+        pass
+
+
 @tg_client.on_message(filters.command("login") & filters.private)
 @_log_exceptions
 async def login_command(client, message: Message):

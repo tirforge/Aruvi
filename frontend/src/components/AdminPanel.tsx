@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useAppStore } from '../lib/store';
-import { Shield, Users, FileText, HardDrive, Trash2, ArrowLeft, Clock, Activity, UserCheck, UserX, Database } from 'lucide-react';
+import { Shield, Users, FileText, HardDrive, Trash2, ArrowLeft, Clock, Activity, UserCheck, UserX, Database, Phone } from 'lucide-react';
 import { useAdminStats, useAdminUsers, useToggleAdmin, useDeleteUser, formatFileSize, AdminUser } from '../lib/api';
 
 function formatDate(iso: string) {
@@ -9,7 +9,11 @@ function formatDate(iso: string) {
     const normalized = /(Z|[+-]\d{2}:\d{2})$/i.test(iso) ? iso : iso + 'Z';
     const d = new Date(normalized);
     if (Number.isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    // DD/MM/YYYY regardless of the viewer's locale (toLocaleDateString()
+    // defaults to en-US MM/DD/YYYY, which read backwards to the owner).
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `${dd}/${mm}/${d.getFullYear()} ` + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 function errorMessage(err: any, fallback: string) {
@@ -71,6 +75,11 @@ function UserRow({ user, onToggleAdmin, onDelete, togglePending, deletePending }
                         <span>@{user.username || 'no username'}</span>
                         <span className="text-dark-700">·</span>
                         <span>ID {user.telegram_id}</span>
+                        <span className="text-dark-700">·</span>
+                        <span className="inline-flex items-center gap-1">
+                            <Phone className="h-3 w-3" />
+                            {user.phone_number || 'no phone shared'}
+                        </span>
                         <span className="text-dark-700">·</span>
                         <span>{formatFileSize(user.storage_bytes)}</span>
                         <span className="text-dark-700">·</span>

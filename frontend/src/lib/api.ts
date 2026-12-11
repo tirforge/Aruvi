@@ -49,6 +49,7 @@ export interface AdminUser extends User {
 file_count: number;
 folder_count: number;
 storage_bytes: number;
+phone_number: string | null;
 }
 
 export interface AdminStats {
