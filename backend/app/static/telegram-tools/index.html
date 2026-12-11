@@ -55,6 +55,12 @@
   .lede b{color:var(--ink)}
   .warn{display:flex;gap:12px;background:var(--surface2);border:1px solid var(--line2);border-left:3px solid var(--danger);border-radius:12px;padding:14px 16px;margin-bottom:26px;font-size:13.5px;line-height:1.55;color:var(--ink2)}
   .warn b{color:var(--ink)}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:26px}
+  @media (max-width:640px){.tiles{grid-template-columns:1fr}}
+  .tile{background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .tile svg{color:var(--accent);margin-bottom:10px}
+  .tile h3{font-family:var(--serif);font-weight:400;font-size:17px;margin:0 0 6px}
+  .tile p{color:var(--ink2);font-size:13.5px;line-height:1.55;margin:0}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px}
   .card.locked{opacity:.55}
   .step-label{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--accent);text-transform:uppercase;margin-bottom:6px}
@@ -112,6 +118,24 @@
 
   <div class="warn">
     <div><b>A session string is a full login credential</b> — anyone who has it is logged in as you, no password needed. Only generate one for your own accounts, on a device you trust, and never paste it into random sites or share it.</div>
+  </div>
+
+  <div class="tiles">
+    <div class="tile">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.8v5.4c0 4.4-3 7.4-7 9-4-1.6-7-4.6-7-9V5.8z"/><path d="m9 11.5 2 2 4-4.5"/></svg>
+      <h3>Private by design</h3>
+      <p>Login happens directly between your browser and Telegram. No session, code or password ever touches a server.</p>
+    </div>
+    <div class="tile">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.8 15.2c2.3.2 4 1.6 4.7 4"/></svg>
+      <h3>Optional source groups</h3>
+      <p>Tick the box further down to reveal the three grabber groups and join from here — or skip and bring your own sources.</p>
+    </div>
+    <div class="tile">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>
+      <h3>Complete .env builder</h3>
+      <p>Every setting — streaming, cache, admission, JWT, subtitles, the lot — assembled into a copy-ready snippet.</p>
+    </div>
   </div>
 
   <section class="card" id="card1">
@@ -198,6 +222,9 @@
     <div class="step-label">Optional — after login</div>
     <h2>Join the grabber source groups</h2>
     <p class="hint">These are the three public groups Aruvi's grabber searches most. Joining them with the account you just logged in means Grab works immediately after setup. Completely optional — skip if you prefer your own sources.</p>
+    <div class="warn" style="margin:0 0 16px">
+      <div><b>Disclaimer:</b> the groups above are third-party communities — not Aruvi's. We are not responsible for their content or for anything done in them, and we don't encourage mentioning Aruvi or this tool inside those groups. Join at your own discretion, and only access content you have the right to use.</div>
+    </div>
     <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin:6px 0 4px">
       <input type="checkbox" id="joinTick" style="width:20px;height:20px">
       Yes — show me the groups to join
@@ -411,24 +438,13 @@
 
   <footer>
     Aruvi Telegram Tools · runs 100% in your browser · GramJS MTProto client (MIT)<br>
-    session strings are credentials — treat them like passwords
+    session strings are credentials — treat them like passwords<br>
+    not responsible for third-party channel content — see DMCA.md in the repo
   </footer>
 </div>
 <div id="toast" role="status"></div>
 
-<div id="floatTip" class="hidden" role="note">
-  <div class="tip-text">New here? Generate your session above, then optionally join the 3 source groups so Grab works right away.</div>
-  <div class="tip-actions">
-    <button class="btn small" id="tipShowBtn" type="button">Show groups</button>
-    <button class="btn ghost small" id="tipCloseBtn" type="button">Disable</button>
-  </div>
-</div>
-<style>
-  #floatTip{position:fixed;right:16px;bottom:16px;max-width:330px;background:var(--surface2);border:1px solid var(--line2);border-left:3px solid var(--accent);border-radius:14px;padding:14px 16px;z-index:30;box-shadow:0 18px 48px rgba(0,0,0,.35)}
-  #floatTip .tip-text{font-size:13.5px;line-height:1.55;color:var(--ink2)}
-  #floatTip .tip-actions{display:flex;gap:8px;margin-top:10px}
-  #floatTip .btn{margin-top:0}
-</style>
+<!-- guidance lives in the tile row at the top — no popups on this page -->
 <script>
 /* Scroll animations: progress bar + reveal-on-scroll. Plain script (not the
    GramJS module) so these keep working even if the CDN import ever fails. */
@@ -453,26 +469,7 @@
   } else {
     cards.forEach(function (c) { c.classList.add('in'); });
   }
-  /* Always-visible tip (disable persists in localStorage). */
-  var tip = document.getElementById('floatTip');
-  var tipOff = false;
-  try { tipOff = localStorage.getItem('tt-tip-off') === '1'; } catch (e) {}
-  if (tip && !tipOff) tip.classList.remove('hidden');
-  var tipClose = document.getElementById('tipCloseBtn');
-  if (tipClose) tipClose.addEventListener('click', function () {
-    if (tip) tip.classList.add('hidden');
-    try { localStorage.setItem('tt-tip-off', '1'); } catch (e) {}
-  });
-  var tipShow = document.getElementById('tipShowBtn');
-  if (tipShow) tipShow.addEventListener('click', function () {
-    var skipped = document.getElementById('groupsSkippedBar');
-    if (skipped) skipped.classList.add('hidden');
-    var card = document.getElementById('cardGroups');
-    if (card) card.classList.remove('hidden');
-    var tick = document.getElementById('joinTick');
-    if (tick && !tick.checked) { tick.checked = true; tick.dispatchEvent(new Event('change')); }
-    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+  /* Guidance lives in the tile row at the top of the page — no popups. */
 })();
 </script>
 <script type="module">

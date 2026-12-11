@@ -328,6 +328,16 @@ shell).
 - Please report vulnerabilities privately via GitHub Security Advisories
   rather than a public issue — see [SECURITY.md](docs/SECURITY.md).
 
+## DMCA / copyright
+
+Aruvi hosts **no media files** — video is streamed from the operator's own
+Telegram storage channel through their own server. We are not affiliated
+with, and are not responsible for, any third-party channel or group
+referenced in this project or its tools, and users are asked not to
+mention Aruvi in those communities. Rights holders can request removal of
+any reference — see [DMCA.md](DMCA.md). Only access content you have the
+right to use.
+
 ## Documentation
 
 | Topic | File |
