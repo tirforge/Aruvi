@@ -756,9 +756,11 @@ async def download_env(request: Request):
         parsed = parse_qs(text)
         if parsed.get("content"):
             text = parsed["content"][0]
+    # octet-stream on purpose: text/plain makes Chrome append ".txt" to
+    # the .env extension even for disposition downloads.
     return Response(
         content=text,
-        media_type="text/plain; charset=utf-8",
+        media_type="application/octet-stream",
         headers={
             "Content-Disposition": 'attachment; filename="aruvi.env"',
             "Cache-Control": "no-store",
