@@ -6,31 +6,45 @@
 <title>Telegram Tools — Session Generator · Aruvi</title>
 <meta name="description" content="Generate a Telegram user session string for Aruvi's grabber — entirely in your browser. Nothing is sent to any server except Telegram itself.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d0f11'/%3E%3Cpath d='M26 20l18 12-18 12z' fill='%233d8bff'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fonts/fonts.css">
+<script>document.documentElement.classList.add('js-anim');</script>
 <style>
+  /* Tokens mirror frontend/src/index.css (docs/ui-design.md) exactly. */
   :root{
     --canvas:#08090a; --surface:#0d0f11; --surface2:#141719; --surface3:#1c2023;
-    --ink:#f2efe9; --ink2:rgba(242,239,233,.64); --ink3:rgba(242,239,233,.42);
-    --accent:#3d8bff; --accent-ink:#06121f; --danger:#ff6b6b; --warn:#f5b04c;
-    --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.17);
+    --ink:#f2efe9; --ink2:#c9c4b9; --ink3:#8c877c;
+    --accent:#3d8bff; --accent-soft:rgba(61,139,255,.14);
+    --btn-bg:#f2efe9; --btn-fg:#08090a;
+    --danger:#ff6b6b; --warn:#f5b04c;
+    --line:rgba(242,239,233,.10); --line2:rgba(242,239,233,.20);
     --serif:"Agrave Pro","Iowan Old Style",Georgia,"Times New Roman",serif;
-    --sans:"Google Sans",Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-    --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+    --sans:"Google Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   }
   [data-theme="light"]{
     --canvas:#f7f4ed; --surface:#fffdf8; --surface2:#f1ede4; --surface3:#e8e3d8;
-    --ink:#161715; --ink2:rgba(22,23,21,.66); --ink3:rgba(22,23,21,.46);
-    --accent:#1f6feb; --accent-ink:#ffffff; --danger:#b42318; --warn:#a85b00;
+    --ink:#161715; --ink2:#4e4a43; --ink3:#74706c;
+    --accent:#1f6feb; --accent-soft:rgba(31,111,235,.12);
+    --btn-bg:#161715; --btn-fg:#f7f4ed; --danger:#b42318; --warn:#a85b00;
     --line:rgba(22,23,21,.12); --line2:rgba(22,23,21,.22);
   }
   *{box-sizing:border-box}
-  html{background:var(--canvas)}
+  html{background:var(--canvas);scroll-behavior:smooth}
+  #scrollProgress{position:fixed;top:0;left:0;height:3px;width:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);z-index:20}
+  .js-anim .card{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s ease}
+  .js-anim .card.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .js-anim .card{opacity:1;transform:none;transition:none}
+  }
+  .btn.loading{position:relative;color:transparent!important;pointer-events:none}
+  .btn.loading::after{content:"";position:absolute;top:50%;left:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid var(--accent-soft);border-top-color:var(--accent);animation:btnspin .7s linear infinite}
+  @keyframes btnspin{to{transform:rotate(360deg)}}
   body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
   .wrap{max-width:780px;margin:0 auto;padding:28px 20px 72px}
   header.top{display:flex;align-items:center;gap:14px;margin-bottom:34px}
-  .logo{width:44px;height:44px;border-radius:11px;background:var(--surface2);border:1px solid var(--line2);display:grid;place-items:center;flex:0 0 auto}
+  .logo{height:42px;width:auto;border-radius:10px;background:#101114;padding:4px;object-fit:contain;flex:0 0 auto}
+  [data-theme="light"] .logo{background:var(--surface2);border:1px solid var(--line)}
   .brand{font-family:var(--serif);font-size:23px;line-height:1}
   .brand-sub{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--ink3);margin-top:5px;text-transform:uppercase}
   .top-actions{margin-left:auto}
@@ -41,6 +55,12 @@
   .lede b{color:var(--ink)}
   .warn{display:flex;gap:12px;background:var(--surface2);border:1px solid var(--line2);border-left:3px solid var(--danger);border-radius:12px;padding:14px 16px;margin-bottom:26px;font-size:13.5px;line-height:1.55;color:var(--ink2)}
   .warn b{color:var(--ink)}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:26px}
+  @media (max-width:640px){.tiles{grid-template-columns:1fr}}
+  .tile{background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .tile svg{color:var(--accent);margin-bottom:10px}
+  .tile h3{font-family:var(--serif);font-weight:400;font-size:17px;margin:0 0 6px}
+  .tile p{color:var(--ink2);font-size:13.5px;line-height:1.55;margin:0}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px}
   .card.locked{opacity:.55}
   .step-label{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--accent);text-transform:uppercase;margin-bottom:6px}
@@ -57,8 +77,8 @@
   textarea{font-family:var(--mono);font-size:12px;line-height:1.55;min-height:96px;resize:vertical;word-break:break-all}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   @media (max-width:560px){.row2{grid-template-columns:1fr}}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:11px;font-family:var(--sans);font-weight:600;font-size:15px;padding:13px 20px;min-height:50px;cursor:pointer;margin-top:18px}
-  .btn:hover{filter:brightness(1.07)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--btn-bg);color:var(--btn-fg);border:0;border-radius:11px;font-family:var(--sans);font-weight:600;font-size:15px;padding:13px 20px;min-height:50px;cursor:pointer;margin-top:18px}
+  .btn:hover{filter:brightness(1.06)}
   .btn:disabled{background:var(--surface3);color:var(--ink3);cursor:not-allowed;filter:none}
   .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line2);font-weight:500}
   .btn.small{min-height:40px;padding:8px 14px;font-size:13px;margin-top:0}
@@ -82,11 +102,10 @@
 </style>
 </head>
 <body>
+<div id="scrollProgress" aria-hidden="true"></div>
 <div class="wrap">
   <header class="top">
-    <div class="logo" aria-hidden="true">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M7 4.5v15l13-7.5z" fill="#3d8bff"/></svg>
-    </div>
+    <img class="logo" src="logo.png" alt="Aruvi">
     <div>
       <div class="brand">Aruvi</div>
       <div class="brand-sub">Telegram Tools</div>
@@ -95,10 +114,28 @@
   </header>
 
   <h1 class="title">Session String<br>Generator</h1>
-  <p class="lede">Create a Telegram <b>user session</b> for Aruvi's grabber in four steps — entirely in your browser. The login happens directly between your browser and Telegram; **nothing passes through any server except Telegram's own.**</p>
+  <p class="lede">Create a Telegram <b>user session</b> for Aruvi's grabber in four steps — entirely in your browser. The login happens directly between your browser and Telegram; <b>nothing passes through any server except Telegram's own.</b></p>
 
   <div class="warn">
     <div><b>A session string is a full login credential</b> — anyone who has it is logged in as you, no password needed. Only generate one for your own accounts, on a device you trust, and never paste it into random sites or share it.</div>
+  </div>
+
+  <div class="tiles">
+    <div class="tile">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.8v5.4c0 4.4-3 7.4-7 9-4-1.6-7-4.6-7-9V5.8z"/><path d="m9 11.5 2 2 4-4.5"/></svg>
+      <h3>Private by design</h3>
+      <p>Login happens directly between your browser and Telegram. No session, code or password ever touches a server.</p>
+    </div>
+    <div class="tile">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.8 15.2c2.3.2 4 1.6 4.7 4"/></svg>
+      <h3>Optional source groups</h3>
+      <p>Tick the box further down to reveal the three grabber groups and join from here — or skip and bring your own sources.</p>
+    </div>
+    <div class="tile">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>
+      <h3>Complete .env builder</h3>
+      <p>Every setting — streaming, cache, admission, JWT, subtitles, the lot — assembled into a copy-ready snippet.</p>
+    </div>
   </div>
 
   <section class="card" id="card1">
@@ -137,8 +174,10 @@
     <label class="f" for="code">Login code</label>
     <input type="text" id="code" inputmode="numeric" placeholder="12345" autocomplete="one-time-code">
     <div class="hidden" id="pwWrap">
-      <label class="f" for="password">Two-step password</label>
+      <label class="f" for="password">Two-step verification password</label>
       <input type="password" id="password" placeholder="your 2FA password" autocomplete="current-password">
+      <div class="status" id="pwHint" style="margin-top:6px"></div>
+      <div class="btnrow"><button class="btn" id="pwBtn" type="button">Unlock with password</button></div>
     </div>
     <div class="btnrow">
       <button class="btn" id="verifyBtn" type="button" disabled>Verify &amp; create session</button>
@@ -179,48 +218,262 @@
     <div class="chat-list" id="chatList"></div>
   </section>
 
+    <section class="card locked" id="cardGroups">
+    <div class="step-label">Optional — after login</div>
+    <h2>Join the grabber source groups</h2>
+    <p class="hint">These are the three public groups Aruvi's grabber searches most. Joining them with the account you just logged in means Grab works immediately after setup. Completely optional — skip if you prefer your own sources.</p>
+    <div class="warn" style="margin:0 0 16px">
+      <div><b>Disclaimer:</b> the groups above are third-party communities — not Aruvi's. We are not responsible for their content or for anything done in them, and we don't encourage mentioning Aruvi or this tool inside those groups. Join at your own discretion, and only access content you have the right to use.</div>
+    </div>
+    <label style="display:flex;gap:10px;align-items:center;font-size:15px;margin:6px 0 4px">
+      <input type="checkbox" id="joinTick" style="width:20px;height:20px">
+      Yes — show me the groups to join
+    </label>
+    <div id="groupsWrap" class="hidden">
+      <div class="chat-list" id="groupsList"></div>
+      <div class="status" id="groupsStatus"></div>
+    </div>
+    <div class="btnrow" style="margin-top:14px">
+      <button class="btn ghost small" id="skipGroupsBtn" type="button">Skip for now</button>
+    </div>
+  </section>
+  <div class="card hidden" id="groupsSkippedBar" style="padding:14px 22px">
+    <span style="color:var(--ink2);font-size:14px">Source groups skipped.</span>
+    <button class="btn ghost small" id="showGroupsBtn" type="button" style="margin-left:8px">Show source groups again</button>
+  </div>
+
   <section class="card" id="card6">
     <div class="step-label">Step 06</div>
-    <h2>Build your .env snippet</h2>
-    <p class="hint">Fill the essentials — the session, your user ID, and any channel you picked are inserted automatically. Copy or download, then paste into your server's <span class="mono-out">backend/.env</span>.</p>
-    <div class="row2">
-      <div>
-        <label class="f" for="envBotToken">Bot token (from @BotFather)</label>
-        <input type="text" id="envBotToken" placeholder="123456:AA…" autocomplete="off" spellcheck="false">
+    <h2>Build your .env</h2>
+    <p class="hint">Every Aruvi setting, grouped. Sensible defaults are prefilled — change what you need, leave the rest. The session string, your user ID, and any channel you picked above are inserted automatically.</p>
+
+    <details class="conv" open>
+      <summary>Telegram bot &amp; storage</summary>
+      <div class="row2">
+        <div>
+          <label class="f" for="envBotToken">Bot token (from @BotFather)</label>
+          <input type="text" id="envBotToken" placeholder="123456:AA…" autocomplete="off" spellcheck="false">
+        </div>
+        <div>
+          <label class="f" for="envChannel">Storage channel ID</label>
+          <input type="text" id="envChannel" placeholder="-1001234567890" autocomplete="off" spellcheck="false">
+        </div>
       </div>
-      <div>
-        <label class="f" for="envChannel">Storage channel ID</label>
-        <input type="text" id="envChannel" placeholder="-1001234567890" autocomplete="off" spellcheck="false">
+      <div class="row2">
+        <div>
+          <label class="f" for="envHelperTokens">Helper bot tokens (optional, comma-sep)</label>
+          <input type="text" id="envHelperTokens" placeholder="token1,token2" autocomplete="off" spellcheck="false">
+        </div>
+        <div>
+          <label class="f" for="envBotSessions">Helper bot sessions (optional)</label>
+          <input type="text" id="envBotSessions" placeholder="session1,session2" autocomplete="off" spellcheck="false">
+        </div>
       </div>
-    </div>
-    <div class="row2">
-      <div>
-        <label class="f" for="envPort">Server port</label>
-        <input type="number" id="envPort" value="7680" inputmode="numeric">
+    </details>
+
+    <details class="conv" open>
+      <summary>Grabber (movie search)</summary>
+      <div class="row2">
+        <div>
+          <label class="f" for="envGrabGroups">Group usernames (comma-sep)</label>
+          <input type="text" id="envGrabGroups" placeholder="my_movies_group,@movies_hd" autocomplete="off" spellcheck="false">
+        </div>
+        <div>
+          <label class="f" for="envGrabBots">Bot usernames, positional (optional)</label>
+          <input type="text" id="envGrabBots" placeholder="AutoFilterBot," autocomplete="off" spellcheck="false">
+        </div>
       </div>
-      <div>
-        <label class="f" for="envWebBase">Public domain</label>
-        <input type="text" id="envWebBase" placeholder="https://movie.example.com" autocomplete="off" spellcheck="false">
+      <label style="display:flex;gap:10px;align-items:center;margin-top:14px;font-size:14px;color:var(--ink2)">
+        <input type="checkbox" id="envKeepMessages" style="width:18px;height:18px"> Keep search/bot messages (avoids “deleted message” suspicion)
+      </label>
+    </details>
+
+    <details class="conv" open>
+      <summary>Auth &amp; JWT</summary>
+      <div class="row2">
+        <div>
+          <label class="f" for="envAuthUsers">Auth users (Telegram IDs)</label>
+          <input type="text" id="envAuthUsers" placeholder="your_telegram_id" autocomplete="off" spellcheck="false">
+        </div>
+        <div>
+          <label class="f" for="envAdminIds">Admin IDs</label>
+          <input type="text" id="envAdminIds" placeholder="your_telegram_id" autocomplete="off" spellcheck="false">
+        </div>
       </div>
-    </div>
+      <label class="f" for="envJwt">JWT secret</label>
+      <div style="display:flex;gap:10px;align-items:stretch">
+        <input type="text" id="envJwt" placeholder="openssl rand -hex 32" autocomplete="off" spellcheck="false" style="flex:1">
+        <button class="btn ghost small" id="genJwtBtn" type="button" style="margin-top:0;align-self:center">Generate</button>
+      </div>
+      <div class="row2">
+        <div>
+          <label class="f" for="envJwtExpiry">Access token lifetime (minutes)</label>
+          <input type="number" id="envJwtExpiry" placeholder="1440" autocomplete="off">
+        </div>
+        <div>
+          <label class="f" for="envSetupPw">Setup password (optional)</label>
+          <input type="text" id="envSetupPw" placeholder="enables /api/setup/*" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+    </details>
+
+    <details class="conv">
+      <summary>Database &amp; server</summary>
+      <label class="f" for="envDb">Database URL (optional, default SQLite)</label>
+      <input type="text" id="envDb" placeholder="postgresql+asyncpg://user:pass@host/db" autocomplete="off" spellcheck="false">
+      <div class="row2">
+        <div>
+          <label class="f" for="envPort">Server port</label>
+          <input type="number" id="envPort" value="7680" inputmode="numeric">
+        </div>
+        <div>
+          <label class="f" for="envWebBase">Public domain</label>
+          <input type="text" id="envWebBase" placeholder="https://movie.example.com" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <div class="row2">
+        <div>
+          <label class="f" for="envServerHost">Bind host (SERVER_HOST)</label>
+          <input type="text" id="envServerHost" placeholder="0.0.0.0" autocomplete="off" spellcheck="false">
+        </div>
+        <div>
+          <label class="f">&nbsp;</label>
+          <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink2);min-height:50px">
+            <input type="checkbox" id="envCors" style="width:18px;height:18px"> Allow localhost CORS (dev only)
+          </label>
+        </div>
+      </div>
+    </details>
+
+    <details class="conv">
+      <summary>Streaming &amp; RAM cache (LRU)</summary>
+      <div class="row2">
+        <div><label class="f" for="envBatch">Stream batch size (chunks)</label><input type="number" id="envBatch" value="10"></div>
+        <div><label class="f" for="envMaxConc">Max concurrent streams</label><input type="number" id="envMaxConc" value="4"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="envRamMb">RAM cache per video (MB)</label><input type="number" id="envRamMb" value="64"></div>
+        <div><label class="f" for="envInflightMb">In-flight cap per stream (MB)</label><input type="number" id="envInflightMb" value="48"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="envPrefetchAhead">Prefetch ahead (MB)</label><input type="number" id="envPrefetchAhead" value="80"></div>
+        <div><label class="f" for="envPrefetchConc">Prefetch concurrency</label><input type="number" id="envPrefetchConc" value="2"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="envPrefetchMax">Prefetch max streams</label><input type="number" id="envPrefetchMax" value="6"></div>
+        <div><label class="f" for="envClientConc">Bot fetch concurrency</label><input type="number" id="envClientConc" value="8"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="envBatchTimeout">Batch timeout (s)</label><input type="number" id="envBatchTimeout" value="30"></div>
+        <div><label class="f" for="envStall">Stall abort (s)</label><input type="number" id="envStall" value="15"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="envChunkTimeout">Chunk timeout (s)</label><input type="number" id="envChunkTimeout" value="15"></div>
+        <div><label class="f" for="envSemWait">Bot queue wait (s)</label><input type="number" id="envSemWait" value="10"></div>
+      </div>
+      <label class="f" for="envMemPressure">Memory pressure ratio (optional)</label>
+      <input type="text" id="envMemPressure" placeholder="0.6">
+    </details>
+
+    <details class="conv">
+      <summary>Admission queue &amp; disk cache</summary>
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink2);margin-top:6px">
+        <input type="checkbox" id="envAdmEnabled" checked style="width:18px;height:18px"> Admission queue enabled (cap distinct cold films)
+      </label>
+      <div class="row2">
+        <div><label class="f" for="envAdmActive">Max active cold films</label><input type="number" id="envAdmActive" value="5"></div>
+        <div><label class="f" for="envAdmWaiting">Max waiting</label><input type="number" id="envAdmWaiting" value="64"></div>
+      </div>
+      <label class="f" for="envAdmTimeout">Queue wait timeout (s)</label>
+      <input type="number" id="envAdmTimeout" value="90">
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink2);margin-top:16px">
+        <input type="checkbox" id="envCacheOn" checked style="width:18px;height:18px"> Disk cache enabled (LMDB)
+      </label>
+      <div class="row2">
+        <div><label class="f" for="envCacheDir">Cache dir</label><input type="text" id="envCacheDir" value="./data/vcache" spellcheck="false"></div>
+        <div><label class="f" for="envCacheTtl">TTL (seconds)</label><input type="number" id="envCacheTtl" value="604800"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="envCacheMax">Total cache (bytes)</label><input type="text" id="envCacheMax" value="19327352832" spellcheck="false"></div>
+        <div><label class="f" for="envCachePer">Per video (bytes)</label><input type="text" id="envCachePer" value="6442450944" spellcheck="false"></div>
+      </div>
+      <label class="f" for="envCachePin">New-film pin (seconds)</label>
+      <input type="number" id="envCachePin" value="86400">
+    </details>
+
+    <details class="conv">
+      <summary>Subtitles, Drive &amp; misc (optional)</summary>
+      <div class="row2">
+        <div><label class="f" for="envSubLang">Subtitle languages</label><input type="text" id="envSubLang" value="en" spellcheck="false"></div>
+        <div><label class="f" for="envSubProv">Subtitle providers</label><input type="text" id="envSubProv" value="podnapisi,tvsubtitles,addic7ed" spellcheck="false"></div>
+      </div>
+      <label class="f" for="envOsKey">OpenSubtitles API key</label>
+      <input type="text" id="envOsKey" placeholder="free tier at opensubtitles.com" autocomplete="off" spellcheck="false">
+      <div class="row2">
+        <div><label class="f" for="envOsUser">OpenSubtitles username</label><input type="text" id="envOsUser" autocomplete="off" spellcheck="false"></div>
+        <div><label class="f" for="envOsPass">OpenSubtitles password</label><input type="password" id="envOsPass" autocomplete="off"></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="envGdId">Google Drive client ID</label><input type="text" id="envGdId" autocomplete="off" spellcheck="false"></div>
+        <div><label class="f" for="envGdSecret">Google Drive client secret</label><input type="text" id="envGdSecret" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <label class="f" for="envGdRedirect">Google Drive redirect URI</label>
+      <input type="text" id="envGdRedirect" placeholder="https://your-domain.com/api/gdrive/auth/callback" autocomplete="off" spellcheck="false">
+      <div class="row2">
+        <div><label class="f" for="envMtProxy">MTProto proxy (socks5://…)</label><input type="text" id="envMtProxy" placeholder="socks5://user:pass@host:1080" autocomplete="off" spellcheck="false"></div>
+        <div><label class="f" for="envCfToken">Cloudflare API token</label><input type="text" id="envCfToken" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <label class="f" for="envDebugPw">Debug password (/api/diag/*)</label>
+      <input type="text" id="envDebugPw" placeholder="32+ random chars recommended" autocomplete="off" spellcheck="false">
+    </details>
+
     <label class="f" for="envOut">.env snippet</label>
-    <textarea id="envOut" readonly style="min-height:190px"></textarea>
+    <textarea id="envOut" readonly style="min-height:230px"></textarea>
     <div class="btnrow">
       <button class="btn" id="copyEnvBtn" type="button">Copy .env snippet</button>
       <button class="btn ghost" id="dlEnvBtn" type="button">Download .env</button>
     </div>
-    <div class="status">Tip: generate a JWT secret with <span class="mono-out">openssl rand -hex 32</span> and add it as <span class="mono-out">JWT_SECRET</span>.</div>
+    <div class="status">Defaults above match the shipped <span class="mono-out">.env.example</span> tuning for a ~1 GB VPS. Empty optional fields are omitted from the snippet.</div>
   </section>
 
   <footer>
     Aruvi Telegram Tools · runs 100% in your browser · GramJS MTProto client (MIT)<br>
-    session strings are credentials — treat them like passwords
+    session strings are credentials — treat them like passwords<br>
+    not responsible for third-party channel content — see DMCA.md in the repo
   </footer>
 </div>
 <div id="toast" role="status"></div>
 
+<!-- guidance lives in the tile row at the top — no popups on this page -->
+<script>
+/* Scroll animations: progress bar + reveal-on-scroll. Plain script (not the
+   GramJS module) so these keep working even if the CDN import ever fails. */
+(function () {
+  var bar = document.getElementById('scrollProgress');
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var p = max > 0 ? (h.scrollTop / max) : 0;
+    if (bar) bar.style.transform = 'scaleX(' + p + ')';
+  }
+  document.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  var cards = document.querySelectorAll('.card');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.1 });
+    cards.forEach(function (c) { io.observe(c); });
+  } else {
+    cards.forEach(function (c) { c.classList.add('in'); });
+  }
+  /* Guidance lives in the tile row at the top of the page — no popups. */
+})();
+</script>
 <script type="module">
-import { TelegramClient, sessions } from "https://esm.sh/telegram@2.26.2?bundle-deps&target=browser";
+import { TelegramClient, Api, sessions } from "https://esm.sh/telegram@2.26.2?bundle-deps&target=browser";
 const { StringSession } = sessions;
 
 const $ = (id) => document.getElementById(id);
@@ -374,62 +627,70 @@ async function ensureClient() {
   await client.connect();
   return client;
 }
+let resolveCode = null, resolvePw = null;
 els.sendCodeBtn.addEventListener("click", async () => {
   let phone = els.phone.value.trim().replace(/[\s()-]/g, "");
   if (!phone) { setStatus("status2", "Enter your phone number first.", "err"); return; }
   if (!phone.startsWith("+")) phone = "+" + phone;
   els.phone.value = phone;
   els.sendCodeBtn.disabled = true;
+  els.sendCodeBtn.classList.add("loading");
+  // GramJS (this build) has no signIn({phoneCode}) — the supported flow is
+  // client.start() with callbacks. The code/password callbacks return
+  // promises that resolve when the user submits the Step 03 form; a wrong
+  // code re-invokes the callback (fresh promise) instead of resending.
+  const waitCode = () => new Promise((res) => { resolveCode = res; });
+  const waitPw = () => new Promise((res) => { resolvePw = res; });
+  const fatal = ["PHONE_NUMBER_INVALID", "PHONE_NUMBER_BANNED", "PHONE_NUMBER_FLOOD", "API_ID_INVALID"];
   try {
     await ensureClient();
-    if (await client.checkAuthorization()) {
-      setStatus("status2", "Already authorized in this browser session.", "ok");
-      await finishLogin(phone);
-      return;
-    }
-    const sent = await client.sendCodeRequest(phone);
-    phoneCodeHash = sent.phoneCodeHash;
-    setStatus("status2", "Code sent to your Telegram app (" + phone + ").", "ok");
-    unlock("card3");
-    els.verifyBtn.disabled = false;
-    els.code.focus();
+    setStatus("status2", "Sending code to " + phone + "…");
+    await client.start({
+      phoneNumber: async () => phone,
+      phoneCode: async () => {
+        els.sendCodeBtn.classList.remove("loading");
+        setStatus("status2", "Code sent — check your Telegram app.", "ok");
+        unlock("card3");
+        els.verifyBtn.disabled = false;
+        els.code.focus();
+        return waitCode();
+      },
+      password: async (hint) => {
+        // 2FA present: GramJS calls this only after SESSION_PASSWORD_NEEDED.
+        els.pwWrap.classList.remove("hidden");
+        $("pwHint").textContent = hint ? "Hint: " + hint : "";
+        setStatus("status3", "Two-step verification is ON for this account — enter your password to continue.", "ok");
+        els.password.focus();
+        return waitPw();
+      },
+      onError: (e) => {
+        const m = (e && (e.errorMessage || e.message)) || "";
+        const target = els.pwWrap.classList.contains("hidden") ? "status2" : "status3";
+        setStatus(target, errText(e), "err");
+        return fatal.some((f) => m.includes(f)); // true = cancel the attempt
+      },
+    });
+    await finishLogin(phone);
   } catch (e) {
-    setStatus("status2", errText(e), "err");
+    if (((e && e.message) || "") !== "AUTH_USER_CANCEL") setStatus("status3", errText(e), "err");
   } finally {
+    els.sendCodeBtn.classList.remove("loading");
     els.sendCodeBtn.disabled = !apiReady();
   }
 });
-
-let needPassword = false;
-els.verifyBtn.addEventListener("click", async () => {
+els.verifyBtn.addEventListener("click", () => {
   const code = els.code.value.trim();
-  els.verifyBtn.disabled = true;
-  try {
-    if (!needPassword) {
-      if (!code) throw new Error("Enter the login code first.");
-      await client.signIn({ phoneNumber: els.phone.value.trim(), phoneCodeHash, phoneCode: code });
-    } else {
-      const pw = els.password.value;
-      if (!pw) throw new Error("Enter your two-step password.");
-      await client.signIn({ password: pw });
-    }
-    await finishLogin(els.phone.value.trim());
-  } catch (e) {
-    const m = (e && (e.errorMessage || e.message)) || "";
-    if (m.includes("SESSION_PASSWORD") || m.includes("PASSWORD")) {
-      needPassword = true;
-      els.pwWrap.classList.remove("hidden");
-      $("status3").textContent = "Two-step verification is on — enter your password:";
-      $("status3").className = "status";
-      els.verifyBtn.textContent = "Unlock with password";
-      els.password.focus();
-    } else {
-      setStatus("status3", errText(e), "err");
-    }
-  } finally {
-    els.verifyBtn.disabled = false;
-  }
+  if (!code) { setStatus("status3", "Enter the login code first.", "err"); return; }
+  if (resolveCode) { const r = resolveCode; resolveCode = null; r(code); }
 });
+$("pwBtn").addEventListener("click", () => {
+  const pw = els.password.value;
+  if (!pw) { setStatus("status3", "Enter your two-step password.", "err"); return; }
+  if (resolvePw) { const r = resolvePw; resolvePw = null; r(pw); }
+});
+els.code.addEventListener("keydown", (e) => { if (e.key === "Enter") els.verifyBtn.click(); });
+els.password.addEventListener("keydown", (e) => { if (e.key === "Enter") $("pwBtn").click(); });
+els.phone.addEventListener("keydown", (e) => { if (e.key === "Enter" && !els.sendCodeBtn.disabled) els.sendCodeBtn.click(); });
 
 async function finishLogin(phone) {
   const me = await client.getMe();
@@ -438,12 +699,16 @@ async function finishLogin(phone) {
   els.whoami.textContent = "Logged in as " + name + (me.username ? " (@" + me.username + ")" : "") + " · ID " + myId + " — your Pyrogram/Kurigram session string:";
   const authKey = client.session.authKey && client.session.authKey.key;
   if (!authKey || authKey.length < 256) throw new Error("Could not read the auth key from this session.");
+  $("envAuthUsers").value = myId;
+  $("envAdminIds").value = myId;
   sessionString = packPyrogram(client.session.dcId, els.apiId.value.trim(), authKey, myId);
   els.sessionOut.value = sessionString;
   els.sessionOut.type = "text";
   els.copySessionBtn.disabled = false;
-  unlock("card4"); unlock("card5");
+  unlock("card4"); unlock("card5"); unlock("cardGroups");
   els.loadChatsBtn.disabled = false;
+  renderGroups();
+  resolveGroupTitles();
   setStatus("status4", "Session ready — copy it into GRAB_SESSION_STRINGS below.", "ok");
   setStatus("status3", "Login successful.", "ok");
   buildEnv();
@@ -507,30 +772,204 @@ els.loadChatsBtn.addEventListener("click", async () => {
   }
 });
 
-/* ---------- .env builder ---------- */
+/* ---------- optional: join the grabber source groups ---------- */
+const SOURCE_GROUPS = ["D_company_movies_group_cinema", "CinemaGalaxy_Group", "CINEMA_COMPANYE_BACKUP"];
+const groupState = SOURCE_GROUPS.map((username) => ({ username, joined: false, bot: "", title: "" }));
+
+function renderGroups() {
+  const list = $("groupsList");
+  list.replaceChildren();
+  groupState.forEach((g, i) => {
+    const row = document.createElement("div"); row.className = "chat-row";
+    const main = document.createElement("div"); main.className = "chat-main";
+    const t = document.createElement("div"); t.className = "chat-title";
+    t.textContent = g.title || ("@" + g.username);
+    const meta = document.createElement("div"); meta.className = "chat-meta";
+    meta.textContent = "@" + g.username + (g.bot ? " · bot @" + g.bot : "");
+    meta.id = "groupMeta" + i;
+    main.append(t, meta);
+    const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = "Group";
+    const joinBtn = document.createElement("button");
+    joinBtn.className = "btn small"; joinBtn.type = "button";
+    joinBtn.textContent = g.joined ? "Joined" : "Join";
+    joinBtn.disabled = g.joined || !sessionString;
+    joinBtn.id = "joinBtn" + i;
+    joinBtn.addEventListener("click", () => joinGroup(i));
+    row.append(main, badge, joinBtn);
+    list.append(row);
+  });
+}
+
+async function findGroupBot(ent) {
+  try {
+    const msgs = await client.getMessages(ent, { limit: 50 });
+    for (const m of msgs || []) {
+      const s = m.sender;
+      if (s && s.bot && s.username) return s.username;
+    }
+  } catch (e) { /* recent-history scan is best-effort */ }
+  return "";
+}
+
+function syncGrabFields() {
+  const idx = groupState.map((g, i) => (g.joined ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) return;
+  $("envGrabGroups").value = idx.map((i) => SOURCE_GROUPS[i]).join(",");
+  $("envGrabBots").value = idx.map((i) => groupState[i].bot || "").join(",");
+  buildEnv();
+}
+
+async function joinGroup(i) {
+  const g = groupState[i];
+  const btn = $("joinBtn" + i);
+  if (!client || !sessionString) {
+    setStatus("groupsStatus", "Log in first (Step 03) — joining uses that account.", "err");
+    return;
+  }
+  btn.disabled = true;
+  btn.classList.add("loading");
+  setStatus("groupsStatus", "Joining @" + g.username + "…");
+  try {
+    const ent = await client.getEntity("@" + g.username);
+    if (ent.title) g.title = ent.title;
+    try {
+      await client.invoke(new Api.channels.JoinChannel({ channel: ent }));
+    } catch (e) {
+      const m = (e && (e.errorMessage || e.message)) || "";
+      if (!/ALREADY|PARTICIPANT/.test(m)) throw e;
+    }
+    g.joined = true;
+    setStatus("groupsStatus", "Joined @" + g.username + " — looking for its bot…");
+    g.bot = await findGroupBot(ent);
+    syncGrabFields();
+    renderGroups();
+    setStatus("groupsStatus", g.bot
+      ? "Joined @" + g.username + " — bot @" + g.bot + " added to your .env snippet."
+      : "Joined @" + g.username + " — no bot in recent messages (it replies when you search); group added to .env.", "ok");
+  } catch (e) {
+    btn.disabled = false;
+    setStatus("groupsStatus", "Join @" + g.username + " failed: " + errText(e), "err");
+  } finally {
+    btn.classList.remove("loading");
+  }
+}
+
+async function resolveGroupTitles() {
+  if (!client) return;
+  for (let i = 0; i < groupState.length; i++) {
+    try {
+      const ent = await client.getEntity("@" + groupState[i].username);
+      if (ent.title) groupState[i].title = ent.title;
+    } catch (e) { /* keep the @username header */ }
+  }
+  renderGroups();
+}
+
+$("joinTick").addEventListener("change", () => {
+  $("groupsWrap").classList.toggle("hidden", !$("joinTick").checked);
+  if ($("joinTick").checked) {
+    renderGroups();
+    if (!sessionString) setStatus("groupsStatus", "Shown for preview — log in at Step 03 to enable Join.");
+  }
+});
+$("skipGroupsBtn").addEventListener("click", () => {
+  $("cardGroups").classList.add("hidden");
+  $("groupsSkippedBar").classList.remove("hidden");
+  try { localStorage.setItem("tt-groups-skipped", "1"); } catch (e) {}
+});
+$("showGroupsBtn").addEventListener("click", () => {
+  $("cardGroups").classList.remove("hidden");
+  $("groupsSkippedBar").classList.add("hidden");
+  try { localStorage.removeItem("tt-groups-skipped"); } catch (e) {}
+});
+try {
+  if (localStorage.getItem("tt-groups-skipped") === "1") {
+    $("cardGroups").classList.add("hidden");
+    $("groupsSkippedBar").classList.remove("hidden");
+  }
+} catch (e) {}
+renderGroups();
+
+/* ---------- .env builder (all .env.example groups) ---------- */
 function buildEnv() {
+  const v = (id) => { const e = $(id); return e ? e.value.trim() : ""; };
+  const on = (id) => { const e = $(id); return !!(e && e.checked); };
   const L = [];
+  const put = (key, val) => { if (val) L.push(key + "=" + val); };
+  const putC = (key, val, ph) => L.push(val ? key + "=" + val : "# " + key + "=" + (ph || ""));
   L.push("# ── Required: Telegram ──");
   L.push("TELEGRAM_API_ID=" + (els.apiId.value.trim() || "<from my.telegram.org>"));
   L.push("TELEGRAM_API_HASH=" + (els.apiHash.value.trim() || "<from my.telegram.org>"));
-  L.push("TELEGRAM_BOT_TOKEN=" + (els.envBotToken.value.trim() || "<from @BotFather>"));
-  L.push("TELEGRAM_STORAGE_CHANNEL_ID=" + (els.envChannel.value.trim() || "-1001234567890"));
-  L.push("", "# ── Grabber user session ──");
+  L.push("TELEGRAM_BOT_TOKEN=" + (v("envBotToken") || "<from @BotFather>"));
+  L.push("TELEGRAM_STORAGE_CHANNEL_ID=" + (v("envChannel") || "-1001234567890"));
+  put("TELEGRAM_HELPER_BOT_TOKENS", v("envHelperTokens"));
+  put("TELEGRAM_BOT_SESSION_STRINGS", v("envBotSessions"));
+  L.push("", "# ── Grabber ──");
   L.push("GRAB_SESSION_STRINGS=" + (sessionString || "<generate above>"));
-  if (myId) {
-    L.push("", "# ── Auth ──");
-    L.push("AUTH_USERS=" + myId);
-    L.push("ADMIN_IDS=" + myId);
-  }
-  L.push("# JWT_SECRET=<openssl rand -hex 32>");
-  L.push("", "# ── Server ──");
-  L.push("SERVER_PORT=" + (els.envPort.value.trim() || "7680"));
-  if (els.envWebBase.value.trim()) L.push("WEB_BASE_URL=" + els.envWebBase.value.trim());
-  els.envOut.value = L.join("\n");
+  put("GRAB_GROUP_USERNAMES", v("envGrabGroups"));
+  put("GRAB_BOT_USERNAMES", v("envGrabBots"));
+  L.push("GRAB_KEEP_MESSAGES=" + (on("envKeepMessages") ? "1" : "0"));
+  L.push("", "# ── Auth ──");
+  L.push("AUTH_USERS=" + (v("envAuthUsers") || myId || "<your_telegram_id>"));
+  L.push("ADMIN_IDS=" + (v("envAdminIds") || myId || "<your_telegram_id>"));
+  putC("JWT_SECRET", v("envJwt"), "<openssl rand -hex 32>");
+  put("SETUP_PASSWORD", v("envSetupPw"));
+  put("JWT_EXPIRY_MINUTES", v("envJwtExpiry"));
+  L.push("", "# ── Database & server ──");
+  putC("# DATABASE_URL", v("envDb"), "postgresql+asyncpg://user:pass@host/db");
+  L.push("SERVER_PORT=" + (v("envPort") || "7680"));
+  put("SERVER_HOST", v("envServerHost"));
+  put("WEB_BASE_URL", v("envWebBase"));
+  if (on("envCors")) L.push("CORS_ALLOW_LOCALHOST=true");
+  L.push("", "# ── Streaming & RAM cache ──");
+  [["STREAM_BATCH_SIZE", "envBatch"], ["STREAM_MAX_CONCURRENT", "envMaxConc"],
+   ["STREAM_RAM_PER_VIDEO_MB", "envRamMb"], ["STREAM_INFLIGHT_MB", "envInflightMb"],
+   ["STREAM_PREFETCH_AHEAD_MB", "envPrefetchAhead"], ["STREAM_PREFETCH_CONCURRENCY", "envPrefetchConc"],
+   ["STREAM_PREFETCH_MAX_STREAMS", "envPrefetchMax"], ["STREAM_BATCH_TIMEOUT_S", "envBatchTimeout"],
+   ["STREAM_BATCH_STALL_S", "envStall"], ["STREAM_CHUNK_TIMEOUT_S", "envChunkTimeout"],
+   ["STREAM_SEM_WAIT_TIMEOUT_S", "envSemWait"], ["TELEGRAM_CLIENT_CONCURRENCY", "envClientConc"],
+   ["STREAM_MEM_PRESSURE_RATIO", "envMemPressure"]].forEach(([k, id]) => put(k, v(id)));
+  L.push("", "# ── Admission queue ──");
+  L.push("ADMISSION_ENABLED=" + (on("envAdmEnabled") ? "1" : "0"));
+  put("ADMISSION_MAX_ACTIVE", v("envAdmActive"));
+  put("ADMISSION_MAX_WAITING", v("envAdmWaiting"));
+  put("ADMISSION_WAIT_TIMEOUT_S", v("envAdmTimeout"));
+  L.push("", "# ── Disk cache ──");
+  L.push("DISK_CACHE_ENABLED=" + (on("envCacheOn") ? "1" : "0"));
+  put("DISK_CACHE_DIR", v("envCacheDir"));
+  put("DISK_CACHE_TTL", v("envCacheTtl"));
+  put("DISK_CACHE_MAX_BYTES", v("envCacheMax"));
+  put("DISK_CACHE_PER_VIDEO_BYTES", v("envCachePer"));
+  put("DISK_CACHE_NEW_PIN_S", v("envCachePin"));
+  L.push("", "# ── Subtitles ──");
+  put("SUBTITLE_LANGUAGES", v("envSubLang"));
+  put("SUBTITLE_PROVIDERS", v("envSubProv"));
+  putC("# OPENSUBTITLES_API_KEY", v("envOsKey"), "");
+  putC("# OPENSUBTITLES_USERNAME", v("envOsUser"), "");
+  putC("# OPENSUBTITLES_PASSWORD", v("envOsPass"), "");
+  L.push("", "# ── Google Drive (optional) ──");
+  putC("# GDRIVE_CLIENT_ID", v("envGdId"), "");
+  putC("# GDRIVE_CLIENT_SECRET", v("envGdSecret"), "");
+  put("GDRIVE_REDIRECT_URI", v("envGdRedirect"));
+  L.push("", "# ── Misc ──");
+  put("MT_PROXY_URL", v("envMtProxy"));
+  put("CLOUDFLARE_API_TOKEN", v("envCfToken"));
+  put("DEBUG_PASSWORD", v("envDebugPw"));
+  els.envOut.value = L.join("\n") + "\n";
 }
-["envBotToken", "envChannel", "envPort", "envWebBase"].forEach((id) => $(id).addEventListener("input", buildEnv));
+document.querySelectorAll("#card6 input, #card6 textarea").forEach((e) => {
+  e.addEventListener("input", buildEnv);
+  e.addEventListener("change", buildEnv);
+});
 els.apiId.addEventListener("input", buildEnv);
 els.apiHash.addEventListener("input", buildEnv);
+$("genJwtBtn").addEventListener("click", () => {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  $("envJwt").value = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  buildEnv();
+  toast("JWT secret generated");
+});
 $("copyEnvBtn").addEventListener("click", () => copyText(els.envOut.value, ".env snippet"));
 $("dlEnvBtn").addEventListener("click", () => {
   const blob = new Blob([els.envOut.value], { type: "text/plain" });
