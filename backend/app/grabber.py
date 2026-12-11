@@ -829,6 +829,11 @@ def _label_file_check(label: str, file_name: str) -> tuple[bool, str]:
     """
     lt = _title_tokens(label)
     ft = _title_tokens(file_name)
+    if (file_name or "").strip().lower() in ("", "unknown"):
+        # No usable delivered name (e.g. a photo poster, which has no
+        # file_name): 'unknown' would tokenize as a title word and
+        # hard-fail every grab. No name info -> no hard mismatch.
+        ft = set()
     if lt and ft and not (lt & ft):
         return False, (
             f"Delivered file doesn't match the selected option "
@@ -1106,6 +1111,7 @@ async def _wait_for_file_auto_join(
             first_sent_id = sent.id
 
         file_msg = None
+        photo_candidate = None
         pending_approval = False
         re_start_after_join = True
         # Only accept media the BOT posts AFTER our /start — file-bot chats
@@ -1129,6 +1135,16 @@ async def _wait_for_file_auto_join(
                             and msg.from_user
                             and msg.from_user.id == chat_id
                         ):
+                            if msg.media == MessageMediaType.PHOTO:
+                                # Bots commonly post a poster photo BEFORE the
+                                # file. Remember it as a fallback (genuine image
+                                # grabs) but keep scanning this window for the
+                                # real video/document/audio that follows it —
+                                # accepting the poster here made every such grab
+                                # fail the label check ('unknown' file name).
+                                if photo_candidate is None:
+                                    photo_candidate = msg
+                                continue
                             file_msg = msg
                             break
                         # Older media (or echoed forwards) — keep scanning for
@@ -1201,6 +1217,11 @@ async def _wait_for_file_auto_join(
                 "File requires joining a channel that needs admin approval "
                 "(join request sent, pending). Approve it in Telegram, or pick another option."
             )
+
+        if photo_candidate is not None:
+            # A full window with only a photo: a genuine image delivery.
+            _log.info("grabber: accepting photo-only delivery msg %s", photo_candidate.id)
+            return photo_candidate
 
         if attempt < max_attempts - 1:
             await asyncio.sleep(2)
@@ -1959,7 +1980,15 @@ async def grab_selected(
             return None
 
         obj = file_msg.video or file_msg.document or file_msg.audio or file_msg.photo
-        file_name = getattr(obj, "file_name", "unknown")
+        # Photos have no file_name; fall back to the caption's first line so
+        # the label check and the library name have something real to work
+        # with instead of a literal 'unknown'.
+        _caption = (getattr(file_msg, "caption", None) or "").strip()
+        file_name = (
+            getattr(obj, "file_name", None)
+            or (_caption.splitlines()[0].strip() if _caption else "")
+            or "unknown"
+        )
         file_size = getattr(obj, "file_size", 0)
         mime_type = getattr(obj, "mime_type", None)
         if file_msg.photo:
