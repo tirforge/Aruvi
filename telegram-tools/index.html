@@ -473,9 +473,11 @@
   /* Guidance lives in the tile row at the top of the page — no popups. */
 })();
 </script>
-<script type="module">
-import { TelegramClient, Api, sessions } from "https://esm.sh/telegram@2.26.2?bundle-deps&target=browser";
-const { StringSession } = sessions;
+<script>
+/* Classic script on purpose: every handler below (env builder, download,
+   converter, groups) must register even if the GramJS CDN import fails.
+   GramJS is loaded lazily via dynamic import() inside ensureClient(). */
+let TelegramClient = null, Api = null, StringSession = null;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -531,7 +533,8 @@ function errText(e) {
 }
 
 /* ---------- theme ---------- */
-const savedTheme = localStorage.getItem("tt-theme");
+let savedTheme = null;
+try { savedTheme = localStorage.getItem("tt-theme"); } catch (e) {}
 if (savedTheme) document.documentElement.dataset.theme = savedTheme;
 function paintThemeBtn() {
   $("themeBtn").textContent = document.documentElement.dataset.theme === "light" ? "Dark" : "Light";
@@ -540,7 +543,7 @@ paintThemeBtn();
 $("themeBtn").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
   document.documentElement.dataset.theme = next;
-  localStorage.setItem("tt-theme", next);
+  try { localStorage.setItem("tt-theme", next); } catch (e) {}
   paintThemeBtn();
 });
 
@@ -639,6 +642,12 @@ async function ensureClient() {
   if (client) return client;
   clientCreds = key;
   setStatus("status2", "Connecting to Telegram…");
+  if (!TelegramClient) {
+    const Gram = await import("https://esm.sh/telegram@2.26.2?bundle-deps&target=browser");
+    TelegramClient = Gram.TelegramClient;
+    Api = Gram.Api;
+    StringSession = Gram.sessions.StringSession;
+  }
   client = new TelegramClient(new StringSession(""), parseInt(els.apiId.value.trim(), 10), els.apiHash.value.trim(), { connectionRetries: 5 });
   await client.connect();
   return client;
@@ -912,7 +921,7 @@ try {
     $("groupsSkippedBar").classList.remove("hidden");
   }
 } catch (e) {}
-renderGroups();
+try { renderGroups(); } catch (e) { console.warn("groups preview render failed", e); }
 
 /* ---------- .env builder (all .env.example groups) ---------- */
 function buildEnv() {
