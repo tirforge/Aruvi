@@ -16,7 +16,7 @@ except OSError:
     _libc = None
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from fastapi.staticfiles import StaticFiles
@@ -737,6 +737,33 @@ async def download_page():
     if os.path.exists("app/static/download.html"):
         return FileResponse("app/static/download.html", headers=NO_CACHE_HEADERS)
     return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+
+@app.post("/telegram-tools/download-env", include_in_schema=False)
+async def download_env(request: Request):
+    """Save the tools page's .env snippet with an exact filename.
+
+    Blob downloads get ".txt" appended by Chrome (MIME mismatch), so the
+    page POSTs the snippet text here and the attachment disposition
+    filename is honored verbatim. Also accepts the hidden form field
+    ``content`` used for the real (non-probe) download submission.
+    """
+    raw = (await request.body())[:1_000_000]
+    text = raw.decode("utf-8", "replace")
+    if "content=" in text[:32]:
+        from urllib.parse import parse_qs
+
+        parsed = parse_qs(text)
+        if parsed.get("content"):
+            text = parsed["content"][0]
+    return Response(
+        content=text,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="aruvi.env"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 # Servable static files, walked once at startup: {url path: abs file path}.
