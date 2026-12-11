@@ -8,13 +8,21 @@ RUN npm run build
 
 # Stage 2: Rust admission sidecar (tokio fair-semaphore FIFO queue)
 FROM rust:1-alpine AS edge-builder
-RUN apk add --no-cache musl-dev build-base >/dev/null 2>&1 \
-    && rustup target add x86_64-unknown-linux-musl >/dev/null 2>&1
+ARG TARGETARCH
+RUN apk add --no-cache musl-dev build-base >/dev/null 2>&1
 WORKDIR /src
 COPY admission-sidecar/Cargo.toml ./
 COPY admission-sidecar/src ./src
-RUN cargo build --release --target x86_64-unknown-linux-musl \
-    && cp target/x86_64-unknown-linux-musl/release/aruvi-admission /aruvi-admission
+# Static musl binary per-platform (amd64 -> x86_64, arm64 -> aarch64 triple);
+# hardcoding x86_64 here breaks the arm64 image in multi-arch builds.
+RUN case "$TARGETARCH" in \
+      amd64) TRIPLE=x86_64-unknown-linux-musl ;; \
+      arm64) TRIPLE=aarch64-unknown-linux-musl ;; \
+      *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && rustup target add "$TRIPLE" \
+    && cargo build --release --target "$TRIPLE" \
+    && cp "target/$TRIPLE/release/aruvi-admission" /aruvi-admission
 
 # Stage 3: Python backend + serve frontend
 FROM python:3.11-slim
