@@ -54,7 +54,7 @@ android {
             dimension = "edition"
             applicationIdSuffix = ".demo"
             buildConfigField("String", "DEFAULT_SERVER_URL", quoted(demoServerUrl))
-            resValue("string", "app_name", "Aruvi Demo")
+            resValue("string", "app_name", "Aruvi")
         }
         create("selfhost") {
             dimension = "edition"
@@ -65,7 +65,7 @@ android {
     defaultConfig {
         applicationId = "com.aruvi.tir"
         minSdk = 28
-        versionCode = 22
+        versionCode = 23
         versionName = "4.0.0"
     }
 

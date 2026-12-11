@@ -71,7 +71,7 @@ fun MobileHomeScreen(
     }
 
     PullToRefreshBox(
-        isRefreshing = uiState.isLoading,
+        isRefreshing = uiState.isRefreshing || uiState.isLoading,
         onRefresh = { viewModel.refresh() },
         modifier = Modifier
             .fillMaxSize()

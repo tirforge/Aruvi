@@ -33,6 +33,7 @@ data class MobileHomeUiState(
     val recentFiles: List<FileItem> = emptyList(),
     val serverUrl: String = "",
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val error: String? = null,
     val parentFolderId: Int? = null,
     val selectedFileIds: Set<Int> = emptySet(),
@@ -100,7 +101,7 @@ class MobileHomeViewModel @Inject constructor(
         }
     }
 
-    fun loadContent(folderId: Int? = null, folderName: String = "Home") {
+    fun loadContent(folderId: Int? = null, folderName: String = "Home", refreshing: Boolean = false) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             // Root payload from the last successful load, shown immediately on
@@ -109,6 +110,7 @@ class MobileHomeViewModel @Inject constructor(
 
             _uiState.value = _uiState.value.copy(
                 isLoading = folderId == null && cachedRoot == null,
+                isRefreshing = refreshing,
                 currentFolderId = folderId,
                 currentFolderName = folderName,
                 error = null
@@ -244,7 +246,27 @@ class MobileHomeViewModel @Inject constructor(
     }
 
     fun refresh() {
-        loadContent(_uiState.value.currentFolderId, _uiState.value.currentFolderName)
+        loadContent(_uiState.value.currentFolderId, _uiState.value.currentFolderName, refreshing = true)
+        // Guarantee the spinner clears: previously isRefreshing was bound to
+        // isLoading, which is false during a cached-root refresh (indicator
+        // froze at the top) and stayed true forever if any fetch threw
+        // instead of returning a Result failure. Completion handler fires
+        // on success, failure AND cancellation; the identity check stops a
+        // superseded job from clearing the newer load's flags.
+        val job = loadJob ?: return
+        job.invokeOnCompletion { cause ->
+            if (loadJob === job) {
+                val cleared = _uiState.value.copy(isLoading = false, isRefreshing = false)
+                _uiState.value =
+                    if (cause != null && cause !is kotlinx.coroutines.CancellationException &&
+                        cleared.folders.isEmpty() && cleared.files.isEmpty()
+                    ) {
+                        cleared.copy(error = cleared.error ?: "Failed to load content")
+                    } else {
+                        cleared
+                    }
+            }
+        }
     }
 
     suspend fun loadFolderTree(): List<FolderWithChildren> =
