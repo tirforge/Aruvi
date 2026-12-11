@@ -528,15 +528,38 @@ $("genJwtBtn").addEventListener("click", () => {
   toast("JWT secret generated");
 });
 $("copyEnvBtn").addEventListener("click", () => copyText(els.envOut.value, ".env snippet"));
-$("dlEnvBtn").addEventListener("click", () => {
-  // No MIME type on purpose: text/plain makes Chrome append .txt to the
-  // .env extension ("aruvi.env.txt"). Empty type keeps the exact name.
-  const blob = new Blob([els.envOut.value]);
+$("dlEnvBtn").addEventListener("click", async () => {
+  const text = els.envOut.value;
+  // Preferred: server attachment (exact filename "aruvi.env" — Chrome
+  // appends ".txt" to blob downloads whose extension doesn't match the
+  // MIME type). Probe first; static hosts without the endpoint fall back
+  // to the blob path below.
+  try {
+    const probe = await fetch("./download-env", { method: "POST", body: text });
+    if (probe.ok) {
+      const frame = document.createElement("iframe");
+      frame.name = "envdl-frame";
+      frame.style.display = "none";
+      document.body.appendChild(frame);
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = "./download-env";
+      form.target = "envdl-frame";
+      form.style.display = "none";
+      const ta = document.createElement("textarea");
+      ta.name = "content";
+      ta.value = text;
+      form.appendChild(ta);
+      document.body.appendChild(form);
+      form.submit();
+      setTimeout(() => { form.remove(); frame.remove(); }, 4000);
+      toast(".env downloaded");
+      return;
+    }
+  } catch (e) { /* fall through to blob download */ }
+  const blob = new Blob([text]);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  // NB: a literal ".env" filename becomes "env.txt" in Chrome (leading dot
-  // stripped + .txt appended for text/plain), so ship "aruvi.env" — rename
-  // to .env on the server if your tooling wants the dotfile.
   a.download = "aruvi.env";
   document.body.appendChild(a);
   a.click();
