@@ -1005,7 +1005,9 @@ $("genJwtBtn").addEventListener("click", () => {
 });
 $("copyEnvBtn").addEventListener("click", () => copyText(els.envOut.value, ".env snippet"));
 $("dlEnvBtn").addEventListener("click", () => {
-  const blob = new Blob([els.envOut.value], { type: "text/plain;charset=utf-8" });
+  // No MIME type on purpose: text/plain makes Chrome append .txt to the
+  // .env extension ("aruvi.env.txt"). Empty type keeps the exact name.
+  const blob = new Blob([els.envOut.value]);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   // NB: a literal ".env" filename becomes "env.txt" in Chrome (leading dot
