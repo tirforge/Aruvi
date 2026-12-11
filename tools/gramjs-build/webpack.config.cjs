@@ -44,5 +44,9 @@ module.exports = {
   ],
   mode: "production",
   devtool: false,
-  optimization: { minimize: true },
+  // GramJS's TL registry is built by dynamic enumeration of the Api
+  // namespace at runtime; tree-shaking/concatenation can drop classes
+  // that are only reachable that way (observed: User#1262928766 missing
+  // at sign-in). Keep every export of every bundled module.
+  optimization: { minimize: true, usedExports: false, concatenateModules: false },
 };
