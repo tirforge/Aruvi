@@ -413,7 +413,22 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
         and "text/html" in _accept
     )
     if _is_browser:
-        raise HTTPException(status_code=404, detail="Not Found")
+        from fastapi.responses import HTMLResponse
+
+        return HTMLResponse(
+            content=(
+                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "<title>404 Not Found</title>"
+                "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
+                "background:#0b0b0f;color:#e5e5e5;font-family:system-ui,sans-serif;text-align:center}"
+                "h1{font-size:64px;margin:0 0 8px}p{color:#9ca3af;margin:0 0 20px}"
+                "a{color:#f59e0b}</style></head><body><div>"
+                "<h1>404</h1><p>Not Found — the page you are looking for does not exist.</p>"
+                "<a href=\"/\">Go to Aruvi home</a></div></body></html>"
+            ),
+            status_code=404,
+        )
 
     from .greetings import generate_special_letter, scrollify_sacred
 
