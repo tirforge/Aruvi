@@ -136,9 +136,28 @@ On Windows just use `python run.py` — uvloop is excluded on Windows and
 ### Option C -- Get your IDs in the browser (beginners)
 
 No local install needed to collect credentials, channel IDs and session
-strings: open the repo in GitHub Codespaces and run
-`python scripts/setup_helper.py`, or use the
-[web helper](https://aaruvi.space/setup.html). See
+strings — open the **[Telegram Tools session generator](https://aruvi-telegram-tools.vercel.app/)**
+(mirror: `https://movie.aaruvi.space/telegram-tools/`) and follow the steps:
+
+1. **API credentials** — create an app at
+   [my.telegram.org/apps](https://my.telegram.org/apps) and paste its
+   `api_id` / `api_hash` into the page.
+2. **Phone → login code** — Telegram sends a code to your app; enter it
+   (plus your two-step password if you have one). The session is created
+   entirely in your browser — nothing passes through any server except
+   Telegram itself.
+3. **Channels & groups** — the page lists every chat your account can see
+   with its `-100…` ID; pick your storage channel in one tap.
+4. **`.env` snippet** — bot token + channel + generated session are
+   assembled into a ready-to-paste block (streaming, cache, admission,
+   subtitles and every other setting included).
+
+> ⚠️ A session string is a full login credential — anyone who has it is
+> logged in as you. Only generate one for your own accounts, on a device
+> you trust, and never share it.
+
+Prefer a terminal? Open the repo in GitHub Codespaces and run
+`python scripts/setup_helper.py`, or follow
 [docs/installation.md](docs/installation.md#4-option-c----get-your-ids-and-session-strings-without-installing-anything).
 
 ### Android app
