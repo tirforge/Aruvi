@@ -6,6 +6,8 @@ Handles commands, file uploads, and inline callbacks.
 import asyncio
 import functools
 import json
+import os
+import time
 from hashlib import sha256
 import secrets
 import string
@@ -19,7 +21,8 @@ from pyrogram.types import (
     InlineKeyboardButton,
     LinkPreviewOptions,
 )
-from sqlalchemy import select, func, update
+import httpx
+from sqlalchemy import select, func, update, text
 from sqlalchemy.exc import IntegrityError
 
 from .patch import ListenerCanceled
@@ -648,6 +651,141 @@ async def contact_handler(client, message: Message):
         await message.reply("Phone number saved. Thank you!")
     except Exception:
         pass
+
+
+async def _db_ping_ms() -> float:
+    t0 = time.monotonic()
+    async with async_session() as db:
+        await db.execute(text("SELECT 1"))
+    return (time.monotonic() - t0) * 1000
+
+
+async def _telegram_ping_ms() -> float:
+    """MTProto-level ping round-trip (falls back to get_me timing)."""
+    try:
+        from pyrogram.raw.functions import Ping as _RawPing
+
+        t0 = time.monotonic()
+        await tg_client.invoke(_RawPing(ping_id=int(time.time() * 1000) & 0x7FFFFFFF))
+        return (time.monotonic() - t0) * 1000
+    except Exception:
+        t0 = time.monotonic()
+        await tg_client.get_me()
+        return (time.monotonic() - t0) * 1000
+
+
+def _domain_base() -> str | None:
+    """Configured public domain, or None when unset/placeholder."""
+    base = (settings.web_base_url or "").strip().rstrip("/")
+    if base.startswith("http") and "REDACTED" not in base and "your-domain" not in base:
+        return base
+    return None
+
+
+async def _domain_ping() -> tuple[int, float]:
+    """(http status, ms) for GET {domain}/health."""
+    base = _domain_base()
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=10) as client:
+        resp = await client.get(f"{base}/health")
+    return resp.status_code, (time.monotonic() - t0) * 1000
+
+
+@tg_client.on_message(filters.command("ping") & filters.private)
+@_log_exceptions
+async def ping_command(client, message: Message):
+    """Latency check: database, Telegram DC, and own domain (if set)."""
+    tg_user = getattr(message, "from_user", None)
+    if tg_user is None:
+        return
+    await get_or_create_user(
+        tg_user.id, tg_user.username, tg_user.first_name, tg_user.last_name
+    )
+    lines = ["🏓 Pong!", ""]
+    try:
+        lines.append(f"🗄 Database: {await _db_ping_ms():.0f} ms")
+    except Exception as e:
+        lines.append(f"🗄 Database: failed ({type(e).__name__})")
+    try:
+        lines.append(f"📡 Telegram: {await _telegram_ping_ms():.0f} ms")
+    except Exception as e:
+        lines.append(f"📡 Telegram: failed ({type(e).__name__})")
+    base = _domain_base()
+    if base:
+        host = base.split("://", 1)[-1]
+        try:
+            code, ms = await _domain_ping()
+            lines.append(f"🌐 {host}: {ms:.0f} ms (HTTP {code})")
+        except Exception as e:
+            lines.append(f"🌐 {host}: failed ({type(e).__name__})")
+    else:
+        lines.append("🌐 Domain: not configured")
+    await message.reply("\n".join(lines))
+
+
+_speedtest_last: dict[int, float] = {}
+
+
+async def _download_mbps(nbytes: int) -> float:
+    got = 0
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=120) as client:
+        async with client.stream(
+            "GET", f"https://speed.cloudflare.com/__down?bytes={nbytes}"
+        ) as resp:
+            async for chunk in resp.aiter_bytes(65536):
+                got += len(chunk)
+    dt = time.monotonic() - t0
+    return got * 8 / dt / 1_000_000 if dt > 0 else 0.0
+
+
+async def _upload_mbps(nbytes: int) -> float:
+    payload = os.urandom(nbytes)
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=120) as client:
+        await client.post("https://speed.cloudflare.com/__up", content=payload)
+    dt = time.monotonic() - t0
+    return nbytes * 8 / dt / 1_000_000 if dt > 0 else 0.0
+
+
+@tg_client.on_message(filters.command("speedtest") & filters.private)
+@_log_exceptions
+async def speedtest_command(client, message: Message):
+    """Server bandwidth via Cloudflare's test endpoint (admins only,
+    30s per-user cooldown so it can't be spammed)."""
+    tg_user = getattr(message, "from_user", None)
+    if tg_user is None:
+        return
+    user = await get_or_create_user(
+        tg_user.id, tg_user.username, tg_user.first_name, tg_user.last_name
+    )
+    if not (user.is_admin or tg_user.id in settings.admin_ids):
+        await message.reply("Speed test is admin-only.")
+        return
+    now = time.monotonic()
+    remaining = 30 - (now - _speedtest_last.get(tg_user.id, 0.0))
+    if remaining > 0:
+        await message.reply(f"Please wait {int(remaining) + 1}s between speed tests.")
+        return
+    _speedtest_last[tg_user.id] = now
+    status = await message.reply("Running speed test… (10 MB down + 10 MB up)")
+    lines = ["📶 Speed test", ""]
+    try:
+        lines.append(f"⬇️ Download: {await _download_mbps(10_000_000):.1f} Mbps")
+    except Exception as e:
+        lines.append(f"⬇️ Download: failed ({type(e).__name__})")
+    try:
+        lines.append(f"⬆️ Upload: {await _upload_mbps(10_000_000):.1f} Mbps")
+    except Exception as e:
+        lines.append(f"⬆️ Upload: failed ({type(e).__name__})")
+    try:
+        lines.append(f"📡 Telegram ping: {await _telegram_ping_ms():.0f} ms")
+    except Exception:
+        pass
+    try:
+        await status.edit_text("\n".join(lines))
+    except Exception:
+        await message.reply("\n".join(lines))
 
 
 @tg_client.on_message(filters.command("login") & filters.private)
