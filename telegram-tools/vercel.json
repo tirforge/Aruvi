@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/download-env", "destination": "/api/download-env" }]
+}

@@ -167,6 +167,18 @@ async function ensureClient() {
   clientCreds = key;
   setStatus("status2", "Connecting to Telegram…");
   if (!TelegramClient) {
+    // GramJS (esbuild bundle) references Node's global Buffer at runtime;
+    // browsers don't have it ("Buffer is not defined" on Send code).
+    // Load the vendored buffer polyfill first and publish it globally.
+    if (!window.Buffer) {
+      const bufMod = await import("./buffer.esm.js");
+      window.Buffer = bufMod.Buffer;
+    }
+    window.process = window.process || {
+      env: {},
+      browser: true,
+      nextTick: (fn, ...args) => Promise.resolve().then(() => fn(...args)),
+    };
     const Gram = await import("./gramjs.bundle.mjs");
     TelegramClient = Gram.TelegramClient;
     Api = Gram.Api;
