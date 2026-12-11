@@ -109,20 +109,60 @@ class AdmissionClient:
             )
 
     async def acquire(self, key, timeout: float | None = None) -> AdmissionToken:
+        """Two-phase: /join registers a wait entry (queue position), then
+        /acquire long-polls the tokio semaphore carrying that waiter_id.
+        Fail-open at every step: any transport trouble yields a bypass
+        token rather than blocking playback."""
         key_str = str(key)
         if not self.enabled:
             return AdmissionToken(None, key_str)
         wait_s = self.wait_timeout_s if timeout is None else timeout
+        http = self._ensure_http()
+        # Phase 1: join (instant; shared films grant immediately here).
         try:
-            resp = await self._ensure_http().post(
-                "/acquire",
-                json={"key": key_str, "timeout_ms": int(wait_s * 1000)},
-                timeout=httpx.Timeout(wait_s + 10, connect=2.0),
+            join = await http.post(
+                "/join", json={"key": key_str}, timeout=httpx.Timeout(5.0, connect=2.0)
             )
         except (httpx.HTTPError, TimeoutError) as e:
             self._warn_unreachable(e)
             return AdmissionToken(None, key_str)
+        if join.status_code == 429:
+            body = join.json()
+            raise AdmissionFull(
+                waiting=int(body.get("waiting", 0)),
+                max_waiting=int(body.get("max_waiting", 0)),
+            )
+        if join.status_code != 200:
+            logger.warning("admission join unexpected status %s — failing open", join.status_code)
+            return AdmissionToken(None, key_str)
+        join_body = join.json()
+        if join_body.get("state") == "granted":
+            return AdmissionToken(
+                self, key_str,
+                ticket=join_body.get("ticket"), shared=True,
+                waited_s=float(join_body.get("waited_ms", 0)) / 1000.0,
+            )
+        waiter_id = join_body.get("waiter_id")
+        # Phase 2: the actual FIFO wait on the semaphore.
+        granted = False
+        try:
+            resp = await http.post(
+                "/acquire",
+                json={"key": key_str, "timeout_ms": int(wait_s * 1000), "waiter_id": waiter_id},
+                timeout=httpx.Timeout(wait_s + 10, connect=2.0),
+            )
+            granted = resp.status_code == 200
+        except (httpx.HTTPError, TimeoutError) as e:
+            self._warn_unreachable(e)
+            return AdmissionToken(None, key_str)
+        finally:
+            if not granted and waiter_id is not None:
+                try:
+                    await http.post("/leave", json={"waiter_id": waiter_id}, timeout=2.0)
+                except Exception:
+                    pass
         if resp.status_code == 200:
+            granted = True
             body = resp.json()
             return AdmissionToken(
                 self, key_str,
@@ -143,6 +183,24 @@ class AdmissionClient:
             )
         logger.warning("admission sidecar unexpected status %s — failing open", resp.status_code)
         return AdmissionToken(None, key_str)
+
+    async def position_for(self, key) -> dict:
+        """Queue position snapshot for ``key`` (display polling).
+
+        Returns {state: active|waiting|idle, position, waiting, ...};
+        state "unknown" when the sidecar is unreachable (fail-open: the
+        caller should just start playback)."""
+        if not self.enabled:
+            return {"enabled": False, "state": "unknown"}
+        try:
+            resp = await self._ensure_http().get(
+                "/position-by-key", params={"key": str(key)}, timeout=0.8
+            )
+            if resp.status_code == 200:
+                return {"enabled": True, **resp.json()}
+        except Exception:
+            pass
+        return {"enabled": True, "state": "unknown", "position": 0, "waiting": 0}
 
     def _schedule_release(self, ticket: int) -> None:
         try:

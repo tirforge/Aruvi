@@ -76,6 +76,10 @@ async def _periodic_housekeeping():
             _prune_msg_cache()
         except Exception as e:
             _log.warning("Housekeeping msg cache prune error: %s", e)
+        try:
+            _ensure_admission_sidecar()
+        except Exception as e:
+            _log.warning("Housekeeping admission watchdog error: %s", e)
 
 
 config = uvicorn.Config(
@@ -90,6 +94,10 @@ config = uvicorn.Config(
 server = uvs.Server(config)
 
 
+_ADMISSION_PROC = None
+_ADMISSION_BIN_MISSING = False
+
+
 def _start_admission_sidecar():
     """Spawn the Rust admission sidecar (tokio fair semaphore) if present.
 
@@ -99,6 +107,7 @@ def _start_admission_sidecar():
     import shutil
     import subprocess
 
+    global _ADMISSION_PROC, _ADMISSION_BIN_MISSING
     here = os.path.dirname(os.path.abspath(__file__))
     candidates = [
         os.environ.get("ADMISSION_SIDECAR_BIN", ""),
@@ -111,6 +120,7 @@ def _start_admission_sidecar():
         (c for c in candidates if c and os.path.isfile(c) and os.access(c, os.X_OK)), None
     )
     if not bin_path:
+        _ADMISSION_BIN_MISSING = True
         _log.info("admission sidecar binary not found — admission queue fail-open (ungated)")
         return None
     try:
@@ -118,6 +128,7 @@ def _start_admission_sidecar():
     except OSError as e:
         _log.warning("admission sidecar failed to start (%s) — failing open", e)
         return None
+    _ADMISSION_PROC = proc
     _log.info("admission sidecar started pid=%s bin=%s", proc.pid, bin_path)
 
     def _stop():
@@ -130,6 +141,22 @@ def _start_admission_sidecar():
 
     atexit.register(_stop)
     return proc
+
+
+def _ensure_admission_sidecar():
+    """Watchdog (called from housekeeping every 60s): respawn the sidecar
+    if it died. No-op when disabled or when no binary exists at all —
+    the client already fails open in those cases."""
+    if os.environ.get("ADMISSION_ENABLED", "1").strip().lower() in ("0", "false", "no", "off"):
+        return
+    if _ADMISSION_BIN_MISSING:
+        return
+    proc = _ADMISSION_PROC
+    if proc is not None and proc.poll() is None:
+        return
+    if proc is not None:
+        _log.warning("admission sidecar died (exit=%s) — respawning", proc.poll())
+    _start_admission_sidecar()
 
 
 async def run():

@@ -91,6 +91,7 @@ export default function PublicWatch() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [watching, setWatching] = useState(false);
+    const [queueWait, setQueueWait] = useState<{ position: number; waiting: number } | null>(null);
     const [posterFailed, setPosterFailed] = useState(false);
     const [hint, setHint] = useState<string | null>(null);
     const [copied, setCopied] = useState<'watch' | 'direct' | null>(null);
@@ -108,6 +109,7 @@ export default function PublicWatch() {
         setError(null);
         setPosterFailed(false);
         setWatching(false);
+        setQueueWait(null);
         setHint(null);
         setCopied(null);
         setLoading(true);
@@ -189,6 +191,29 @@ export default function PublicWatch() {
         [note],
     );
 
+    // Pre-flight queue check: when all cold slots are busy, hold the player
+    // behind a "you're #n in line" banner instead of a bare spinner. The
+    // stream request itself still gates server-side, so this is display
+    // only — any failure here just proceeds straight to playback.
+    const handleWatch = useCallback(async () => {
+        setError(null);
+        try {
+            const res = await fetch(
+                `${API_BASE}/api/stream/s/${encodeURIComponent(hash)}/queue-position`,
+                { headers: { Accept: 'application/json' } },
+            );
+            if (res.ok) {
+                const q = (await res.json()) as { state?: string; position?: number; waiting?: number };
+                if (q.state === 'waiting') {
+                    setQueueWait({ position: Number(q.position || 0), waiting: Number(q.waiting || 0) });
+                }
+            }
+        } catch {
+            // advisory only — proceed to playback regardless
+        }
+        setWatching(true);
+    }, [hash]);
+
     const openInApp = useCallback(() => {
         window.location.href = appUrl;
         if (hintTimer.current !== null) window.clearTimeout(hintTimer.current);
@@ -220,6 +245,7 @@ export default function PublicWatch() {
     // stays light, and the 11 MB player module is fetched on demand.
     useEffect(() => {
         if (!watching) return;
+        if (queueWait) return; // held behind the queue banner until a slot opens
         let cancelled = false;
         let saveTimer: number | null = null;
         let playerEl: (HTMLElement & { dispose?: () => void }) | null = null;
@@ -304,7 +330,40 @@ export default function PublicWatch() {
             if (playerEl) playerEl.remove();
             else holderRef.current?.replaceChildren();
         };
-    }, [watching, streamUrl, hash, info, theme]);
+    }, [watching, queueWait, streamUrl, hash, info, theme]);
+
+    // Poll queue position while held; release the player mount as soon as
+    // a slot is ours (state flips to idle/active) or polling fails.
+    useEffect(() => {
+        if (!watching || !queueWait) return;
+        let stop = false;
+        const tick = async () => {
+            try {
+                const res = await fetch(
+                    `${API_BASE}/api/stream/s/${encodeURIComponent(hash)}/queue-position`,
+                    { headers: { Accept: 'application/json' } },
+                );
+                if (!res.ok) throw new Error(String(res.status));
+                const q = (await res.json()) as { state?: string; position?: number; waiting?: number };
+                if (stop) return;
+                if (q.state === 'waiting') {
+                    const next = { position: Number(q.position || 0), waiting: Number(q.waiting || 0) };
+                    setQueueWait((prev) =>
+                        prev && prev.position === next.position && prev.waiting === next.waiting ? prev : next,
+                    );
+                } else {
+                    setQueueWait(null);
+                }
+            } catch {
+                if (!stop) setQueueWait(null);
+            }
+        };
+        const timer = window.setInterval(() => void tick(), 3000);
+        return () => {
+            stop = true;
+            window.clearInterval(timer);
+        };
+    }, [watching, queueWait, hash]);
 
     useEffect(() => {
         if (!watching) return;
@@ -345,6 +404,23 @@ export default function PublicWatch() {
                     <div className="flex items-center gap-2.5 border-b border-red-500/20 bg-red-500/[0.08] px-4 py-2.5 text-[13px] text-red-300">
                         <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
                         <span>{error}</span>
+                    </div>
+                )}
+                {queueWait && (
+                    <div className="flex items-center gap-2.5 border-b border-amber-500/20 bg-amber-500/[0.08] px-4 py-2.5 text-[13px] text-amber-200">
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                        <span className="flex-1">
+                            Server busy — you&apos;re #{queueWait.position || '?'} in line
+                            {queueWait.waiting > 0 ? ` (${queueWait.waiting} waiting)` : ''}. Playback starts
+                            automatically when a slot opens.
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setQueueWait(null)}
+                            className="shrink-0 rounded border border-amber-500/30 px-2 py-1 text-[12px] transition hover:bg-amber-500/10"
+                        >
+                            Start now anyway
+                        </button>
                     </div>
                 )}
                 <div ref={holderRef} className="min-h-0 flex-1 bg-black" />
@@ -449,7 +525,7 @@ export default function PublicWatch() {
                             <div className="mt-8 flex flex-col gap-2.5">
                                 <button
                                     type="button"
-                                    onClick={() => { setError(null); setWatching(true); }}
+                                    onClick={() => void handleWatch()}
                                     className="btn-primary h-12 w-full justify-between px-5 text-[14px] sm:h-11"
                                 >
                                     <span className="inline-flex items-center gap-2.5">

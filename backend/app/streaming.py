@@ -13,7 +13,7 @@ import logging
 from collections import deque
 
 from .telegram_errors import flood_wait_seconds, is_auth_bytes_invalid, is_stale_session
-from .admission import AdmissionFull, AdmissionTimeout, admission_client
+from .admission import AdmissionFull, AdmissionTimeout, AdmissionToken, admission_client
 from concurrent.futures import ThreadPoolExecutor
 from typing import AsyncGenerator
 from contextlib import aclosing, asynccontextmanager
@@ -3661,8 +3661,23 @@ async def stream_file(
     # *distinct* cold files; same-file ranges/viewers share the slot. The
     # router token and this one are the same key, so this joins shared.
     # Fail-open when the sidecar is down (client returns a bypass token).
+    # Disk-cached first chunk: pure local reads, no Telegram pressure —
+    # skip the cold-stream queue entirely (mirrors the router bypass).
+    _cached_bypass = False
     try:
-        admission_token = await admission_client.acquire(_admission_key(message))
+        _chat_id = getattr(getattr(message, "chat", None), "id", None)
+        _mid = getattr(message, "id", None)
+        if _chat_id is not None and _mid is not None:
+            _cached_bypass = await asyncio.to_thread(
+                _disk_cache.contains, _chat_id, _mid, from_bytes // CHUNK_SIZE
+            )
+    except Exception:
+        _cached_bypass = False
+    try:
+        if _cached_bypass:
+            admission_token = AdmissionToken(None, _admission_key(message))
+        else:
+            admission_token = await admission_client.acquire(_admission_key(message))
     except (AdmissionTimeout, AdmissionFull) as e:
         logger.warning("stream admission rejected key=%s: %s", _admission_key(message), e)
         raise asyncio.TimeoutError(str(e)) from e

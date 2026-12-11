@@ -25,6 +25,8 @@ async def test_acquire_ok_and_release_posts_ticket():
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append((request.url.path, json.loads(request.content or b"{}")))
+        if request.url.path == "/join":
+            return httpx.Response(200, json={"state": "waiting", "waiter_id": 11, "position": 2})
         if request.url.path == "/acquire":
             return httpx.Response(200, json={"ticket": 7, "shared": True, "waited_ms": 250})
         return httpx.Response(200, json={"released": True})
@@ -32,6 +34,8 @@ async def test_acquire_ok_and_release_posts_ticket():
     client = _client(handler)
     token = await client.acquire("msg:42")
     assert token.ticket == 7 and token.shared is True and token.waited_s == 0.25
+    assert calls[0][0] == "/join" and calls[1][0] == "/acquire"
+    assert calls[1][1].get("waiter_id") == 11
     token.release()
     token.release()  # idempotent
     await asyncio.sleep(0)  # let the scheduled release run
@@ -41,8 +45,24 @@ async def test_acquire_ok_and_release_posts_ticket():
 
 
 @pytest.mark.asyncio
+async def test_join_shared_grant_skips_acquire():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/join":
+            return httpx.Response(200, json={"state": "granted", "ticket": 3, "shared": True})
+        raise AssertionError(f"unexpected {request.url.path}")
+
+    client = _client(handler)
+    token = await client.acquire("msg:42")
+    assert token.ticket == 3 and token.shared is True
+
+
+@pytest.mark.asyncio
 async def test_timeout_maps_to_admission_timeout():
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/join":
+            return httpx.Response(200, json={"state": "waiting", "waiter_id": 5, "position": 4})
+        if request.url.path == "/leave":
+            return httpx.Response(200, json={"left": True})
         return httpx.Response(409, json={"error": "timeout", "waited_ms": 120000, "waiting": 3})
 
     client = _client(handler)
@@ -84,6 +104,18 @@ async def test_disabled_client_never_calls_sidecar():
     token = await client.acquire("msg:9")
     assert token.ticket is None
     assert (await client.snapshot()) == {"enabled": False, "sidecar": "disabled"}
+
+
+@pytest.mark.asyncio
+async def test_position_for_reads_by_key():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/position-by-key"
+        assert request.url.params.get("key") == "msg:42"
+        return httpx.Response(200, json={"state": "waiting", "position": 2, "waiting": 3})
+
+    client = _client(handler)
+    pos = await client.position_for("msg:42")
+    assert pos["state"] == "waiting" and pos["position"] == 2 and pos["waiting"] == 3
 
 
 @pytest.mark.asyncio

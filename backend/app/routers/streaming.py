@@ -34,13 +34,14 @@ from ..streaming import (
     prefetch_by_ids,
     warm_file_cache_background,
     _cache_manager,
+    _disk_cache,
     _forward_streams,
     _dc_disk_size,
     get_client_pool,
     _hedge_stats,
 )
 from ..config import get_settings
-from ..admission import AdmissionFull, AdmissionTimeout, admission_client
+from ..admission import AdmissionFull, AdmissionTimeout, AdmissionToken, admission_client
 from ..rate_limit import limiter
 from ..utils import bearer_token_matches, spawn_background
 
@@ -426,12 +427,29 @@ async def warm_file(
     return {"file_id": file_id, "warming": warming}
 
 
-async def _admission_gate(key: str):
+async def _chunk_cached(channel_message_id, from_bytes: int) -> bool:
+    """True when the first chunk of this range is already on disk — a pure
+    disk hit never touches Telegram, so it must not queue for a cold slot."""
+    try:
+        return await asyncio.to_thread(
+            _disk_cache.contains,
+            settings.telegram_storage_channel_id,
+            channel_message_id,
+            from_bytes // 1048576,
+        )
+    except Exception:
+        return False
+
+
+async def _admission_gate(key: str, bypass: bool = False):
     """Hold-wait for a distinct-file stream slot *before* any response
     headers are sent, so a full queue yields a clean retryable 503 (with
     Retry-After) instead of a stall mid-response. The caller owns the
     returned token and must release it when its streamer finishes.
-    Same-file requests join the active slot immediately (shared)."""
+    Same-file requests join the active slot immediately (shared), and
+    disk-cached first chunks bypass entirely (``bypass=True``)."""
+    if bypass:
+        return AdmissionToken(None, key)
     try:
         return await admission_client.acquire(key)
     except AdmissionTimeout as e:
@@ -456,6 +474,39 @@ async def _admission_gate(key: str):
             },
             headers={"Retry-After": "5"},
         ) from e
+
+
+@router.get("/{file_id}/queue-position")
+async def queue_position(
+    file_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User | None = Depends(get_current_user_opt),
+):
+    """Display polling for the admission queue: {state, position, waiting}.
+    ``state`` is active (streaming now), waiting (position = line place,
+    or would-be place if joining now), idle (a slot is free), or unknown
+    (sidecar unreachable — just start playback)."""
+    if not current_user:
+        current_user = await _user_from_download_token(request, file_id, db)
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    file = _file_row_get(current_user.id, file_id)
+    if file is None:
+        result = await db.execute(
+            select(File).where(File.id == file_id, File.user_id == current_user.id)
+        )
+        row = result.scalar_one_or_none()
+        if not row:
+            raise HTTPException(status_code=404, detail="File not found")
+        file = SimpleNamespace(
+            file_size=row.file_size,
+            mime_type=row.mime_type,
+            channel_message_id=row.channel_message_id,
+            file_name=row.file_name,
+        )
+        _file_row_put(current_user.id, file_id, file)
+    return await admission_client.position_for(f"msg:{file.channel_message_id}")
 
 
 @router.get("/{file_id}")
@@ -551,7 +602,10 @@ async def stream_file(
 
     # Admission gate before warming anything: queued viewers must not add
     # cold-fetch pressure while they wait their turn.
-    admission_token = await _admission_gate(f"msg:{file.channel_message_id}")
+    admission_token = await _admission_gate(
+        f"msg:{file.channel_message_id}",
+        bypass=await _chunk_cached(file.channel_message_id, from_bytes),
+    )
 
     # Pre-fetch first batch to reduce load time
     spawn_background(prefetch_first_batch_safe(tg_client, message, from_bytes))
@@ -848,6 +902,20 @@ def _detect_image_mime(data: bytes) -> str:
     return kind.mime
 
 
+@router.get("/s/{public_hash}/queue-position")
+async def public_queue_position(
+    public_hash: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Queue-position display for the public watch page (see the authed
+    ``/{file_id}/queue-position`` for the state semantics)."""
+    result = await db.execute(select(File).where(File.public_hash == public_hash))
+    file = result.scalar_one_or_none()
+    if not file:
+        raise HTTPException(status_code=404, detail="File not found or link revoked")
+    return await admission_client.position_for(f"msg:{file.channel_message_id}")
+
+
 @router.head("/s/{public_hash}")
 @limiter.limit("6000/minute")
 async def stream_public_file_head(
@@ -973,7 +1041,10 @@ async def stream_public_file(
 
     # Admission gate before warming anything: queued viewers must not add
     # cold-fetch pressure while they wait their turn.
-    admission_token = await _admission_gate(f"msg:{file.channel_message_id}")
+    admission_token = await _admission_gate(
+        f"msg:{file.channel_message_id}",
+        bypass=await _chunk_cached(file.channel_message_id, from_bytes),
+    )
 
     # Pre-fetch first batch to reduce load time
     spawn_background(prefetch_first_batch_safe(tg_client, message, from_bytes))
