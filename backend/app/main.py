@@ -811,6 +811,10 @@ async def serve_spa(request: Request, full_path: str):
     # the startup map, never from user input, so "..", absolute paths and
     # symlink escapes can't reach FileResponse.
     static_file_path = STATIC_ALLOWLIST.get(full_path or "")
+    if static_file_path is None and full_path in ("telegram-tools", "telegram-tools/"):
+        # Directory URL for the session-generator page: serve its index
+        # instead of falling through to the SPA shell.
+        static_file_path = STATIC_ALLOWLIST.get("telegram-tools/index.html")
 
     accept_encoding = request.headers.get("accept-encoding", "")
     static_file, gz_file, br_file = await asyncio.to_thread(
