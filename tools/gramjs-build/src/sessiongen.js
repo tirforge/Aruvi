@@ -1,0 +1,178 @@
+// Session generation + conversion + chat joining for the Telegram Tools
+// page. Login flow adapted from gabrielmaialva33/ssg (MIT, "SSG" class in
+// src/ssg.ts: plain-string phone number to client.start(), setDC with the
+// canonical DC address before session.save(), destroy on error).
+// Session-string conversion uses the vendored pageton/telegram-tools
+// engine in ./formats (gramjs/telethon/pyrogram codecs) — see NOTICE.md.
+// Chat join/list use the canonical GramJS calls
+// (channels.JoinChannel / messages.ImportChatInvite / getDialogs).
+import { TelegramClient } from "telegram";
+import { StringSession } from "telegram/sessions";
+import { Api } from "telegram/tl";
+import * as gramjsFmt from "./formats/gramjs";
+import * as telethonFmt from "./formats/telethon";
+import * as pyrogramFmt from "./formats/pyrogram";
+
+const DC_IP = {
+  1: "149.154.175.53",
+  2: "149.154.167.51",
+  3: "149.154.175.100",
+  4: "149.154.167.91",
+  5: "91.108.56.130",
+};
+
+function markedId(rawId, kind) {
+  const digits = String(rawId ?? "").replace(/^-100/, "").replace(/^-/, "");
+  if (!digits) return "";
+  if (kind === "channel") return "-100" + digits;
+  if (kind === "group") return "-" + digits;
+  return digits;
+}
+
+export class SessionGen {
+  constructor(apiId, apiHash, phone) {
+    this.phone = phone;
+    this.client = new TelegramClient(new StringSession(), Number(apiId), apiHash, {
+      connectionRetries: 5,
+      deviceModel: "Web Browser",
+      systemVersion: "1.0",
+    });
+    this._me = null;
+  }
+
+  // SSG.start(): phoneNumber as a plain string; code/password are deferred
+  // promises resolved by the page UI; error handler returns true to cancel.
+  async start(handlers) {
+    return this.client.start({
+      phoneNumber: this.phone,
+      phoneCode: handlers.code,
+      password: handlers.password,
+      onError: handlers.error,
+    });
+  }
+
+  async me() {
+    if (!this._me) this._me = await this.client.getMe();
+    return this._me;
+  }
+
+  // SSG.stringSession getter: point the session at the canonical DC
+  // address for its dcId before saving, so the exported string matches
+  // what Telethon/other clients expect.
+  gramjsSession() {
+    const s = this.client.session;
+    const ip = DC_IP[s.dcId];
+    if (ip) s.setDC(s.dcId, ip, s.port);
+    return s.save();
+  }
+
+  sessionData() {
+    return gramjsFmt.decode(this.gramjsSession());
+  }
+
+  telethonSession() {
+    return telethonFmt.encode(telethonFmt.fillDefaults(this.sessionData()));
+  }
+
+  pyrogramSession(apiId, userId) {
+    const data = { ...this.sessionData(), userId: Number(userId) || 0 };
+    return pyrogramFmt.encode(data, Number(apiId) || 0);
+  }
+
+  async listChats(limit = 300) {
+    const dialogs = await this.client.getDialogs({ limit });
+    const out = [];
+    for (const d of dialogs) {
+      const ent = d.entity || {};
+      const isChannel = !!d.isChannel || ent.className === "Channel";
+      const isGroup = !!d.isGroup || ent.className === "Chat";
+      const kind = isChannel ? "channel" : isGroup ? "group" : "user";
+      const id = markedId(d.id ?? ent.id ?? "", kind);
+      if (!id) continue;
+      out.push({
+        id,
+        kind,
+        title: d.title || ent.title || "Unnamed",
+        username: ent.username || d.username || "",
+      });
+    }
+    return out;
+  }
+
+  async joinGroup(target) {
+    const t = String(target || "").trim();
+    const inviteMatch =
+      t.match(/(?:^|\/)(?:\+|joinchat\/)([\w-]+)/) ||
+      (/^\+?[\w-]{8,}$/.test(t) ? [null, t.replace(/^\+/, "")] : null);
+    if (inviteMatch) {
+      const upd = await this.client.invoke(new Api.messages.ImportChatInvite({ hash: inviteMatch[1] }));
+      const chat = (upd && upd.chats && upd.chats[0]) || {};
+      const kind = chat.className === "Channel" ? "channel" : "group";
+      return { title: chat.title || "", username: chat.username || "", id: markedId(chat.id || "", kind) };
+    }
+    const username = t
+      .replace(/^@+/, "")
+      .replace(/^https?:\/\/(t\.me|telegram\.me)\//i, "")
+      .replace(/\/.*$/, "");
+    const ent = await this.client.getEntity("@" + username);
+    try {
+      await this.client.invoke(new Api.channels.JoinChannel({ channel: ent }));
+    } catch (e) {
+      const m = (e && e.errorMessage) || "";
+      if (!/ALREADY|PARTICIPANT/.test(m)) throw e;
+    }
+    const kind = ent.className === "Channel" ? "channel" : "group";
+    return { title: ent.title || "", username: ent.username || username, id: markedId(ent.id || "", kind) };
+  }
+
+  async findBotInChat(username) {
+    try {
+      const ent = await this.client.getEntity("@" + username);
+      const msgs = await this.client.getMessages(ent, { limit: 50 });
+      for (const m of msgs || []) {
+        const s = m.sender;
+        if (s && s.bot && s.username) return s.username;
+      }
+    } catch (e) { /* recent-history scan is best-effort */ }
+    return "";
+  }
+
+  async resolveTitle(username) {
+    try {
+      const ent = await this.client.getEntity("@" + username);
+      return ent.title || "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  async destroy() {
+    try { return await this.client.destroy(); } catch (e) { return undefined; }
+  }
+}
+
+// Convert an existing GramJS/Telethon/Pyrogram session string to the
+// Pyrogram format Aruvi's backend expects (271-byte Kurigram/Pyrogram
+// string session). Detection mirrors pageton/telegram-tools' converter:
+// "1"-prefixed strings are GramJS/Telethon, everything else is tried as
+// Pyrogram (decode validates the length).
+export function convertSessionString(input, opts = {}) {
+  const s = String(input || "").trim();
+  if (!s) throw new Error("Paste a session string first.");
+  if (!s.startsWith("1")) {
+    const data = pyrogramFmt.decode(s);
+    const apiId = opts.apiId != null ? Number(opts.apiId) : data.apiId;
+    return { str: pyrogramFmt.encode(data, apiId), fmt: "pyrogram", dcId: data.dcId };
+  }
+  // pageton's detector routes by decoded shape: a 351-char base64 body is
+  // Telethon (263-byte IPv4 payload, url-safe base64 — the gramjs decoder's
+  // plain atob would choke on '-'/'_'), everything else '1'-prefixed is
+  // GramJS.
+  const isTelethon = s.slice(1).length === 351;
+  const decoded = isTelethon ? telethonFmt.decode(s) : gramjsFmt.decode(s);
+  const data = telethonFmt.fillDefaults(decoded);
+  const withUser = { ...data, userId: opts.userId != null ? Number(opts.userId) : data.userId };
+  const apiId = opts.apiId != null ? Number(opts.apiId) : undefined;
+  const fmt = isTelethon ? "telethon" : "gramjs";
+  return { str: pyrogramFmt.encode(withUser, apiId), fmt, dcId: data.dcId };
+}

@@ -1,7 +1,9 @@
 /* Classic script on purpose: every handler below (env builder, download,
-   converter, groups) must register even if the GramJS CDN import fails.
-   GramJS is loaded lazily via dynamic import() inside ensureClient(). */
-let TelegramClient = null, Api = null, StringSession = null;
+   converter, groups) must register even if the GramJS bundle import fails.
+   The bundle (SessionGen + session converters, assembled from proven
+   upstream code — see tools/gramjs-build/NOTICE.md in the repo) is loaded
+   lazily via dynamic import(); the page never drives GramJS directly. */
+let Gram = null, gen = null;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -13,7 +15,7 @@ const els = {
   envBotToken: $("envBotToken"), envChannel: $("envChannel"), envPort: $("envPort"),
   envWebBase: $("envWebBase"), envOut: $("envOut"),
 };
-let client = null, phoneCodeHash = null, sessionString = "", myId = null;
+let sessionString = "", myId = null;
 
 function toast(msg) {
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
@@ -82,111 +84,29 @@ function refreshStep2() {
 els.apiId.addEventListener("input", refreshStep2);
 els.apiHash.addEventListener("input", refreshStep2);
 
-/* ---------- session packing (Pyrogram format) ---------- */
-function bytesToB64url(u) {
-  let bin = "";
-  for (let i = 0; i < u.length; i += 0x8000)
-    bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function packPyrogram(dcId, apiId, authKey, userId) {
-  const out = new Uint8Array(271);
-  const dv = new DataView(out.buffer);
-  out[0] = dcId;
-  dv.setUint32(1, Number(apiId) || 0, false);
-  out[5] = 0;
-  out.set(authKey.subarray(0, 256), 6);
-  dv.setBigUint64(262, BigInt(userId || 0), false);
-  out[270] = 0;
-  return bytesToB64url(out);
-}
-
-/* ---------- converter for existing strings ---------- */
-function b64ToBytes(s) {
-  s = s.replace(/-/g, "+").replace(/_/g, "/");
-  while (s.length % 4) s += "=";
-  const bin = atob(s), u = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return u;
-}
-function detectFormat(s) {
-  if (!s || s.length < 50) return "unknown";
-  if (s[0] !== "1") {
-    try { if (b64ToBytes(s).length === 271) return "pyrogram"; } catch (e) {}
-    return "pyrogram";
-  }
+/* ---------- bundle loader + session-string converter ---------- */
+async function loadGram() {
+  if (Gram) return Gram;
   try {
-    const r = b64ToBytes(s.slice(1));
-    if (r[0] >= 1 && r[0] <= 5 && r.length >= 263) {
-      const al = (r[1] << 8) | r[2];
-      if ((al === 4 || al === 16) && r.length === 5 + al + 256) return "gramjs";
-    }
-    if (r.length === 263 || r.length === 275) return "telethon";
-  } catch (e) {}
-  return "unknown";
-}
-function toPyrogram(s, apiId) {
-  s = (s || "").trim();
-  const fmt = detectFormat(s);
-  if (fmt === "pyrogram") return { str: s, fmt };
-  if (fmt === "unknown") return { str: s, fmt };
-  const raw = b64ToBytes(s.slice(1));
-  let dc, auth;
-  if (fmt === "gramjs") {
-    dc = raw[0];
-    const ipLen = (raw[1] << 8) | raw[2];
-    auth = raw.slice(5 + ipLen);
-  } else {
-    dc = raw[0];
-    const ipLen = raw.length === 263 ? 4 : 16;
-    auth = raw.slice(1 + ipLen + 2);
+    Gram = await import("./gramjs.bundle.mjs");
+  } catch (e) {
+    throw new Error("Could not load the Telegram library (" + ((e && e.message) || e) + ") — check your connection and tap Send again.");
   }
-  return { str: packPyrogram(dc, apiId, auth, 0), fmt };
+  return Gram;
 }
-$("convBtn").addEventListener("click", () => {
+$("convBtn").addEventListener("click", async () => {
   try {
-    const res = toPyrogram($("convIn").value, els.apiId.value.trim());
+    const G = await loadGram();
+    const res = G.convertSessionString($("convIn").value, { apiId: els.apiId.value.trim() });
     $("convOut").value = res.str;
-    setStatus("convStatus", "Detected format: " + res.fmt + (res.fmt === "pyrogram" ? " (already Pyrogram — unchanged)" : " → converted to Pyrogram"), res.fmt === "unknown" ? "err" : "ok");
+    setStatus("convStatus", "Detected format: " + res.fmt + (res.fmt === "pyrogram" ? " (already Pyrogram)" : " → converted to Pyrogram"), "ok");
   } catch (e) {
     setStatus("convStatus", "Could not convert: " + errText(e), "err");
   }
 });
 
-/* ---------- login flow ---------- */
-let clientCreds = "";
-async function ensureClient() {
-  const key = els.apiId.value.trim() + ":" + els.apiHash.value.trim();
-  if (client && clientCreds !== key && !sessionString) {
-    // Credentials changed after a failed attempt: the cached client would
-    // keep using the wrong api_id/hash forever. Drop and recreate it.
-    try { await client.disconnect(); } catch (e) {}
-    client = null;
-  }
-  if (client) return client;
-  clientCreds = key;
-  setStatus("status2", "Connecting to Telegram…");
-  if (!TelegramClient) {
-    // gramjs.bundle.mjs is built with webpack + node polyfills (the
-    // gabrielmaialva33/ssg browser-session-generator setup): Buffer,
-    // process and a real crypto.createHash (crypto-browserify) are bundled
-    // in, so no globals need shimming here. The previous esm.sh bundle
-    // shipped unenv stubs that threw "crypto.createHash is not implemented
-    // yet" at connect time — do not rebuild it that way.
-    let Gram;
-    try {
-      Gram = await import("./gramjs.bundle.mjs");
-    } catch (e) {
-      throw new Error("Could not load the Telegram library (" + ((e && e.message) || e) + ") — check your connection and tap Send again.");
-    }
-    TelegramClient = Gram.TelegramClient;
-    Api = Gram.Api;
-    StringSession = Gram.sessions.StringSession;
-  }
-  client = new TelegramClient(new StringSession(""), parseInt(els.apiId.value.trim(), 10), els.apiHash.value.trim(), { connectionRetries: 5 });
-  await client.connect();
-  return client;
-}
+/* ---------- login flow (SSG pattern: fresh SessionGen per attempt,
+   plain-string phone number, destroy on failure) ---------- */
 let resolveCode = null, resolvePw = null, codePromptShown = false;
 els.sendCodeBtn.addEventListener("click", async () => {
   let phone = els.phone.value.trim().replace(/[\s()-]/g, "");
@@ -197,19 +117,21 @@ els.sendCodeBtn.addEventListener("click", async () => {
   codePromptShown = false;
   els.sendCodeBtn.disabled = true;
   els.sendCodeBtn.classList.add("loading");
-  // GramJS (this build) has no signIn({phoneCode}) — the supported flow is
-  // client.start() with callbacks. The code/password callbacks return
-  // promises that resolve when the user submits the Step 03 form; a wrong
-  // code re-invokes the callback (fresh promise) instead of resending.
+  // SessionGen.start() (SSG pattern): code/password callbacks return
+  // promises resolved by the Step 03 form; a wrong code re-invokes the
+  // callback (fresh promise) instead of resending. A fresh SessionGen is
+  // created per attempt (destroying any failed previous one), exactly as
+  // SSG's Fmain does — no cached client can wedge on stale credentials.
   const waitCode = () => new Promise((res) => { resolveCode = res; });
   const waitPw = () => new Promise((res) => { resolvePw = res; });
   const fatal = ["PHONE_NUMBER_INVALID", "PHONE_NUMBER_BANNED", "PHONE_NUMBER_FLOOD", "API_ID_INVALID", "PHONE_CODE_EXPIRED", "FLOOD_WAIT"];
   try {
-    await ensureClient();
-    setStatus("status2", "Sending code to " + phone + "…");
-    await client.start({
-      phoneNumber: async () => phone,
-      phoneCode: async () => {
+    const G = await loadGram();
+    if (gen && !sessionString) { try { await gen.destroy(); } catch (e) {} gen = null; }
+    gen = new G.SessionGen(els.apiId.value.trim(), els.apiHash.value.trim(), phone);
+    setStatus("status2", "Connecting to Telegram and sending code to " + phone + "…");
+    await gen.start({
+      code: async () => {
         codePromptShown = true;
         els.sendCodeBtn.classList.remove("loading");
         setStatus("status2", "Code sent — check your Telegram app.", "ok");
@@ -226,7 +148,7 @@ els.sendCodeBtn.addEventListener("click", async () => {
         els.password.focus();
         return waitPw();
       },
-      onError: (e) => {
+      error: (e) => {
         const m = (e && (e.errorMessage || e.message)) || "";
         const target = (!els.pwWrap.classList.contains("hidden") || codePromptShown) ? "status3" : "status2";
         setStatus(target, errText(e), "err");
@@ -235,6 +157,9 @@ els.sendCodeBtn.addEventListener("click", async () => {
     });
     await finishLogin(phone);
   } catch (e) {
+    // SSG pattern: a failed attempt destroys its client; the next Send
+    // creates a fresh SessionGen instead of reusing a wedged one.
+    if (!sessionString && gen) { try { await gen.destroy(); } catch (_) {} gen = null; }
     if (((e && e.message) || "") !== "AUTH_USER_CANCEL") {
       const target = (!els.pwWrap.classList.contains("hidden") || codePromptShown) ? "status3" : "status2";
       setStatus(target, errText(e), "err");
@@ -259,15 +184,13 @@ els.password.addEventListener("keydown", (e) => { if (e.key === "Enter") $("pwBt
 els.phone.addEventListener("keydown", (e) => { if (e.key === "Enter" && !els.sendCodeBtn.disabled) els.sendCodeBtn.click(); });
 
 async function finishLogin(phone) {
-  const me = await client.getMe();
+  const me = await gen.me();
   myId = String(me.id);
   const name = [me.firstName, me.lastName].filter(Boolean).join(" ") || me.username || "your account";
   els.whoami.textContent = "Logged in as " + name + (me.username ? " (@" + me.username + ")" : "") + " · ID " + myId + " — your Pyrogram/Kurigram session string:";
-  const authKey = client.session.authKey && client.session.authKey.key;
-  if (!authKey || authKey.length < 256) throw new Error("Could not read the auth key from this session.");
   $("envAuthUsers").value = myId;
   $("envAdminIds").value = myId;
-  sessionString = packPyrogram(client.session.dcId, els.apiId.value.trim(), authKey, myId);
+  sessionString = gen.pyrogramSession(els.apiId.value.trim(), myId);
   els.sessionOut.value = sessionString;
   els.sessionOut.type = "text";
   els.copySessionBtn.disabled = false;
@@ -291,21 +214,14 @@ els.loadChatsBtn.addEventListener("click", async () => {
   setStatus("status5", "Loading your chats…");
   els.chatList.replaceChildren();
   try {
-    const dialogs = await client.getDialogs({ limit: 300 });
+    const chats = await gen.listChats(300);
     let count = 0;
-    for (const d of dialogs) {
-      const ent = d.entity || {};
-      const rawFull = String(d.id ?? ent.id ?? "");
-      if (!rawFull) continue;
-      const isChannel = !!d.isChannel || ent.className === "Channel";
-      const isGroup = !!d.isGroup || ent.className === "Chat";
-      // GramJS dialog IDs may already be marked (-100…/-…) or bare —
-      // normalize either form instead of blindly re-prefixing.
-      const markedId = rawFull.startsWith("-")
-        ? rawFull
-        : isChannel ? "-100" + rawFull : isGroup ? "-" + rawFull : rawFull;
-      const title = d.title || ent.title || "Unnamed";
-      const username = ent.username || d.username || "";
+    for (const d of chats) {
+      const markedId = d.id;
+      const isChannel = d.kind === "channel";
+      const isGroup = d.kind === "group";
+      const title = d.title;
+      const username = d.username || "";
       const row = document.createElement("div"); row.className = "chat-row";
       const main = document.createElement("div"); main.className = "chat-main";
       const t = document.createElement("div"); t.className = "chat-title"; t.textContent = title;
@@ -368,17 +284,6 @@ function renderGroups() {
   });
 }
 
-async function findGroupBot(ent) {
-  try {
-    const msgs = await client.getMessages(ent, { limit: 50 });
-    for (const m of msgs || []) {
-      const s = m.sender;
-      if (s && s.bot && s.username) return s.username;
-    }
-  } catch (e) { /* recent-history scan is best-effort */ }
-  return "";
-}
-
 function syncGrabFields() {
   const idx = groupState.map((g, i) => (g.joined ? i : -1)).filter((i) => i >= 0);
   if (!idx.length) return;
@@ -390,7 +295,7 @@ function syncGrabFields() {
 async function joinGroup(i) {
   const g = groupState[i];
   const btn = $("joinBtn" + i);
-  if (!client || !sessionString) {
+  if (!gen || !sessionString) {
     setStatus("groupsStatus", "Log in first (Step 03) — joining uses that account.", "err");
     return;
   }
@@ -398,17 +303,11 @@ async function joinGroup(i) {
   btn.classList.add("loading");
   setStatus("groupsStatus", "Joining @" + g.username + "…");
   try {
-    const ent = await client.getEntity("@" + g.username);
-    if (ent.title) g.title = ent.title;
-    try {
-      await client.invoke(new Api.channels.JoinChannel({ channel: ent }));
-    } catch (e) {
-      const m = (e && (e.errorMessage || e.message)) || "";
-      if (!/ALREADY|PARTICIPANT/.test(m)) throw e;
-    }
+    const joined = await gen.joinGroup("@" + g.username);
+    if (joined.title) g.title = joined.title;
     g.joined = true;
     setStatus("groupsStatus", "Joined @" + g.username + " — looking for its bot…");
-    g.bot = await findGroupBot(ent);
+    g.bot = await gen.findBotInChat(g.username);
     syncGrabFields();
     renderGroups();
     setStatus("groupsStatus", g.bot
@@ -423,12 +322,10 @@ async function joinGroup(i) {
 }
 
 async function resolveGroupTitles() {
-  if (!client) return;
+  if (!gen) return;
   for (let i = 0; i < groupState.length; i++) {
-    try {
-      const ent = await client.getEntity("@" + groupState[i].username);
-      if (ent.title) groupState[i].title = ent.title;
-    } catch (e) { /* keep the @username header */ }
+    const title = await gen.resolveTitle(groupState[i].username);
+    if (title) groupState[i].title = title;
   }
   renderGroups();
 }
