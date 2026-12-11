@@ -49,3 +49,8 @@ frontend/coverage/
 .vscode/
 *.iml
 .DS_Store
+
+# Admission sidecar (built in Docker; local binary is a linux artifact)
+admission-sidecar/target/
+admission-sidecar/aruvi-admission
+backend/aruvi-admission

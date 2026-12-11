@@ -352,12 +352,14 @@ def _server_mood(now=None) -> str:
 async def health():
     """Health check with client connection status."""
     from .telegram import tg_client
+    from .admission import admission_client
 
     return {
         "status": "healthy",
         "client_connected": tg_client.is_connected if tg_client else False,
         "made_with": "love you >3000",
         "mood": _server_mood(),
+        "admission": await admission_client.snapshot(),
     }
 
 

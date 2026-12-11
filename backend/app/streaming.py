@@ -13,6 +13,7 @@ import logging
 from collections import deque
 
 from .telegram_errors import flood_wait_seconds, is_auth_bytes_invalid, is_stale_session
+from .admission import AdmissionFull, AdmissionTimeout, admission_client
 from concurrent.futures import ThreadPoolExecutor
 from typing import AsyncGenerator
 from contextlib import aclosing, asynccontextmanager
@@ -3626,6 +3627,13 @@ async def parallel_stream_generator(
         logger.info("Cache hits/evicts: %d/%d", cinfo["hits"], cinfo["evictions"])
 
 
+def _admission_key(message) -> str:
+    """Admission slot identity: the underlying file, shared across viewers
+    and range requests. Matches the router gate key (``msg:<id>``)."""
+    mid = getattr(message, "id", None)
+    return f"msg:{mid}" if mid is not None else f"msgobj:{id(message)}"
+
+
 async def stream_file(
     client: Client,  # kept for API compat; pool is used instead
     message,
@@ -3648,37 +3656,50 @@ async def stream_file(
         "Streaming %d-%d (%d bytes)", from_bytes, until_bytes, total_bytes_needed
     )
 
-    await _stream_semaphore.acquire()
+    # Admission gate (backstop for non-router callers like cast/probe; the
+    # routers pre-acquire for a clean 503 before headers). The sidecar caps
+    # *distinct* cold files; same-file ranges/viewers share the slot. The
+    # router token and this one are the same key, so this joins shared.
+    # Fail-open when the sidecar is down (client returns a bypass token).
     try:
-        # Close the inner generator deterministically. ``async for`` does NOT
-        # close its iterator on ``break`` (or when this generator is closed
-        # mid-range), so without ``aclosing`` the worker tasks, in-flight
-        # futures and the _forward_streams registration would survive until
-        # the async-generator finalizer eventually ran.
-        async with aclosing(
-            parallel_stream_generator(
-                message,
-                from_bytes,
-                total_bytes_needed,
-                request=request,
-                disable_prefetch=disable_prefetch,
-            )
-        ) as chunks:
-            async for chunk in chunks:
-                if bytes_to_skip > 0:
-                    chunk = chunk[bytes_to_skip:]
-                    bytes_to_skip = 0
+        admission_token = await admission_client.acquire(_admission_key(message))
+    except (AdmissionTimeout, AdmissionFull) as e:
+        logger.warning("stream admission rejected key=%s: %s", _admission_key(message), e)
+        raise asyncio.TimeoutError(str(e)) from e
+    try:
+        await _stream_semaphore.acquire()
+        try:
+            # Close the inner generator deterministically. ``async for`` does NOT
+            # close its iterator on ``break`` (or when this generator is closed
+            # mid-range), so without ``aclosing`` the worker tasks, in-flight
+            # futures and the _forward_streams registration would survive until
+            # the async-generator finalizer eventually ran.
+            async with aclosing(
+                parallel_stream_generator(
+                    message,
+                    from_bytes,
+                    total_bytes_needed,
+                    request=request,
+                    disable_prefetch=disable_prefetch,
+                )
+            ) as chunks:
+                async for chunk in chunks:
+                    if bytes_to_skip > 0:
+                        chunk = chunk[bytes_to_skip:]
+                        bytes_to_skip = 0
 
-                remaining = total_bytes_needed - bytes_yielded
-                if len(chunk) > remaining:
-                    chunk = chunk[:remaining]
+                    remaining = total_bytes_needed - bytes_yielded
+                    if len(chunk) > remaining:
+                        chunk = chunk[:remaining]
 
-                yield chunk
-                bytes_yielded += len(chunk)
-                if bytes_yielded >= total_bytes_needed:
-                    break
+                    yield chunk
+                    bytes_yielded += len(chunk)
+                    if bytes_yielded >= total_bytes_needed:
+                        break
+        finally:
+            _stream_semaphore.release()
     finally:
-        _stream_semaphore.release()
+        admission_token.release()
 
     elapsed = time.perf_counter() - t0
     logger.info(

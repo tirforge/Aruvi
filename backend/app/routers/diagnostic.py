@@ -4,6 +4,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request, Response, Query
 from fastapi.responses import StreamingResponse
 from ..config import get_settings
+from ..admission import admission_client
 from ..rate_limit import limiter
 from ..utils import bearer_token_matches, spawn_background
 from ..http_headers import content_disposition, parse_byte_range
@@ -94,6 +95,7 @@ async def diag_ping(request: Request):
     return {
         "server_time": time.time(),
         "status": "ok",
+        "admission": await admission_client.snapshot(),
     }
 
 

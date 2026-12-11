@@ -90,9 +90,52 @@ config = uvicorn.Config(
 server = uvs.Server(config)
 
 
+def _start_admission_sidecar():
+    """Spawn the Rust admission sidecar (tokio fair semaphore) if present.
+
+    The Python client fails open when it is unreachable, so a missing or
+    crashing sidecar degrades to the pre-queue behaviour, never an outage.
+    """
+    import shutil
+    import subprocess
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.environ.get("ADMISSION_SIDECAR_BIN", ""),
+        os.path.join(here, "aruvi-admission"),
+        os.path.join(here, "..", "admission-sidecar", "aruvi-admission"),
+        "/usr/local/bin/aruvi-admission",
+        shutil.which("aruvi-admission") or "",
+    ]
+    bin_path = next(
+        (c for c in candidates if c and os.path.isfile(c) and os.access(c, os.X_OK)), None
+    )
+    if not bin_path:
+        _log.info("admission sidecar binary not found — admission queue fail-open (ungated)")
+        return None
+    try:
+        proc = subprocess.Popen([bin_path], start_new_session=True)
+    except OSError as e:
+        _log.warning("admission sidecar failed to start (%s) — failing open", e)
+        return None
+    _log.info("admission sidecar started pid=%s bin=%s", proc.pid, bin_path)
+
+    def _stop():
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
+    import atexit
+
+    atexit.register(_stop)
+    return proc
+
+
 async def run():
     from app.utils import spawn_background
 
+    _start_admission_sidecar()
     spawn_background(_periodic_housekeeping())
     await server.serve()
 

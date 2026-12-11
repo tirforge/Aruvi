@@ -40,6 +40,7 @@ from ..streaming import (
     _hedge_stats,
 )
 from ..config import get_settings
+from ..admission import AdmissionFull, AdmissionTimeout, admission_client
 from ..rate_limit import limiter
 from ..utils import bearer_token_matches, spawn_background
 
@@ -425,6 +426,38 @@ async def warm_file(
     return {"file_id": file_id, "warming": warming}
 
 
+async def _admission_gate(key: str):
+    """Hold-wait for a distinct-file stream slot *before* any response
+    headers are sent, so a full queue yields a clean retryable 503 (with
+    Retry-After) instead of a stall mid-response. The caller owns the
+    returned token and must release it when its streamer finishes.
+    Same-file requests join the active slot immediately (shared)."""
+    try:
+        return await admission_client.acquire(key)
+    except AdmissionTimeout as e:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "queue_timeout",
+                "message": "Server busy — too many concurrent streams. Please retry.",
+                "waiting": e.position,
+                "retry_after_s": 5,
+            },
+            headers={"Retry-After": "5"},
+        ) from e
+    except AdmissionFull as e:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "queue_full",
+                "message": "Server busy — too many concurrent streams. Please retry.",
+                "waiting": e.waiting,
+                "retry_after_s": 5,
+            },
+            headers={"Retry-After": "5"},
+        ) from e
+
+
 @router.get("/{file_id}")
 async def stream_file(
     file_id: int,
@@ -516,6 +549,10 @@ async def stream_file(
     if not message:
         raise HTTPException(status_code=404, detail="Message not found in channel")
 
+    # Admission gate before warming anything: queued viewers must not add
+    # cold-fetch pressure while they wait their turn.
+    admission_token = await _admission_gate(f"msg:{file.channel_message_id}")
+
     # Pre-fetch first batch to reduce load time
     spawn_background(prefetch_first_batch_safe(tg_client, message, from_bytes))
 
@@ -544,6 +581,8 @@ async def stream_file(
             if download:
                 return
             raise
+        finally:
+            admission_token.release()
 
     # Determine content disposition
     mime_type = file.mime_type or "application/octet-stream"
@@ -932,6 +971,10 @@ async def stream_public_file(
     if not message:
         raise HTTPException(status_code=404, detail="Message not found in channel")
 
+    # Admission gate before warming anything: queued viewers must not add
+    # cold-fetch pressure while they wait their turn.
+    admission_token = await _admission_gate(f"msg:{file.channel_message_id}")
+
     # Pre-fetch first batch to reduce load time
     spawn_background(prefetch_first_batch_safe(tg_client, message, from_bytes))
 
@@ -959,6 +1002,8 @@ async def stream_public_file(
             if download:
                 return
             raise
+        finally:
+            admission_token.release()
 
     # Determine content disposition
     mime_type = file.mime_type or "application/octet-stream"

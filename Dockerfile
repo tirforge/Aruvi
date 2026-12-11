@@ -6,7 +6,17 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-# Stage 2: Python backend + serve frontend
+# Stage 2: Rust admission sidecar (tokio fair-semaphore FIFO queue)
+FROM rust:1-alpine AS edge-builder
+RUN apk add --no-cache musl-dev build-base >/dev/null 2>&1 \
+    && rustup target add x86_64-unknown-linux-musl >/dev/null 2>&1
+WORKDIR /src
+COPY admission-sidecar/Cargo.toml ./
+COPY admission-sidecar/src ./src
+RUN cargo build --release --target x86_64-unknown-linux-musl \
+    && cp target/x86_64-unknown-linux-musl/release/aruvi-admission /aruvi-admission
+
+# Stage 3: Python backend + serve frontend
 FROM python:3.11-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -23,6 +33,9 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY backend/ /app
 # Copy built frontend into backend's static directory (served by FastAPI)
 COPY --from=frontend-builder /repo/backend/app/static/ /app/app/static/
+# Rust admission sidecar (musl static; spawned by run.py, fail-open if absent)
+COPY --from=edge-builder /aruvi-admission /app/aruvi-admission
+ENV ADMISSION_SIDECAR_BIN=/app/aruvi-admission
 
 WORKDIR /app
 RUN mkdir -p /app/data /app/session /app/data/vcache
