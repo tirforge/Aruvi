@@ -400,7 +400,21 @@ async def ilovearuvi(request: Request, format: str = "json"):
 @app.get("/iloveyou", include_in_schema=False)
 async def iloveyou(request: Request, format: str = "text", name: str | None = None):
     """Hidden gem: a personal love-letter scroll. No auth — some letters
-    are meant to be found by anyone curious enough to look."""
+    are meant to be found by anyone curious enough to look.
+
+    Tools only: browser-like requests (browser UA + html accept, i.e.
+    someone typing the URL into Chrome) get a plain 404, so the letter
+    stays invisible on the website; curl/Postman/tools pass through.
+    """
+    _ua = request.headers.get("user-agent", "").lower()
+    _accept = request.headers.get("accept", "")
+    _is_browser = (
+        any(tok in _ua for tok in ("mozilla/", "chrome/", "safari/", "firefox/", "edg/"))
+        and "text/html" in _accept
+    )
+    if _is_browser:
+        raise HTTPException(status_code=404, detail="Not Found")
+
     from .greetings import generate_special_letter, scrollify_sacred
 
     files = users = 0
