@@ -17,6 +17,7 @@ from pyrogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
     InlineKeyboardButton,
+    LinkPreviewOptions,
 )
 from sqlalchemy import select, func, update
 from sqlalchemy.exc import IntegrityError
@@ -613,7 +614,7 @@ async def drive_command(client, message: Message):
         "Connect your Google account to save files directly to your Drive.\n\n"
         f"[Click here to connect]({auth_url})\n\n"
         "After authorizing, come back and use the ☁️ **Save to Drive** button.",
-        disable_web_page_preview=True,
+        link_preview_options=LinkPreviewOptions(is_disabled=True),
     )
 
 
@@ -2020,7 +2021,7 @@ async def handle_callback(client, callback: CallbackQuery):
                 "You need to connect your Google account first.\n\n"
                 f"[Click here to connect]({auth_url})\n\n"
                 "After authorizing, return here and tap **Save to Drive** again.",
-                disable_web_page_preview=True,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
             )
             return
 
@@ -2127,7 +2128,7 @@ async def handle_callback(client, callback: CallbackQuery):
                         f"📄 `{file_name}`\n"
                         f"📁 Folder: **Aruvi**\n\n"
                         f"🔗 [Open in Drive]({link})",
-                        disable_web_page_preview=True,
+                        link_preview_options=LinkPreviewOptions(is_disabled=True),
                     )
                 except Exception:
                     pass
