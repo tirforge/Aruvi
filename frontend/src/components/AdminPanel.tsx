@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useAppStore } from '../lib/store';
-import { Shield, Users, FileText, HardDrive, Trash2, ArrowLeft, Clock, Activity, UserCheck, UserX, Database, Phone } from 'lucide-react';
+import { Shield, Users, FileText, HardDrive, Trash2, ArrowLeft, Clock, Activity, UserCheck, UserX, Database, Phone, Globe } from 'lucide-react';
 import { useAdminStats, useAdminUsers, useToggleAdmin, useDeleteUser, formatFileSize, AdminUser } from '../lib/api';
 
 function formatDate(iso: string) {
@@ -196,6 +196,16 @@ export default function AdminPanel({ onBack }: { onBack: () => void }) {
                         <StatCard icon={Users} label="Total users" value={String(stats.total_users)} />
                         <StatCard icon={FileText} label="Total files" value={String(stats.total_files)} />
                         <StatCard icon={HardDrive} label="Storage used" value={formatFileSize(stats.total_storage_bytes)} />
+                        <StatCard
+                            icon={Globe}
+                            label="Egress this month"
+                            value={formatFileSize(stats.egress_month_bytes || 0)}
+                            sub={
+                                stats.egress_source === 'vnstat'
+                                    ? `${Number(stats.egress_percent || 0).toFixed(2)}% of 10 TB · ${formatFileSize(Math.max(0, (stats.egress_budget_bytes || 0) - (stats.egress_month_bytes || 0)))} left${stats.egress_interface ? ` · ${stats.egress_interface}` : ''}`
+                                    : 'vnStat not reporting'
+                            }
+                        />
                         <StatCard icon={Activity} label="Active today" value={String(stats.active_today)} sub="Last 24 hours" />
                     </div>
                 ) : null}

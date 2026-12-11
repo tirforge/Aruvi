@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
 from ..database import get_db
+from ..egress import egress_snapshot
 from ..models import User, File, Folder
 from ..schemas import AdminUserResponse, AdminStats
 from ..auth import get_current_user
@@ -30,12 +31,14 @@ async def admin_stats(
     storage_c = await db.execute(select(func.coalesce(func.sum(File.file_size), 0)))
     cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
     active_c = await db.execute(select(func.count()).where(User.last_active >= cutoff))
+    egress = await egress_snapshot()
     return AdminStats(
         total_users=users_c.scalar() or 0,
         total_files=files_c.scalar() or 0,
         total_folders=folders_c.scalar() or 0,
         total_storage_bytes=int(storage_c.scalar() or 0),
         active_today=active_c.scalar() or 0,
+        **egress,
     )
 
 

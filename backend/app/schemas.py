@@ -47,6 +47,15 @@ class AdminStats(BaseModel):
     total_folders: int
     total_storage_bytes: int
     active_today: int
+    # Monthly egress via vnStat (see app/egress.py). Defaults keep older
+    # constructions/tests valid; source reports measurement availability.
+    egress_month_bytes: int = 0
+    egress_month_rx_bytes: int = 0
+    egress_total_bytes: int = 0
+    egress_budget_bytes: int = 0
+    egress_percent: float = 0.0
+    egress_source: str = "unavailable"
+    egress_interface: str = ""
 
 
 # ============== Folder Schemas ==============

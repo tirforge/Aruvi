@@ -58,6 +58,13 @@ total_files: number;
 total_folders: number;
 total_storage_bytes: number;
 active_today: number;
+egress_month_bytes: number;
+egress_month_rx_bytes: number;
+egress_total_bytes: number;
+egress_budget_bytes: number;
+egress_percent: number;
+egress_source: string;
+egress_interface: string;
 }
 
 export interface Folder {
