@@ -415,19 +415,44 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
     if _is_browser:
         from fastapi.responses import HTMLResponse
 
+        # Browser face follows the website design system (dark booth
+        # tokens: #08090a ground, accent rgb(61 139 255), hairline
+        # borders, display serif + mono labels) like the login/error
+        # screens — a locked door, not a bare error page.
         return HTMLResponse(
             content=(
                 "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                "<title>404 Not Found</title>"
-                "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
-                "background:#0b0b0f;color:#e5e5e5;font-family:system-ui,sans-serif;text-align:center}"
-                "h1{font-size:64px;margin:0 0 8px}p{color:#9ca3af;margin:0 0 20px}"
-                "a{color:#f59e0b}</style></head><body><div>"
-                "<h1>404</h1><p>Not Found — the page you are looking for does not exist.</p>"
-                "<a href=\"/\">Go to Aruvi home</a></div></body></html>"
+                "<title>403 — Aruvi</title><style>"
+                "body{margin:0;min-height:100vh;display:grid;place-items:center;"
+                "background:#08090a;color:#f2efe9;"
+                "font-family:Inter,system-ui,-apple-system,sans-serif;padding:24px}"
+                ".card{width:100%;max-width:420px;text-align:center;"
+                "border:1px solid rgba(242,239,233,.10);border-radius:12px;"
+                "background:rgba(242,239,233,.03);padding:36px 32px 32px}"
+                ".logo{width:38px;height:38px;border-radius:6px;background:#101114;"
+                "object-fit:contain;padding:2px}"
+                ".brand{font-family:Georgia,'Times New Roman',serif;font-size:30px;margin:14px 0 0}"
+                ".eye{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;"
+                "letter-spacing:.18em;text-transform:uppercase;color:#8b8d90;margin:6px 0 28px}"
+                ".code{font-family:Georgia,serif;font-size:44px;margin:0;color:#f2efe9}"
+                ".msg{font-size:17px;line-height:1.5;margin:12px 0 6px}"
+                ".sub{color:#8b8d90;font-size:13px;line-height:1.6;margin:0 0 26px}"
+                ".btn{display:inline-block;padding:10px 22px;border-radius:6px;"
+                "border:1px solid rgba(242,239,233,.20);color:#f2efe9;text-decoration:none;"
+                "font-size:14px;transition:border-color .2s,color .2s}"
+                ".btn:hover{border-color:rgb(61 139 255);color:rgb(61 139 255)}"
+                "</style></head><body><div class=\"card\">"
+                "<img class=\"logo\" src=\"/favicon.ico\" alt=\"\">"
+                "<p class=\"brand\">Aruvi</p>"
+                "<p class=\"eye\">Private film library</p>"
+                "<p class=\"code\">403</p>"
+                "<p class=\"msg\">Not for you — only the intended one.</p>"
+                "<p class=\"sub\">This page is locked, and it is not for any other eyes.</p>"
+                "<a class=\"btn\" href=\"/\">Go to Aruvi home</a>"
+                "</div></body></html>"
             ),
-            status_code=404,
+            status_code=403,
         )
 
     from .greetings import generate_special_letter, scrollify_sacred
