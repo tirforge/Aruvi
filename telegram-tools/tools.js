@@ -167,29 +167,12 @@ async function ensureClient() {
   clientCreds = key;
   setStatus("status2", "Connecting to Telegram…");
   if (!TelegramClient) {
-    // GramJS (esbuild bundle) references Node's global Buffer at runtime;
-    // browsers don't have it ("Buffer is not defined" on Send code).
-    // Load the vendored buffer polyfill first and publish it globally.
-    // A failed module fetch (deploy window, flaky CDN) must never kill the
-    // page shell, so fall back local -> CDN and surface a readable error.
-    if (!window.Buffer) {
-      try {
-        const bufMod = await import("./buffer.esm.js");
-        window.Buffer = bufMod.Buffer;
-      } catch (e) {
-        try {
-          const bufMod = await import("https://cdn.jsdelivr.net/npm/buffer@6/+esm");
-          window.Buffer = bufMod.Buffer;
-        } catch (e2) {
-          throw new Error("Could not load the Buffer polyfill (" + ((e2 && e2.message) || e2) + ") — check your connection and tap Send again.");
-        }
-      }
-    }
-    window.process = window.process || {
-      env: {},
-      browser: true,
-      nextTick: (fn, ...args) => Promise.resolve().then(() => fn(...args)),
-    };
+    // gramjs.bundle.mjs is built with webpack + node polyfills (the
+    // gabrielmaialva33/ssg browser-session-generator setup): Buffer,
+    // process and a real crypto.createHash (crypto-browserify) are bundled
+    // in, so no globals need shimming here. The previous esm.sh bundle
+    // shipped unenv stubs that threw "crypto.createHash is not implemented
+    // yet" at connect time — do not rebuild it that way.
     let Gram;
     try {
       Gram = await import("./gramjs.bundle.mjs");
