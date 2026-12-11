@@ -7,6 +7,8 @@ import asyncio
 import functools
 import json
 import os
+import shutil
+import subprocess
 import time
 from hashlib import sha256
 import secrets
@@ -726,6 +728,51 @@ async def ping_command(client, message: Message):
 _speedtest_last: dict[int, float] = {}
 
 
+def _cli_speedtest() -> tuple[float, float, float] | None:
+    """Run the system speedtest CLI (Ookla ``speedtest`` or the
+    ``speedtest-cli`` Python port) and return (down, up, ping_ms) in
+    Mbps/ms, or None when unavailable. Multi-connection results against
+    speedtest.net servers are far more representative than a single
+    HTTP stream, so the bot prefers this and only falls back to the
+    Cloudflare probes below."""
+    exe = shutil.which("speedtest") or shutil.which("speedtest-cli")
+    if not exe:
+        return None
+
+    def _once(args: list[str]):
+        try:
+            r = subprocess.run(args, capture_output=True, text=True, timeout=240)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if r.returncode != 0:
+            return None
+        try:
+            return json.loads(r.stdout or "{}")
+        except (ValueError, TypeError):
+            return None
+
+    # Ookla's binary wants explicit license flags; the Python port rejects
+    # them — try Ookla style first, then the plain --json both understand.
+    data = _once([exe, "--accept-license", "--accept-gdpr", "-f", "json"]) or _once(
+        [exe, "--json"]
+    )
+    if not data:
+        return None
+    try:
+        dl, ul = data.get("download"), data.get("upload")
+        if isinstance(dl, dict):  # Ookla: bandwidth is bytes/sec
+            down = float(dl["bandwidth"]) * 8 / 1e6
+            up = float(ul["bandwidth"]) * 8 / 1e6
+            ping = float((data.get("ping") or {}).get("latency") or 0)
+        else:  # speedtest-cli (sivel): already bits/sec
+            down = float(dl) / 1e6
+            up = float(ul) / 1e6
+            ping = float(data.get("ping") or 0)
+        return down, up, ping
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 async def _download_mbps(nbytes: int) -> float:
     got = 0
     t0 = time.monotonic()
@@ -768,16 +815,23 @@ async def speedtest_command(client, message: Message):
         await message.reply(f"Please wait {int(remaining) + 1}s between speed tests.")
         return
     _speedtest_last[tg_user.id] = now
-    status = await message.reply("Running speed test… (10 MB down + 10 MB up)")
+    status = await message.reply("Running speed test…")
     lines = ["📶 Speed test", ""]
-    try:
-        lines.append(f"⬇️ Download: {await _download_mbps(10_000_000):.1f} Mbps")
-    except Exception as e:
-        lines.append(f"⬇️ Download: failed ({type(e).__name__})")
-    try:
-        lines.append(f"⬆️ Upload: {await _upload_mbps(10_000_000):.1f} Mbps")
-    except Exception as e:
-        lines.append(f"⬆️ Upload: failed ({type(e).__name__})")
+    cli = await asyncio.to_thread(_cli_speedtest)
+    if cli is not None:
+        down, up, ping = cli
+        lines.append(f"⬇️ Download: {down:.1f} Mbps")
+        lines.append(f"⬆️ Upload: {up:.1f} Mbps")
+        lines.append(f"🏓 Ping: {ping:.0f} ms")
+    else:
+        try:
+            lines.append(f"⬇️ Download: {await _download_mbps(10_000_000):.1f} Mbps")
+        except Exception as e:
+            lines.append(f"⬇️ Download: failed ({type(e).__name__})")
+        try:
+            lines.append(f"⬆️ Upload: {await _upload_mbps(10_000_000):.1f} Mbps")
+        except Exception as e:
+            lines.append(f"⬆️ Upload: failed ({type(e).__name__})")
     try:
         lines.append(f"📡 Telegram ping: {await _telegram_ping_ms():.0f} ms")
     except Exception:
