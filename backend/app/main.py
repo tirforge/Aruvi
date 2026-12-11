@@ -372,7 +372,9 @@ async def ilovearuvi(request: Request, format: str = "auto"):
     ``?format=json`` the JSON envelope. The default (``auto``) serves
     browsers (browser UA + html accept) a formatted HTML page — raw JSON
     collapses the letter's newlines into visible ``\\n`` escapes on one
-    line — while tools (curl/Postman) keep getting JSON.
+    line — while tools (curl/Postman) get the plain-text scroll (Postman
+    renders JSON string newlines as literal ``\\n`` escapes, which reads
+    as broken). ``?format=json`` remains the machine envelope.
     """
     from .greetings import generate_letter, scrollify
 
@@ -420,9 +422,18 @@ async def ilovearuvi(request: Request, format: str = "auto"):
                 + "</pre></body></html>"
             )
         )
+    if format == "auto":
+        # Tools default: plain-text scroll. Postman/curl render raw JSON
+        # string values with literal \n escapes on one line (reads broken);
+        # text renders line-by-line everywhere. ?format=json opts into the
+        # envelope explicitly.
+        from fastapi.responses import PlainTextResponse
+
+        return PlainTextResponse(scroll)
     return {
         "message": "I love you — and so does this server. Made with love.",
         "letter": scroll,
+        "letter_lines": scroll.splitlines(),
         "stats": {"films": files, "cinephiles": users, "mood": mood},
         "hint": "Psst — on the web UI, try the Konami code: up up down down left right left right B A",
         "made_with": "love you >3000",
