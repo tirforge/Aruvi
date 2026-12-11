@@ -364,11 +364,15 @@ async def health():
 
 
 @app.get("/ilovearuvi", include_in_schema=False)
-async def ilovearuvi(request: Request, format: str = "json"):
+async def ilovearuvi(request: Request, format: str = "auto"):
     """Seasonal greeting: a procedurally generated letter, as a scroll.
 
     Letters are composed in-repo by app.greetings (fragment banks) —
-    no external API. ``?format=text`` returns the scroll as plain text.
+    no external API. ``?format=text`` returns the scroll as plain text,
+    ``?format=json`` the JSON envelope. The default (``auto``) serves
+    browsers (browser UA + html accept) a formatted HTML page — raw JSON
+    collapses the letter's newlines into visible ``\\n`` escapes on one
+    line — while tools (curl/Postman) keep getting JSON.
     """
     from .greetings import generate_letter, scrollify
 
@@ -390,6 +394,32 @@ async def ilovearuvi(request: Request, format: str = "json"):
         from fastapi.responses import PlainTextResponse
 
         return PlainTextResponse(scroll)
+    _ua = request.headers.get("user-agent", "").lower()
+    _accept = request.headers.get("accept", "")
+    _is_browser = (
+        any(tok in _ua for tok in ("mozilla/", "chrome/", "safari/", "firefox/", "edg/"))
+        and "text/html" in _accept
+    )
+    if format == "html" or (format == "auto" and _is_browser):
+        from html import escape as _esc
+
+        from fastapi.responses import HTMLResponse
+
+        return HTMLResponse(
+            content=(
+                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "<title>Aruvi</title><style>"
+                "body{margin:0;background:#0d0f11;color:#e8e6df;display:flex;"
+                "min-height:100vh;align-items:center;justify-content:center;padding:24px}"
+                "pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;"
+                "line-height:1.55;overflow-x:auto;max-width:100%}"
+                "@media (max-width:640px){pre{font-size:10.5px}}"
+                "</style></head><body><pre>"
+                + _esc(scroll)
+                + "</pre></body></html>"
+            )
+        )
     return {
         "message": "I love you — and so does this server. Made with love.",
         "letter": scroll,
