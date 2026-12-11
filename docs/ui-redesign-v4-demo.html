@@ -3,466 +3,914 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aruvi TV — UI Redesign v4 Demo</title>
+<title>Aruvi TV — Redesign v4 · Interactive Demo</title>
+<meta name="description" content="Interactive Aruvi TV redesign v4 demo mirroring the real TV code: home hero banner, rails, folder, search, details with download flow, settings, player.">
 <style>
-  :root{
-    --bg:#0B0E13; --surface:#12161F; --card:#171C26; --card-focus:#252D3D;
-    --primary:#2979FF; --primary-light:#82B1FF; --secondary:#00E5FF;
-    --text:#F0F0F0; --text-dim:#A8B2C1; --track:#1E2532; --radius:12px;
-    --ease:cubic-bezier(.2,.8,.2,1); /* smooth-out, NO bounce — this is the shake fix */
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{background:#05070A;color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;padding:24px}
-  h1{font-size:20px;font-weight:700}
-  .sub{color:var(--text-dim);font-size:13px;margin:6px 0 14px}
-  .sub b{color:var(--primary-light)}
-  .keys{font-size:12px;color:var(--text-dim);margin-bottom:14px}
-  kbd{background:#1CE0;padding:2px 8px;border:1px solid #2A3348;border-radius:6px;color:var(--text);font-family:inherit}
+/* Bundled OFL fonts (Fontsource): Manrope UI + Fraunces display.
+   Same font files will ship in the APK under res/font after approval. */
+@font-face{font-family:"Manrope";src:url("fonts/manrope-400.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Manrope";src:url("fonts/manrope-600.woff2") format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Manrope";src:url("fonts/manrope-700.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Manrope";src:url("fonts/manrope-800.woff2") format("woff2");font-weight:800;font-display:swap}
+@font-face{font-family:"Fraunces";src:url("fonts/fraunces-700.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Fraunces";src:url("fonts/fraunces-900.woff2") format("woff2");font-weight:900;font-display:swap}
+@font-face{font-family:"Fraunces";src:url("fonts/fraunces-600-italic.woff2") format("woff2");font-weight:600;font-style:italic;font-display:swap}
+/* Tokens: dark cinematic, Aruvi blue. TV layer = low-resource rules:
+   solid surfaces, static gradients, transform-only focus animation,
+   no backdrop blur / filter effects inside the TV screens. */
+:root{
+  --duration-exit:150ms; --duration-enter:210ms; --duration-move:400ms; --duration-focus:180ms;
+  --ease:cubic-bezier(.2,.8,.2,1); --ease-move:cubic-bezier(.5,0,.2,1);
+  /* deep navy + azure (gold/indigo rejected); cinema identity comes from
+     typography, numbered rails and the diagonal hero, not the accent hue */
+  --bg:#0A0F1C; --surface:#101828; --card:#17233A; --card-focus:#22304F;
+  --primary:#3D8BFF; --primary-light:#8FBBFF; --secondary:#22D3EE;
+  --on-primary:#FFFFFF;
+  --text:#EDF2FA; --text-dim:#9FB0C9; --track:#22304F;
+  --glass:rgba(255,255,255,.08); --glass-2:rgba(255,255,255,.14); --glass-border:rgba(237,242,250,.18);
+  --radius:8px; --radius-lg:16px; --blur:15px;
+  --font-display:"Fraunces",Georgia,"Times New Roman",serif;
+  --font-ui:"Manrope","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:radial-gradient(1100px 500px at 20% -10%,#3D8BFF14,transparent 60%),var(--bg);
+     color:var(--text);font-family:var(--font-ui);padding:0 20px 64px}
+::selection{background:var(--primary)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--primary-light);outline-offset:2px;border-radius:6px}
+.skip{position:absolute;left:-999px;top:0;background:var(--primary);color:#fff;padding:10px 16px;z-index:99;border-radius:0 0 10px 0}
+.skip:focus{left:0}
+.wrap{max-width:1280px;margin:0 auto}
+h2{scroll-margin-top:96px}
+section[id]{scroll-margin-top:110px}
+svg{display:block}
+.hero h1,.hero-banner h3,.det h3,.card .t,.sec-head .idx{font-optical-sizing:auto}
 
-  /* 16:9 TV frame */
-  .tv{position:relative;width:min(1280px,100%);aspect-ratio:16/9;margin:0 auto;border-radius:18px;overflow:hidden;
-      background:linear-gradient(180deg,var(--bg),var(--surface) 55%,var(--bg));box-shadow:0 24px 80px #000C}
-  .glow{position:absolute;inset:0 0 auto 0;height:34%;background:linear-gradient(180deg,#2979FF1A,transparent);pointer-events:none}
-  .tint{position:absolute;inset:0;opacity:.16;pointer-events:none;background-size:cover;background-position:center}
+header.site{position:sticky;top:12px;z-index:50;margin:12px auto 0;max-width:1280px;
+  display:flex;align-items:center;gap:16px;padding:12px 18px;border-radius:18px;
+  background:rgba(11,14,19,.72);backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur));
+  border:1px solid var(--glass-border)}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand b{display:block;font-size:17px;letter-spacing:-.3px;line-height:1.15}
+.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--primary),#1D4ED8);
+  display:grid;place-items:center;font-weight:800;font-size:18px;color:#fff;flex:0 0 auto}
+.logo-img{display:block;width:44px;height:44px;border-radius:12px;object-fit:contain;object-position:center;padding:0;
+  background:transparent;flex:0 0 auto}
+/* the asset carries its own rounded tile — no CSS backing tile behind it */
+.brand-sm .logo-img{width:44px;height:44px}
+.brand b{font-size:17px;letter-spacing:-.3px}.brand small{display:block;color:var(--text-dim);font-size:11px;letter-spacing:.6px;line-height:1.15;margin-top:1px}
+nav.main{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+nav.main a{text-decoration:none;color:var(--text-dim);font-size:14px;padding:8px 12px;border-radius:999px}
+nav.main a:hover{color:var(--text);background:var(--glass)}
+.hbtn{display:inline-flex;align-items:center;gap:8px;background:var(--glass);color:var(--text);
+  border:1px solid var(--glass-border);border-radius:999px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;
+  transition:transform var(--duration-focus) var(--ease),background var(--duration-focus) var(--ease)}
+.hbtn:hover{background:var(--glass-2);transform:translateY(-1px)}
 
-  .screen{position:absolute;inset:0;padding:26px 48px 34px;display:none;flex-direction:column}
-  .screen.active{display:flex}
+.hero{padding:52px 0 28px;display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center}
+.eyebrow{color:var(--primary-light);font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+.hero h1{font-family:var(--font-display);font-weight:700;font-size:clamp(38px,5vw,62px);line-height:1.04;letter-spacing:-1.5px;margin:14px 0 16px;text-wrap:balance}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,var(--primary-light),var(--secondary));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--text-dim);font-size:16.5px;line-height:1.62;max-width:56ch}
+.cta-row{display:flex;gap:12px;margin-top:26px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:9px;border-radius:999px;padding:13px 24px;font-size:15px;font-weight:600;
+  text-decoration:none;cursor:pointer;border:1px solid transparent;
+  transition:transform var(--duration-focus) var(--ease),background var(--duration-focus) var(--ease),border-color var(--duration-focus) var(--ease)}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{background:#5EA0FF;transform:translateY(-1px)}
+.btn.ghost{background:var(--glass);color:var(--text);border-color:var(--glass-border)}
+.btn.ghost:hover{background:var(--glass-2);transform:translateY(-1px)}
+.stats{display:flex;gap:28px;margin-top:32px;flex-wrap:wrap}
+.stat b{display:block;font-size:23px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.stat span{color:var(--text-dim);font-size:12px;letter-spacing:.4px}
+.keys-card{background:linear-gradient(160deg,rgba(61,139,255,.16),rgba(255,255,255,.04));
+  border:1px solid var(--glass-border);border-radius:var(--radius-lg);padding:20px 22px}
+.keys-card h3{font-size:13px;letter-spacing:1px;text-transform:uppercase;color:var(--primary-light);margin-bottom:8px}
+.keys-card li{list-style:none;display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid rgba(255,255,255,.07);color:var(--text-dim);font-size:14px}
+.keys-card li:first-of-type{border-top:0}
+kbd{background:#FFFFFF14;border:1px solid #FFFFFF26;border-bottom-width:2px;border-radius:7px;padding:2px 9px;color:var(--text);font-family:inherit;font-size:12px;white-space:nowrap}
 
-  /* top bar */
-  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-  .brand{display:flex;align-items:center;gap:12px}
-  .logo{width:44px;height:44px;border-radius:14px;background:#2979FF26;display:grid;place-items:center;font-weight:800;color:var(--primary-light);font-size:20px}
-  .brand .name{font-size:22px;font-weight:700;letter-spacing:-.5px}
-  .brand .tag{font-size:11px;color:var(--text-dim);letter-spacing:.5px}
-  .nav{display:flex;gap:10px}
-  .pill{border-radius:999px;padding:10px 18px;background:#FFFFFF0D;color:var(--text-dim);font-size:13px;font-weight:500;
-        border:2px solid transparent;display:flex;align-items:center;gap:8px}
-  .pill .ic{font-size:15px;line-height:1}
+/* ══════════ TV frame — one padding system: 40px sides, 20px top/bottom ══════════ */
+section.demo{margin-top:16px}
+.demo-head h2{font-size:28px;letter-spacing:-.6px}
+.demo-head p{color:var(--text-dim);margin:6px 0 16px;max-width:68ch;line-height:1.55}
+.tv{position:relative;width:100%;aspect-ratio:16/9;border-radius:22px;overflow:hidden;isolation:isolate;
+  background:linear-gradient(180deg,#0A0F1C,#101828 55%,#0A0F1C);
+  box-shadow:0 30px 90px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.08)}
+.tv::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(120% 95% at 50% 38%,transparent 58%,rgba(0,0,0,.42))}
+.screen{position:absolute;inset:0;padding:20px 40px;display:none;flex-direction:column}
+.screen.active{display:flex}
 
-  /* section header */
-  .sec-head{display:flex;align-items:center;gap:12px;margin:14px 0 10px}
-  .sec-head .bar{width:4px;height:28px;border-radius:2px;background:var(--primary)}
-  .sec-head .ic{color:var(--primary);font-size:16px;opacity:.85}
-  .sec-head .title{font-size:18px;font-weight:600}
-  .sec-head .count{background:#FFFFFF0F;color:var(--text-dim);font-size:11px;border-radius:999px;padding:3px 10px}
+/* focus: transform + border only, 180ms token, z-lift. No bounce, no wash. */
+.focusable{border:2px solid transparent;border-radius:var(--radius);cursor:pointer;position:relative;
+  transition:transform var(--duration-focus) var(--ease),border-color var(--duration-focus) var(--ease),background var(--duration-focus) var(--ease)}
+.focusable.focused{transform:scale(1.05);border-color:var(--primary);z-index:6;background:var(--card-focus)}
+.focusable.focused.large{transform:scale(1.035)}
+button.focusable{font:inherit;color:inherit;background:none;text-align:left}
 
-  /* focusable cards — THE FIX: scale via transform only (graphicsLayer),
-     180ms smooth-out, 2px solid border, NO full-card gradient wash, NO
-     bouncy spring, NO conditional shadow insert. z-index lifts focused card. */
-  .focusable{transition:transform .18s var(--ease),border-color .18s var(--ease),background .18s var(--ease);
-             border:2px solid transparent;border-radius:var(--radius);cursor:pointer;position:relative}
-  .focusable.focused{transform:scale(1.06);border-color:var(--primary);z-index:5;background:var(--card-focus)}
-  .focusable.focused.large{transform:scale(1.04)}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:18px;
+  background:rgba(18,22,31,.9);border:1px solid var(--glass-border);flex:0 0 auto}
+.brand-sm{display:flex;align-items:center;gap:11px}
+.brand-sm .logo{width:40px;height:40px;border-radius:13px;font-size:17px}
+.brand-sm .name{display:block;font-size:19px;font-weight:800;letter-spacing:4px;text-transform:uppercase;line-height:1.15}
+.brand-sm .tag{display:block;font-size:10px;color:var(--text-dim);letter-spacing:.8px;text-transform:uppercase;line-height:1.15;margin-top:1px}
+.nav{display:flex;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:9px 16px;background:rgba(255,255,255,.05);
+  color:var(--text-dim);font-size:13px;font-weight:600;border:2px solid transparent}
+.pill svg{width:16px;height:16px}
+.focusable.focused.pill{background:rgba(202,138,4,.26);color:#fff}
 
-  .row{display:flex;gap:20px;overflow:hidden;padding:10px 4px;margin:-10px -4px}
-  .card{flex:0 0 auto;width:220px;height:180px;background:var(--card);overflow:hidden}
-  .card.large{width:320px;height:220px;border-radius:16px}
-  .card .art{height:62%;background-size:cover;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px}
-  .card.large .art{height:100%}
-  .badge{background:#000A;border-radius:999px;font-size:11px;padding:4px 8px;color:#fff}
-  .info{padding:10px 12px;background:linear-gradient(180deg,transparent,#000C);margin-top:-34px;position:relative}
-  .card.large .info{margin-top:-86px}
-  .info .t{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .info .m{display:flex;justify-content:space-between;color:var(--text-dim);font-size:12px;margin-top:4px}
-  .prog{height:3px;background:var(--track);border-radius:2px;margin-top:8px;overflow:hidden}
-  .prog i{display:block;height:100%;background:var(--primary)}
-  .card.large .prog{height:4px}
+/* hero banner — faithful to old HeroBanner: featured backdrop, title,
+   size/duration/resolution, play button, progress. No description. */
+.hero-banner{position:relative;height:176px;border-radius:20px;overflow:hidden;margin-top:14px;flex:0 0 auto;
+  border:1px solid var(--glass-border);width:100%;padding:0;text-align:left}
+.hero-banner .art{position:absolute;inset:0;clip-path:polygon(52% 0,100% 0,100% 100%,36% 100%)}
+.hero-banner::after{content:"";position:absolute;left:0;right:0;bottom:0;height:12px;pointer-events:none;opacity:.55;
+  background-image:radial-gradient(circle,rgba(0,0,0,.6) 2.2px,transparent 2.7px);background-size:22px 12px;background-position:center}
+.hero-banner .art .big{position:absolute;right:22px;bottom:6px;font-size:120px;font-weight:900;line-height:1;color:rgba(255,255,255,.16);letter-spacing:-7px}
+.hero-banner .scrim{position:absolute;inset:0;padding:18px 22px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;
+  background:linear-gradient(90deg,rgba(0,0,0,.85),rgba(0,0,0,.25) 60%,transparent)}
+.hero-banner .eye{font-size:11px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:var(--primary-light)}
+.hero-banner h3{font-family:var(--font-display);font-size:34px;font-weight:700;letter-spacing:-.5px;margin:4px 0 6px}
+.hero-banner .meta{font-size:13px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.hero-banner .play{margin-top:12px;display:inline-flex;align-items:center;gap:9px;background:var(--primary);color:var(--on-primary);
+  border-radius:999px;padding:11px 22px;font-size:14px;font-weight:700;border:0}
+.hero-banner .play svg{width:16px;height:16px}
+.focusable.focused.hero-banner{border-color:var(--primary)}
+.focusable.focused.hero-banner .play{background:#5EA0FF}
+.hero-banner .prog{display:block;flex:0 0 auto;height:4px;border-radius:2px;background:rgba(255,255,255,.28);margin-top:12px;width:340px;max-width:60%;overflow:hidden}
+.hero-banner .prog i{display:block;height:100%;background:var(--primary)}
 
-  .folder{flex:0 0 auto;width:180px;height:120px;background:var(--card);display:flex;flex-direction:column;
-          align-items:center;justify-content:center;gap:8px}
-  .folder .fic{font-size:34px;color:var(--text-dim)}
-  .focusable.focused .fic{color:var(--secondary)}
-  .folder .t{font-size:14px}.folder .c{font-size:12px;color:var(--text-dim)}
+/* rails inside a scrolling column (like TvLazyColumn) */
+.home-scroll{overflow-y:auto;scrollbar-width:none;min-height:0;flex:1}
+.home-scroll::-webkit-scrollbar{display:none}
+.sec-head{display:flex;align-items:center;gap:11px;margin:14px 0 0;padding-bottom:9px;border-bottom:1px solid rgba(237,242,250,.14)}
+.sec-head .idx{font-family:var(--font-display);font-style:italic;font-size:15px;color:var(--primary);letter-spacing:1px}
+.sec-head .bar{width:4px;height:24px;border-radius:2px;background:var(--primary)}
+.sec-head .title{font-size:17px;font-weight:700}
+.sec-head .count{background:rgba(255,255,255,.08);border:1px solid var(--glass-border);color:var(--text-dim);
+  font-size:11px;border-radius:999px;padding:4px 11px;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:18px;padding:10px;margin:0 -10px}
+.card{flex:0 0 auto;width:178px;height:124px;background:var(--card);overflow:hidden;padding:0;border-radius:8px}
+.card.large{width:258px;height:150px;border-radius:12px}
+.card .art{position:absolute;inset:0}
+.card .art .big{position:absolute;right:10px;bottom:28px;font-size:64px;font-weight:900;line-height:1;color:rgba(255,255,255,.18);letter-spacing:-5px}
+.card.large .art .big{font-size:88px;bottom:32px}
+.card .type{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.55);border:1px solid var(--glass-border);
+  border-radius:8px;padding:4px 8px;font-size:10.5px;font-weight:800;letter-spacing:.5px;color:#fff}
+.card .resume{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.6);border:1px solid var(--glass-border);
+  border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700;color:var(--primary-light)}
+.card .scrim{position:absolute;left:0;right:0;bottom:0;padding:24px 12px 10px;display:block;
+  background:linear-gradient(180deg,transparent,rgba(0,0,0,.88))}
+.card .t{display:block;font-family:var(--font-display);font-size:14.5px;font-weight:700;letter-spacing:.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .m{display:flex;justify-content:space-between;color:var(--text-dim);font-size:12px;margin-top:3px;font-variant-numeric:tabular-nums}
+.card .bar{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.16);margin-top:8px;overflow:hidden}
+.card .bar i{display:block;height:100%;background:var(--primary)}
+.folder{flex:0 0 auto;width:164px;height:100px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px}
+.folder svg{width:32px;height:32px;color:var(--text-dim)}
+.focusable.focused .fic{color:var(--secondary)}
+.folder .t{font-size:14px;font-weight:600;text-align:center}
+.folder .c{font-size:12px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;padding:10px;margin:0 -10px}
+.grid .card{width:auto}
+.head{display:flex;align-items:center;gap:14px;margin-bottom:10px;flex:0 0 auto}
+.backbtn{width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.07);border:2px solid transparent;
+  display:grid;place-items:center;flex:0 0 auto;color:var(--text);padding:0}
+.backbtn svg{width:20px;height:20px}
+.focusable.focused.backbtn{background:var(--primary);color:var(--on-primary)}
+.head h2{font-size:23px;font-weight:750;letter-spacing:-.4px}
+.crumb{color:var(--text-dim);font-size:13px}
+.searchfield{flex:1;display:flex;align-items:center;gap:11px;background:rgba(255,255,255,.06);border:2px solid var(--glass-border);
+  border-radius:16px;padding:13px 18px;color:var(--text-dim);font-size:15px}
+.searchfield svg{width:18px;height:18px;flex:0 0 auto}
+.focusable.focused.searchfield{border-color:var(--primary);background:rgba(202,138,4,.14);color:#fff}
+.empty-note{color:var(--text-dim);font-size:14px;padding:14px 2px}
+.scrollarea{overflow-y:auto;scrollbar-width:none;min-height:0;flex:1}
+.scrollarea::-webkit-scrollbar{display:none}
 
-  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:20px;padding:10px 4px;margin:-10px -4px}
-  .grid .card{width:auto}
+/* details — old fields only: name, size/duration/quality/type chips,
+   Resume/Play-from-Start/Play, download flow, % watched, poster. */
+.det{flex:1;display:grid;grid-template-columns:1.08fr .92fr;gap:44px;align-items:center;min-height:0}
+.det h3{font-family:var(--font-display);font-size:40px;font-weight:700;letter-spacing:-.8px;line-height:1.1;text-wrap:balance}
+.det .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.mchip{background:rgba(255,255,255,.07);border:1px solid var(--glass-border);border-radius:12px;padding:9px 13px;font-size:13px}
+.mchip small{display:block;color:var(--text-dim);font-size:10px;letter-spacing:.6px;text-transform:uppercase}
+.mchip b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.mchip.accent{border-color:rgba(61,139,255,.55)} .mchip.accent b{color:var(--primary-light)}
+.det .acts{display:flex;gap:12px;margin-top:24px;flex-wrap:wrap}
+.tbtn{display:inline-flex;align-items:center;gap:9px;border-radius:18px;padding:15px 28px;font-size:14.5px;font-weight:650;
+  border:2px solid rgba(255,255,255,.14);background:transparent;color:var(--text)}
+.tbtn svg{width:17px;height:17px}
+.tbtn.primary{background:var(--primary);color:var(--on-primary);border-color:transparent}
+.focusable.focused.tbtn{background:var(--primary);color:var(--on-primary);border-color:var(--primary-light)}
+.det .prog{height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:24px;max-width:460px}
+.det .prog i{display:block;height:100%;background:var(--primary)}
+.det .prog-lab{font-size:12px;color:var(--text-dim);margin-top:7px;font-variant-numeric:tabular-nums}
+.poster{border-radius:20px;overflow:hidden;border:1px solid var(--glass-border);aspect-ratio:16/10;position:relative;width:94%;margin-left:auto}
+.poster .big{position:absolute;right:16px;bottom:8px;font-size:140px;font-weight:900;line-height:1;color:rgba(255,255,255,.20);letter-spacing:-8px}
+.poster .pres{position:absolute;left:16px;top:14px;background:rgba(0,0,0,.55);border:1px solid var(--glass-border);
+  border-radius:8px;padding:5px 10px;font-size:12px;font-weight:800;color:var(--primary-light);font-variant-numeric:tabular-nums}
+/* download flow (restored real feature) */
+.dl-row{margin-top:16px;max-width:560px}
+.dl-card{background:rgba(255,255,255,.05);border:1px solid rgba(61,139,255,.4);border-radius:16px;padding:16px 18px}
+.dl-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dl-head .st{font-size:14px;font-weight:650;color:var(--primary-light)}
+.dl-head .pct{font-size:20px;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums}
+.dl-sub{color:var(--text-dim);font-size:12px;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-track{height:8px;border-radius:4px;background:var(--track);margin-top:12px;overflow:hidden}
+.dl-track i{display:block;height:100%;background:linear-gradient(90deg,var(--primary),var(--secondary));transition:width .3s linear}
+.dl-card.done{border-color:rgba(52,211,153,.4)} .dl-card.done .st{color:#34D399}
+.dl-acts{display:flex;gap:10px;margin-top:14px}
+.dl-acts .tbtn{padding:11px 20px;font-size:13.5px;border-radius:14px}
 
-  /* headers on sub-screens */
-  .head{display:flex;align-items:center;gap:16px;margin-bottom:18px}
-  .backbtn{width:48px;height:48px;border-radius:14px;background:#FFFFFF0D;display:grid;place-items:center;font-size:20px;flex:0 0 auto}
-  .head h2{font-size:24px;font-weight:700}
-  .head .crumb{color:var(--text-dim);font-size:14px}
+/* settings — real sections only: Account / Playback / Logout */
+.set-card{background:rgba(18,22,31,.9);border:1px solid var(--glass-border);border-radius:var(--radius-lg);
+  padding:18px 20px;display:flex;flex-direction:column;gap:10px;margin-bottom:14px;max-width:760px}
+.set-title{color:var(--primary-light);font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase}
+.set-row{display:flex;justify-content:space-between;align-items:center;gap:16px;border:2px solid rgba(255,255,255,.10);
+  border-radius:14px;padding:13px 18px;background:transparent;width:100%}
+.focusable.focused.set-row{background:var(--card-focus);border-color:var(--primary)}
+.set-row .st{font-size:15px;font-weight:600}.set-row .sd{font-size:12px;color:var(--text-dim);margin-top:2px;display:block}
+.set-row .val{color:var(--text-dim);font-size:14px;font-variant-numeric:tabular-nums}
+.switch{width:54px;height:31px;border-radius:999px;background:var(--track);position:relative;flex:0 0 auto;
+  transition:background var(--duration-focus) var(--ease)}
+.switch i{position:absolute;top:3px;left:3px;width:25px;height:25px;border-radius:50%;background:#fff;
+  transition:transform var(--duration-focus) var(--ease)}
+.switch.on{background:var(--primary)} .switch.on i{transform:translateX(23px)}
+.logout-btn{max-width:760px;width:100%;height:52px;border-radius:12px;background:#333;color:#fff;font-size:16px;font-weight:600;
+  display:grid;place-items:center;border:2px solid rgba(255,255,255,.14)}
+.focusable.focused.logout-btn{background:#444;border-color:var(--primary-light)}
+.logout-btn.confirm{background:#5C1A1A;border-color:#FB7185}
 
-  /* search */
-  .searchfield{flex:1;display:flex;align-items:center;gap:12px;background:#FFFFFF0A;border:2px solid #2A3348;border-radius:16px;padding:14px 20px;color:var(--text-dim);font-size:16px}
-  .searchfield.focused{border-color:var(--primary)}
+/* player */
+.player-screen{padding:0;background:#000}
+.player-screen .p-art{position:absolute;inset:0;opacity:.35}
+.p-grad{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(0,0,0,.78),transparent 28%,transparent 58%,rgba(0,0,0,.88))}
+.p-top{position:absolute;top:0;left:0;right:0;padding:20px 40px;display:flex;justify-content:space-between;align-items:center;gap:14px}
+.p-title{font-size:21px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-res{background:rgba(18,22,31,.9);border:1px solid var(--glass-border);border-radius:999px;padding:7px 15px;
+  font-size:13px;font-weight:700;color:var(--primary-light);flex:0 0 auto;font-variant-numeric:tabular-nums}
+.p-center{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.p-play{width:88px;height:88px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);
+  display:grid;place-items:center;color:#fff;pointer-events:auto;padding:0}
+.p-play svg{width:34px;height:34px}
+.p-seek-ind{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(0,0,0,.8);
+  border:1px solid var(--glass-border);border-radius:20px;padding:18px 34px;font-size:30px;font-weight:800;
+  display:none;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
+.p-seek-ind.show{display:flex}
+.p-bottom{position:absolute;left:0;right:0;bottom:0;padding:14px 40px 20px}
+.seekbar{border:2px solid transparent;border-radius:12px;padding:10px 6px}
+.focusable.focused.seekbar{border-color:rgba(61,139,255,.9)}
+.seek-track{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.16)}
+.seek-buf{position:absolute;left:0;top:0;bottom:0;width:72%;background:rgba(61,139,255,.25);border-radius:4px}
+.seek-fill{position:absolute;left:0;top:0;bottom:0;width:38%;background:var(--primary);border-radius:4px}
+.seek-thumb{position:absolute;top:50%;left:38%;width:22px;height:22px;border-radius:50%;background:var(--primary);
+  transform:translate(-50%,-50%);box-shadow:0 0 0 4px rgba(61,139,255,.3)}
+.seek-marks{position:absolute;inset:0;display:flex;justify-content:space-between}
+.seek-marks i{width:1px;background:rgba(255,255,255,.18)}
+.p-times{display:flex;justify-content:space-between;color:rgba(255,255,255,.75);font-size:13px;margin:6px 4px 12px;font-variant-numeric:tabular-nums}
+.p-bar{display:flex;justify-content:center;align-items:center;gap:10px;background:rgba(18,22,31,.94);
+  border:1px solid var(--glass-border);border-radius:20px;padding:10px;width:fit-content;margin:0 auto}
+.pbtn{width:62px;height:54px;border-radius:14px;display:grid;place-items:center;color:#fff;background:transparent;
+  border:2px solid transparent;padding:0}
+.pbtn svg{width:22px;height:22px}
+.pbtn.main{width:80px;height:60px;background:rgba(255,255,255,.10);border-radius:16px}
+.focusable.focused.pbtn{background:var(--primary);color:var(--on-primary)}
+.p-hint{text-align:center;color:rgba(255,255,255,.55);font-size:12px;margin-top:10px}
+/* player controls overlay — original behaviour: hidden for a clean picture,
+   ↑ (or click / play toggle) opens them with a fade+rise, ↓ from the seek
+   bar or 4s idle hides them again. Transform/opacity only. */
+.player-screen .p-grad,.player-screen .p-top,.player-screen .p-bottom{
+  transition:opacity .28s var(--ease-move),transform .28s var(--ease-move),visibility 0s}
+.player-screen.controls-hidden .p-grad{opacity:0;transform:none;visibility:hidden;transition-delay:0s,0s,.28s}
+.player-screen.controls-hidden .p-top{opacity:0;transform:translateY(-12px);visibility:hidden;transition-delay:0s,0s,.28s}
+.player-screen.controls-hidden .p-bottom{opacity:0;transform:translateY(12px);visibility:hidden;transition-delay:0s,0s,.28s}
+/* smooth rail scrolling when focus moves to a new row */
+.home-scroll,.scrollarea{scroll-behavior:smooth}
 
-  /* details */
-  .details{display:flex;gap:48px;flex:1;min-height:0}
-  .det-left{flex:.6;display:flex;flex-direction:column;justify-content:center;gap:20px}
-  .det-left h2{font-size:40px;font-weight:700;line-height:1.15}
-  .chips{display:flex;gap:12px;flex-wrap:wrap}
-  .chip{background:#FFFFFF0F;border:1px solid #FFFFFF14;border-radius:12px;padding:10px 14px;display:flex;gap:8px;align-items:center}
-  .chip small{display:block;color:var(--text-dim);font-size:10px}
-  .chip b{font-size:14px}
-  .chip.accent{border-color:#2979FF55}.chip.accent b{color:var(--primary-light)}
-  .actions{display:flex;gap:16px}
-  .btn{border-radius:18px;padding:17px 32px;font-size:15px;font-weight:600;display:flex;gap:10px;align-items:center;background:transparent;color:var(--text)}
-  .btn.primary{background:var(--primary);color:#fff}
-  .btn.focused{background:var(--primary);color:#fff;border-color:var(--primary-light)}
-  .btn:not(.primary).focused{background:var(--card-focus)}
-  .det-right{flex:.4;display:flex;flex-direction:column;justify-content:center;align-items:center}
-  .poster{width:92%;aspect-ratio:16/9;border-radius:20px;overflow:hidden}
-  .poster .art{width:100%;height:100%;background-size:cover}
-  .det-prog{width:92%;height:6px;border-radius:3px;background:var(--track);margin-top:14px;overflow:hidden}
-  .det-prog i{display:block;height:100%;background:var(--primary)}
-  .det-prog-lab{color:var(--text-dim);font-size:12px;margin-top:6px}
+.ctl-row{display:flex;gap:14px;align-items:center;margin-top:16px;flex-wrap:wrap}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{background:rgba(255,255,255,.05);color:var(--text-dim);border:1px solid var(--glass-border);
+  border-radius:999px;padding:9px 17px;font-size:13px;font-weight:600;cursor:pointer;
+  transition:transform var(--duration-focus) var(--ease),background var(--duration-focus) var(--ease),color var(--duration-focus) var(--ease)}
+.tabs button:hover{color:#fff;transform:translateY(-1px)}
+.tabs button.on{color:#fff;border-color:var(--primary);background:rgba(61,139,255,.20)}
+#live-region{color:var(--text-dim);font-size:13px}
 
-  /* settings */
-  .set-card{background:var(--surface);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:14px;margin-bottom:20px}
-  .set-title{color:var(--primary);font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
-  .set-row{display:flex;justify-content:space-between;align-items:center;border:2px solid #FFFFFF24;border-radius:16px;padding:14px 20px}
-  .set-row.focused{background:var(--card-focus)}
-  .switch{width:52px;height:30px;border-radius:999px;background:var(--track);position:relative;flex:0 0 auto}
-  .switch i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .18s var(--ease)}
-  .switch.on{background:var(--primary)}.switch.on i{left:25px}
-  .set-row .st{font-size:15px}.set-row .sd{font-size:12px;color:var(--text-dim)}
+section.info{margin-top:52px}
+section.info>h2{font-size:26px;letter-spacing:-.5px;margin-bottom:8px}
+section.info>.lede{color:var(--text-dim);line-height:1.6;max-width:72ch}
+.fix-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:22px}
+.fix-card{background:linear-gradient(165deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid var(--glass-border);
+  border-radius:var(--radius-lg);padding:22px;transition:transform var(--duration-focus) var(--ease),border-color var(--duration-focus) var(--ease)}
+.fix-card:hover{transform:translateY(-3px);border-color:rgba(61,139,255,.55)}
+.fix-card .tag{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase}
+.fix-card .bad{color:#FB7185}.fix-card .good{color:#34D399}
+.fix-card h3{font-size:17px;margin:10px 0 8px}
+.fix-card p{color:var(--text-dim);font-size:14px;line-height:1.6}
+.fix-card code{color:var(--primary-light);font-size:12.5px}
+.token-table{width:100%;border-collapse:collapse;margin-top:20px;font-size:14px}
+.token-table th,.token-table td{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}
+.token-table th{color:var(--text-dim);font-size:12px;letter-spacing:1px;text-transform:uppercase}
+.token-table td:first-child{font-variant-numeric:tabular-nums;color:var(--primary-light);font-weight:700;white-space:nowrap}
+.swatches{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.sw{border:1px solid var(--glass-border);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.04);font-size:12px;color:var(--text-dim)}
+.sw i{display:block;width:44px;height:26px;border-radius:8px;margin-bottom:8px}
+.check-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 28px;margin-top:18px;list-style:none}
+.check-list li{color:var(--text-dim);font-size:14px;line-height:1.55;padding-left:26px;position:relative}
+.check-list li::before{content:"";position:absolute;left:2px;top:4px;width:14px;height:8px;
+  border-left:2px solid #34D399;border-bottom:2px solid #34D399;transform:rotate(-45deg)}
+.check-list b{color:var(--text)}
+footer{margin-top:60px;padding-top:20px;border-top:1px solid rgba(255,255,255,.08);color:var(--text-dim);font-size:13px;line-height:1.7}
+footer code{color:var(--primary-light)}
+@media (max-width:900px){.hero{grid-template-columns:1fr}.card{width:170px}.card.large{width:240px}}
 
-  /* player */
-  .player-screen{padding:0;background:#000}
-  .p-grad{position:absolute;inset:0;background:linear-gradient(180deg,#000000BF,transparent 30%,transparent 62%,#000000D9);pointer-events:none}
-  .p-top{position:absolute;top:0;left:0;right:0;padding:24px 32px;display:flex;justify-content:space-between;align-items:center}
-  .p-title{font-size:22px;font-weight:600}
-  .p-res{background:#FFFFFF14;border-radius:999px;padding:6px 14px;font-size:13px;color:var(--primary-light);border:1px solid #FFFFFF1F}
-  .p-center{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
-  .p-play{width:92px;height:92px;border-radius:50%;background:#000B;border:2px solid #FFFFFF30;display:grid;place-items:center;font-size:36px;color:#fff}
-  .p-seek-ind{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);background:#000B;border-radius:20px;
-              padding:20px 36px;font-size:32px;font-weight:700;display:none;align-items:center;gap:12px}
-  .p-seek-ind.show{display:flex}
-  .p-bottom{position:absolute;left:0;right:0;bottom:0;padding:18px 48px 26px}
-  .seekbar{border:2px solid transparent;border-radius:10px;padding:8px 4px}
-  .seekbar.focused{border-color:#82B1FFCC}
-  .seek-track{position:relative;height:8px;border-radius:4px;background:var(--track)}
-  .seek-buf{position:absolute;left:0;top:0;bottom:0;width:72%;background:#2979FF40;border-radius:4px}
-  .seek-fill{position:absolute;left:0;top:0;bottom:0;width:38%;background:var(--primary);border-radius:4px}
-  .seek-thumb{position:absolute;top:50%;left:38%;width:22px;height:22px;border-radius:50%;background:var(--primary);transform:translate(-50%,-50%)}
-  .p-times{display:flex;justify-content:space-between;color:#fff9;font-size:13px;margin:8px 2px 14px}
-  .p-controls{display:flex;justify-content:center;align-items:center;gap:14px}
-  .pbtn{width:64px;height:56px;border-radius:18px;display:grid;place-items:center;font-size:22px;color:#fff;background:transparent}
-  .pbtn.main{width:84px;height:64px;background:#FFFFFF14}
-  .pbtn.focused{background:var(--primary)}
-
-  .tabs{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
-  .tabs button{background:#141A26;color:var(--text-dim);border:1px solid #2A3348;border-radius:999px;padding:8px 16px;font-size:13px;cursor:pointer}
-  .tabs button.on{color:#fff;border-color:var(--primary);background:#2979FF26}
-  .note{max-width:1280px;margin:14px auto 0;color:var(--text-dim);font-size:13px;line-height:1.6}
-  .note b{color:var(--text)}
-
-  /* ── View Transitions (skill: hierarchical = directional, lateral = fade,
-        shared poster morph). Fallbacks below for unsupported browsers. ── */
-  ::view-transition-old(screen){animation:vt-out .28s var(--ease) both}
-  ::view-transition-new(screen){animation:vt-in .28s var(--ease) both}
-  ::view-transition-old(screen).nav-back{animation-name:vt-out-back}
-  ::view-transition-new(screen).nav-back{animation-name:vt-in-back}
-  ::view-transition-group(poster){animation-duration:.4s}
-  @keyframes vt-in{from{opacity:0;transform:translateX(48px)}}
-  @keyframes vt-out{to{opacity:0;transform:translateX(-48px)}}
-  @keyframes vt-in-back{from{opacity:0;transform:translateX(-48px)}}
-  @keyframes vt-out-back{to{opacity:0;transform:translateX(48px)}}
-  .screen.enter-forward{animation:vt-in .28s var(--ease) both}
-  .screen.enter-back{animation:vt-in-back .28s var(--ease) both}
-  .screen.exit-forward{animation:vt-out .28s var(--ease) both}
-  .screen.exit-back{animation:vt-out-back .28s var(--ease) both}
-
-  @media (prefers-reduced-motion:reduce){
-    *{animation:none!important;transition:none!important}
-  }
+/* View Transitions (skill recipes): directional hierarchical, fade lateral,
+   shared poster blur morph, live root, pointer pass-through, reduced motion. */
+::view-transition{pointer-events:none}
+::view-transition-old(root){display:none}
+::view-transition-new(root){animation:none}
+::view-transition-old(.nav-forward){--slide-offset:-60px;animation:var(--duration-exit) ease-in both fade reverse,var(--duration-move) ease-in-out both slide reverse}
+::view-transition-new(.nav-forward){--slide-offset:60px;animation:var(--duration-enter) ease-out var(--duration-exit) both fade,var(--duration-move) ease-in-out both slide}
+::view-transition-old(.nav-back){--slide-offset:60px;animation:var(--duration-exit) ease-in both fade reverse,var(--duration-move) ease-in-out both slide reverse}
+::view-transition-new(.nav-back){--slide-offset:-60px;animation:var(--duration-enter) ease-out var(--duration-exit) both fade,var(--duration-move) ease-in-out both slide}
+::view-transition-old(.fade-out){animation:var(--duration-exit) ease-in fade reverse}
+::view-transition-new(.fade-in){animation:var(--duration-enter) ease-out var(--duration-exit) both fade}
+::view-transition-group(.morph){animation-duration:var(--duration-move)}
+::view-transition-image-pair(.morph){animation-name:via-blur}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes slide{from{translate:var(--slide-offset)}to{translate:0}}
+@keyframes via-blur{30%{filter:blur(3px)}}
+.screen.enter-forward{animation:slide-in var(--duration-enter) var(--ease-move) both}
+.screen.enter-back{animation:slide-in-back var(--duration-enter) var(--ease-move) both}
+@keyframes slide-in{from{opacity:0;transform:translateX(48px)}to{opacity:1;transform:none}}
+@keyframes slide-in-back{from{opacity:0;transform:translateX(-48px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}
+  ::view-transition-old(*),::view-transition-new(*),::view-transition-group(*){animation-duration:0s!important;animation-delay:0s!important}
+}
 </style>
 </head>
 <body>
-<h1>Aruvi TV — UI Redesign v4 (demo)</h1>
-<p class="sub">TV-only redesign. Fixes vs v3.0.1: <b>no bouncy spring</b> (no row shake), <b>no blue gradient wash over thumbnails</b> (real 2px border), focused card lifts <b>above</b> neighbours, neutral shadows only.</p>
-<p class="keys">Navigate: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> &nbsp; Select: <kbd>Enter</kbd> &nbsp; Back: <kbd>Esc</kbd> &nbsp; Sound: <kbd>M</kbd> <button id="sound-toggle" style="background:#141A26;color:#fff;border:1px solid #2A3348;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:12px">🔊 Sound on</button> <span style="color:#A8B2C1">(focus tick + select click, synthesized — same role as TvSound in the APK)</span></p>
+<a class="skip" href="#demo">Skip to demo</a>
 
-<div class="tv" id="tv">
-  <div class="glow"></div>
+<header class="site">
+  <a class="brand" href="#top" aria-label="Aruvi TV redesign v4 home">
+    <img class="logo-img" src="assets/app-logo-trimmed.webp" alt="Aruvi logo">
+    <span><b>Aruvi TV</b><small>REDESIGN V4 · DEMO</small></span>
+  </a>
+  <nav class="main" aria-label="Page">
+    <a href="#demo">Demo</a><a href="#fixes">Fixes</a><a href="#motion">Motion</a><a href="#tokens">Tokens</a><a href="#a11y">Access</a>
+    <button class="hbtn" id="sound-toggle-top" type="button" aria-pressed="true">🔊 Sound on</button>
+  </nav>
+</header>
 
-  <!-- HOME -->
-  <section class="screen active" data-screen="home">
-    <div class="topbar">
-      <div class="brand"><div class="logo">A</div><div><div class="name">Aruvi</div><div class="tag">Stream your files</div></div></div>
-      <div class="nav">
-        <div class="pill focusable" data-goto="search"><span class="ic">⌕</span>Search</div>
-        <div class="pill focusable" data-goto="grab"><span class="ic">▦</span>Movies</div>
-        <div class="pill focusable" data-goto="settings"><span class="ic">⚙</span>Settings</div>
+<main class="wrap" id="top">
+  <div class="hero">
+    <div>
+      <p class="eyebrow">Aruvi TV · Faithful redesign · v4</p>
+      <h1>Same app you know.<br><em>Minus the shake.</em></h1>
+      <p>Every screen and feature here exists in the real TV code — hero banner for the featured title, continue-watching and recent rails, folder grid, search, details with play/resume and the download flow, account/playback settings, and the player. Nothing invented: no descriptions, no watchlist, no episodes rail, no grabber screen. Motion and focus are rebuilt for low-resource TV hardware: transform-only, no bounce, no colour wash, no blur effects inside the TV layer.</p>
+      <div class="cta-row">
+        <a class="btn primary" href="#demo">▶ Try the live demo</a>
+        <a class="btn ghost" href="#fixes">What was broken</a>
+      </div>
+      <div class="stats" aria-label="Key numbers">
+        <div class="stat"><b>180ms</b><span>focus response</span></div>
+        <div class="stat"><b>0</b><span>bounce overshoot</span></div>
+        <div class="stat"><b>2px</b><span>real focus border</span></div>
+        <div class="stat"><b>6</b><span>TV screens</span></div>
       </div>
     </div>
-
-    <div class="sec-head"><div class="bar"></div><span class="ic">▶</span><span class="title">Continue Watching</span><span class="count">3 in progress</span></div>
-    <div class="row" id="row-continue"></div>
-
-    <div class="sec-head"><div class="bar"></div><span class="ic">◷</span><span class="title">Recently Added</span><span class="count">Latest uploads</span></div>
-    <div class="row" id="row-recent"></div>
-
-    <div class="sec-head"><div class="bar"></div><span class="ic">▤</span><span class="title">Your Library</span><span class="count">4 folders</span></div>
-    <div class="row" id="row-folders"></div>
-  </section>
-
-  <!-- FOLDER -->
-  <section class="screen" data-screen="folder">
-    <div class="head"><div class="backbtn focusable" data-back>←</div><span style="font-size:26px">▤</span><h2>Movies</h2><span class="crumb">/ Tamil · 2026</span></div>
-    <div class="grid" id="folder-grid"></div>
-  </section>
-
-  <!-- SEARCH -->
-  <section class="screen" data-screen="search">
-    <div class="head">
-      <div class="backbtn focusable" data-back>←</div>
-      <div class="searchfield focusable" id="searchfield">⌕ <span id="searchtext">Search files…</span></div>
+    <div class="keys-card">
+      <h3>Remote controls</h3>
+      <ul>
+        <li><span>Move focus</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></span></li>
+        <li><span>Select / play</span><kbd>Enter</kbd></li>
+        <li><span>Back</span><kbd>Esc</kbd></li>
+        <li><span>Mute focus sound</span><kbd>M</kbd></li>
+        <li><span>Scrub ±30s (player)</span><span><kbd>←</kbd> <kbd>→</kbd> on seek bar</span></li>
+        <li><span>Open player controls</span><kbd>↑</kbd></li>
+        <li><span>Hide player controls</span><kbd>↓</kbd> on seek bar</li>
+      </ul>
     </div>
-    <div class="grid" id="search-grid"></div>
-  </section>
+  </div>
 
-  <!-- DETAILS -->
-  <section class="screen" data-screen="details">
-    <div class="head" style="margin-bottom:0"><div class="backbtn focusable" data-back>←</div><span class="crumb" id="det-crumb">Home / Recently Added</span></div>
-    <div class="details">
-      <div class="det-left">
-        <h2 id="det-title">Jailer Returns</h2>
-        <div class="chips">
-          <div class="chip">💾<div><small>Size</small><b id="det-size">1.4 GB</b></div></div>
-          <div class="chip">⏱<div><small>Duration</small><b id="det-dur">2h 21m</b></div></div>
-          <div class="chip accent">HD<div><small>Quality</small><b id="det-res">1920×1080</b></div></div>
-          <div class="chip">▤<div><small>Type</small><b>MKV</b></div></div>
+  <!-- ═══ TV DEMO — mirrors real TV code, nothing invented ═══ -->
+  <section class="demo" id="demo" aria-label="Interactive Aruvi TV demo">
+    <div class="demo-head">
+      <h2>Live TV demo</h2>
+      <p>Drive it with the arrow keys like a remote. Home opens on the hero banner — push ↓ and it scrolls away like the original list. In the player the picture starts clean: ↑ opens the controls, ↓ hides them again.</p>
+    </div>
+
+    <div class="tv" id="tv">
+      <!-- HOME: topbar (Search · Settings) + hero banner + 3 rails -->
+      <section class="screen active" data-screen="home" aria-label="Home">
+        <div class="topbar">
+          <div class="brand-sm"><img class="logo-img" src="assets/app-logo-trimmed.webp" alt="Aruvi logo"><span><span class="name">Aruvi</span><br><span class="tag">Stream your files</span></span></div>
+          <div class="nav">
+            <button class="pill focusable" type="button" data-goto="search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</button>
+            <button class="pill focusable" type="button" data-goto="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings</button>
+          </div>
         </div>
-        <div class="actions">
-          <div class="btn primary focusable" id="btn-play" data-goto="player">▶ <span id="btn-play-label">Resume · 62%</span></div>
-          <div class="btn focusable" id="btn-download">⭳ Download</div>
+
+        <div class="home-scroll scrollarea" id="home-scroll">
+        <button class="hero-banner focusable large" type="button" id="hero-banner" aria-label="Featured: Jailer Returns, 62 percent watched. Activate to open details.">
+          <span class="art" id="hero-art" data-art><span class="big" aria-hidden="true">J</span></span>
+          <span class="scrim">
+            <span class="eye">Continue watching</span>
+            <h3 id="hero-title">Jailer Returns</h3>
+            <span class="meta" id="hero-meta">1.4 GB · 2:21:00 · 1920×1080</span>
+            <span class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg><span id="hero-play-label">Resume</span></span>
+            <span class="prog" aria-hidden="true"><i id="hero-prog" style="width:62%"></i></span>
+          </span>
+        </button>
+
+          <div class="sec-head"><span class="idx">01</span><span class="bar"></span><span class="title">Continue Watching</span><span class="count">3 in progress</span></div>
+          <div class="row" id="row-continue"></div>
+          <div class="sec-head"><span class="idx">02</span><span class="bar"></span><span class="title">Recently Added</span><span class="count">Latest uploads</span></div>
+          <div class="row" id="row-recent"></div>
+          <div class="sec-head"><span class="idx">03</span><span class="bar"></span><span class="title">Your Library</span><span class="count">4 folders</span></div>
+          <div class="row" id="row-folders"></div>
         </div>
+      </section>
+
+      <!-- DETAILS: name · size/duration/quality/type · play · download flow · poster -->
+      <section class="screen" data-screen="details" aria-label="Details">
+        <div class="head">
+          <button class="backbtn focusable" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg></button>
+          <span class="crumb" id="det-crumb">Home / Continue Watching</span>
+        </div>
+        <div class="det">
+          <div>
+            <h3 id="det-title">Jailer Returns</h3>
+            <div class="chips" id="det-meta"></div>
+            <div class="acts" id="det-acts"></div>
+            <div class="dl-row" id="det-dl"></div>
+            <div class="prog" aria-hidden="true"><i id="det-prog" style="width:62%"></i></div>
+            <p class="prog-lab" id="det-prog-lab"></p>
+          </div>
+          <div class="poster" id="det-poster"><span class="pres" id="det-pres">1920×1080</span><span class="big" id="det-big">J</span></div>
+        </div>
+      </section>
+
+      <!-- FOLDER: breadcrumb + subfolders first, then files -->
+      <section class="screen" data-screen="folder" aria-label="Folder">
+        <div class="head">
+          <button class="backbtn focusable" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg></button>
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#5EA0FF" stroke-width="1.8" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <h2 id="folder-title">Movies</h2><span class="crumb" id="folder-crumb">Your Library / Tamil · 2026</span>
+        </div>
+        <div class="scrollarea"><div class="grid" id="folder-grid"></div><p class="empty-note" id="folder-empty" hidden>This folder is empty — no files or subfolders here.</p></div>
+      </section>
+
+      <!-- SEARCH: back + field + results / no-results -->
+      <section class="screen" data-screen="search" aria-label="Search">
+        <div class="head">
+          <button class="backbtn focusable" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg></button>
+          <div class="searchfield focusable" id="searchfield" role="button" tabindex="-1" aria-label="Search field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span id="searchtext">Search files…</span>
+          </div>
+        </div>
+        <div class="scrollarea"><div class="grid" id="search-grid"></div><p class="empty-note" id="search-empty" hidden>No results found — try a different search.</p></div>
+      </section>
+
+      <!-- SETTINGS: Account · Playback (auto-play next) · Logout -->
+      <section class="screen" data-screen="settings" aria-label="Settings">
+        <div class="head">
+          <button class="backbtn focusable" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg></button>
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#5EA0FF" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
+          <h2>Settings</h2>
+        </div>
+        <div class="scrollarea">
+          <div class="set-card">
+            <p class="set-title">Account</p>
+            <div class="set-row"><span><span class="st">Logged in as</span></span><span class="val">aruvii-user</span></div>
+          </div>
+          <div class="set-card">
+            <p class="set-title">Playback</p>
+            <div class="set-row focusable" role="button" tabindex="-1" aria-label="Auto-play next file"><span><span class="st">Auto-play next file</span></span><span class="switch on"><i></i></span></div>
+          </div>
+          <button class="logout-btn focusable" type="button" id="logout-btn" aria-label="Logout">Logout</button>
+        </div>
+      </section>
+
+      <!-- PLAYER: title · resolution · seek ±30s · controls -->
+      <section class="screen player-screen controls-hidden" data-screen="player" aria-label="Player">
+        <div class="p-art" aria-hidden="true"></div>
+        <div class="p-grad"></div>
+        <div class="p-top">
+          <p class="p-title" id="p-title">Jailer Returns</p>
+          <span class="p-res" id="p-res">1920×1080</span>
+        </div>
+        <div class="p-center">
+          <button class="p-play focusable" type="button" id="btn-playpause-hero" aria-label="Play or pause">
+            <svg id="hero-play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+          </button>
+        </div>
+        <div class="p-seek-ind" id="seek-ind" aria-hidden="true">▶▶ +30s</div>
+        <div class="p-bottom">
+          <div class="seekbar focusable" id="seekbar" role="slider" tabindex="-1" aria-label="Seek bar. Left and right arrows scrub 30 seconds." aria-valuemin="0" aria-valuemax="8460" aria-valuenow="3215">
+            <div class="seek-track">
+              <div class="seek-buf"></div><div class="seek-fill" id="seek-fill"></div><div class="seek-thumb" id="seek-thumb"></div>
+              <div class="seek-marks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+          </div>
+          <div class="p-times"><span id="t-cur">53:35</span><span id="t-dur">2:21:00</span></div>
+          <div class="p-bar">
+            <button class="pbtn focusable" type="button" data-seek="-30" aria-label="Back 30 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5v14L2 12zM22 5v14l-9-7z" fill="currentColor"/></svg></button>
+            <button class="pbtn main focusable" type="button" id="btn-playpause" aria-label="Play or pause"><svg id="pp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg></button>
+            <button class="pbtn focusable" type="button" data-seek="30" aria-label="Forward 30 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5v14l9-7zM2 5v14l9-7z" fill="currentColor"/></svg></button>
+            <button class="pbtn focusable" type="button" data-goto="settings" aria-label="Player settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
+          </div>
+          <p class="p-hint">↑ opens controls · ↓ from the seek bar (or 4s idle) hides them</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="ctl-row">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Screens">
+        <button type="button" data-tab="home" class="on" aria-pressed="true">Home</button>
+        <button type="button" data-tab="details" aria-pressed="false">Details</button>
+        <button type="button" data-tab="folder" aria-pressed="false">Folder</button>
+        <button type="button" data-tab="search" aria-pressed="false">Search</button>
+        <button type="button" data-tab="player" aria-pressed="false">Player</button>
+        <button type="button" data-tab="settings" aria-pressed="false">Settings</button>
       </div>
-      <div class="det-right">
-        <div class="poster"><div class="art" id="det-poster" style="background:linear-gradient(135deg,hsl(210 70% 38%),hsl(250 75% 22%) 60%,hsl(265 80% 16%))"></div></div>
-        <div class="det-prog"><i id="det-prog-fill" style="width:62%"></i></div>
-        <div class="det-prog-lab" id="det-prog-lab">62% watched</div>
-      </div>
+      <button class="hbtn" id="sound-toggle" type="button" aria-pressed="true">🔊 Sound on</button>
+      <p id="live-region" role="status" aria-live="polite">Now on Home.</p>
     </div>
   </section>
 
-  <!-- SETTINGS -->
-  <section class="screen" data-screen="settings">
-    <div class="head"><div class="backbtn focusable" data-back>←</div><h2>Settings</h2></div>
-    <div class="set-card">
-      <div class="set-title">Playback</div>
-      <div class="set-row focusable"><div><div class="st">Player resize</div><div class="sd">Fit · Fill · Zoom — remembered across sessions</div></div><div class="switch on"><i></i></div></div>
-      <div class="set-row focusable"><div><div class="st">Focus sound</div><div class="sd">Click + navigate feedback</div></div><div class="switch on"><i></i></div></div>
-      <div class="set-row focusable"><div><div class="st">Reduce motion</div><div class="sd">No bounce, no wash — calm focus only</div></div><div class="switch"><i></i></div></div>
-    </div>
-    <div class="set-card">
-      <div class="set-title">Library</div>
-      <div class="set-row focusable"><div><div class="st">Server</div><div class="sd">movie.aaruvi.space</div></div><span class="crumb">›</span></div>
+  <!-- FIXES -->
+  <section class="info" id="fixes">
+    <h2>What was broken in v3.0.1 — and the v4 fix</h2>
+    <p class="lede">Audited against the installed skill docs (view-transition recipes, ui-ux-pro-max UX rules, web-interface guidelines) and against the real old TV code. The APK is frozen until you approve this design.</p>
+    <div class="fix-grid">
+      <article class="fix-card"><span class="tag bad">Was · shaking</span><h3>Bouncy spring → row trembles</h3><p><code>MediumBouncy</code> overshoots past 1.08 and oscillates; TV lazy rows re-scroll to the growing card every frame. <b>V4:</b> no-bounce spring, 180ms, transform-only via <code>graphicsLayer</code> — layout bounds never move while animating.</p></article>
+      <article class="fix-card"><span class="tag bad">Was · blue overlap</span><h3>“Glow border” painted the whole poster</h3><p>The copied TelePlay glow filled the card with a translucent blue gradient over the thumbnail, plus blue shadows inserted/removed on focus. <b>V4:</b> an always-present 2px border (transparent when unfocused), neutral shadows only, scrim only where text sits.</p></article>
+      <article class="fix-card"><span class="tag bad">Was · card under card</span><h3>Focused card slid underneath neighbours</h3><p>Scaled cards have no z-order, so the next poster drew over the focused one’s edge. <b>V4:</b> focused card lifts with <code>zIndex</code> — it always sits on top, cleanly.</p></article>
+      <article class="fix-card"><span class="tag good">Faithful</span><h3>Only real TV features — nothing invented</h3><p>No synopsis/description fields (the API model has none), no watchlist, no episodes rail, no spotlight panel, no grabber screen. Hero banner, rails, folder grid, search, details download flow, account/playback settings and player — all exactly as the old TV code has them.</p></article>
     </div>
   </section>
 
-  <!-- GRAB / MOVIES -->
-  <section class="screen" data-screen="grab">
-    <div class="head">
-      <div class="backbtn focusable" data-back>←</div>
-      <div class="searchfield focusable" id="grabfield">⬇ <span id="grabtext">Search movies to grab into your library…</span></div>
-    </div>
-    <div class="sec-head"><div class="bar"></div><span class="ic">▦</span><span class="title">Results</span><span class="count">Select a result to grab it</span></div>
-    <div class="grid" id="grab-grid"></div>
+  <!-- MOTION -->
+  <section class="info" id="motion">
+    <h2>Motion tokens</h2>
+    <p class="lede">One shared token set (ui-ux-pro-max: shared motion tokens, exit faster than enter). Forward navigation slides in, back slides out reversed, lateral tab changes cross-fade, and the poster morphs card → details.</p>
+    <table class="token-table">
+      <thead><tr><th>Token</th><th>Value</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td>--duration-focus</td><td>180ms</td><td>Focus ring + scale, switch</td></tr>
+        <tr><td>--duration-exit</td><td>150ms</td><td>Outgoing screen (faster than enter)</td></tr>
+        <tr><td>--duration-enter</td><td>210ms</td><td>Incoming screen reveal</td></tr>
+        <tr><td>--duration-move</td><td>400ms</td><td>Shared poster morph, progress bars</td></tr>
+        <tr><td>--ease-move</td><td>cubic-bezier(.5,0,.2,1)</td><td>Screen slides</td></tr>
+      </tbody>
+    </table>
   </section>
 
-  <!-- PLAYER -->
-  <section class="screen player-screen" data-screen="player">
-    <div class="p-grad"></div>
-    <div class="p-top"><div class="p-title" id="p-title">Now Playing</div><div class="p-res">1080p</div></div>
-    <div class="p-center"><div class="p-play">▶</div></div>
-    <div class="p-seek-ind" id="seek-ind">▶▶ +30s</div>
-    <div class="p-bottom">
-      <div class="seekbar focusable" id="seekbar">
-        <div class="seek-track"><div class="seek-buf"></div><div class="seek-fill" id="seek-fill"></div><div class="seek-thumb" id="seek-thumb"></div></div>
-      </div>
-      <div class="p-times"><span id="t-cur">52:14</span><span id="t-dur">2:21:00</span></div>
-      <div class="p-controls">
-        <div class="pbtn focusable" data-seek="-30">⏮</div>
-        <div class="pbtn main focusable" id="btn-playpause">⏸</div>
-        <div class="pbtn focusable" data-seek="30">⏭</div>
-        <div class="pbtn focusable" data-goto="settings">⚙</div>
-      </div>
-      <p style="text-align:center;color:#fff6;font-size:12px;margin-top:10px">← / → on the seek bar scrubs ±30s (player logic untouched in the app)</p>
+  <!-- TOKENS -->
+  <section class="info" id="tokens">
+    <h2>Design tokens</h2>
+    <p class="lede">Repertory-cinema layout (ui-ux-pro-max design-system, variance 8/bold-asymmetric) on a deep-navy + azure palette: serif display type for titles, numbered rails with rules, and a diagonal-cut hero with a film-perforation strip. <b>Low-resource TV rule:</b> blur/glass is used only on this webpage’s header — inside the TV screens everything is solid surfaces and static gradients (vignette, perforation and diagonal are one-time paints), because low-end TV GPUs cannot afford per-frame backdrop blur or filter effects. All TV screens share one padding system: 40px sides, 20px top/bottom.</p>
+    <div class="swatches" aria-label="Colour tokens">
+      <div class="sw"><i style="background:#0A0F1C"></i>Background<br>#0A0F1C</div>
+      <div class="sw"><i style="background:#101828"></i>Surface<br>#101828</div>
+      <div class="sw"><i style="background:#17233A"></i>Card<br>#17233A</div>
+      <div class="sw"><i style="background:#22304F"></i>Card focused<br>#22304F</div>
+      <div class="sw"><i style="background:#3D8BFF"></i>Primary · azure<br>#3D8BFF</div>
+      <div class="sw"><i style="background:#8FBBFF"></i>Primary light<br>#8FBBFF</div>
+      <div class="sw"><i style="background:#22D3EE"></i>Secondary · cyan<br>#22D3EE</div>
+      <div class="sw"><i style="background:#9FB0C9"></i>Text dim<br>#9FB0C9</div>
     </div>
   </section>
-</div>
 
-<div class="tabs" id="tabs">
-  <button data-tab="home" class="on">Home</button><button data-tab="folder">Folder</button><button data-tab="search">Search</button>
-  <button data-tab="grab">Grab / Movies</button>
-  <button data-tab="details">Details</button><button data-tab="player">Player</button><button data-tab="settings">Settings</button>
-</div>
+  <!-- A11Y -->
+  <section class="info" id="a11y">
+    <h2>Accessibility, per the guidelines</h2>
+    <ul class="check-list">
+      <li><b>Visible focus everywhere</b> — 2px ring on every interactive element, never outline-none without replacement.</li>
+      <li><b>Keyboard-first</b> — full D-pad model, Esc = back, predictable back behaviour, deep-linkable screens (<code>#player</code>, <code>#details</code>…).</li>
+      <li><b>Reduced motion honoured</b> — the skill’s kill-switch CSS zeroes view-transition and UI animation durations.</li>
+      <li><b>Transform/opacity only</b> — no layout animation, no <code>transition: all</code>, interruptible at any frame.</li>
+      <li><b>Labels &amp; live regions</b> — icon buttons labelled, screen changes announced via <code>aria-live</code>, semantic landmarks + skip link.</li>
+      <li><b>No decorative infinite animation</b> — nothing loops on TV screens; motion only on interaction/loading.</li>
+    </ul>
+  </section>
 
-<p class="note">
-  <b>What changed in the app (branch <code>feat/ui-redesign-v4</code>, TV flavor only):</b>
-  cards use a no-bounce spring at fixed motion scale via <code>graphicsLayer</code> (was <code>MediumBouncy</code> — overshoot made TvLazyRow re-scroll every frame = shake);
-  the full-card blue gradient “glow” overlay is gone, replaced by an always-present 2&nbsp;dp border (was inserted/removed on focus); blue spot shadows removed (neutral only);
-  focused card gets <code>zIndex</code> so it draws above neighbours instead of under them; home gets pill nav + count pills + static top glow; details buttons are 18&nbsp;dp pills; player seek bar is always-bordered, 8&nbsp;dp track.
-  Player/folder/search <b>logic, callbacks and all variable names are unchanged</b>; mobile flavor untouched.
-</p>
+  <footer>
+    Aruvi TV redesign v4 · branch <code>feat/ui-redesign-v4</code> · TV flavor only · mirrors the real TV code feature-for-feature (hero banner, rails, folder, search, details incl. download flow, settings, player) · no invented descriptions or screens · mobile flavor untouched · APK remains frozen until this design is approved.
+  </footer>
+</main>
 
 <script>
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const HUES=[[210,265],[150,200],[20,60],[280,330],[330,20],[95,150],[45,90],[190,240]];
-const TITLES=["Jailer Returns","Midnight Signal","The Last Reel","Monsoon Hearts","Static","Karuppan","Neon District","Paper Moons","Echo Valley","Final Frame"];
-const SIZES=["1.4 GB","812 MB","2.1 GB","640 MB","1.8 GB","960 MB"];
-const grad=i=>{const[a,b]=HUES[i%HUES.length];return `linear-gradient(135deg,hsl(${a} 70% 38%),hsl(${(a+40)%360} 75% 22%) 60%,hsl(${b} 80% 16%))`};
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 
-function card(i,{large=false,prog=0}={}){
-  const el=document.createElement("div");
-  el.className="card focusable"+(large?" large":""); el.dataset.title=TITLES[i%TITLES.length];
-  el.dataset.prog=prog; el.dataset.idx=i;
-  el.innerHTML=`<div class="art" style="background:${grad(i)}"><span class="badge">🎬</span></div>
-    <div class="info"><div class="t">${TITLES[i%TITLES.length]}</div>
-    <div class="m"><span>${SIZES[i%SIZES.length]}</span><span>2h ${10+i*3}m</span></div>
-    ${prog?`<div class="prog"><i style="width:${prog}%"></i></div>`:""}</div>`;
+/* ── mock data using ONLY real FileItem fields ──
+   fileName · formattedSize · formattedDuration · width×height · fileType · progress% */
+const ITEMS=[
+ {t:"Jailer Returns.mkv",size:"1.4 GB",dur:"2:21:00",res:"1920×1080",type:"MKV",prog:62,h:210,seed:"J"},
+ {t:"Midnight Signal.mkv",size:"812 MB",dur:"1:58:12",res:"3840×2160",type:"MKV",prog:18,h:265,seed:"M"},
+ {t:"The Last Reel.mp4",size:"2.1 GB",dur:"2:04:37",res:"1920×1080",type:"MP4",prog:87,h:28,seed:"L"},
+ {t:"Monsoon Hearts.mkv",size:"640 MB",dur:"2:10:05",res:"1280×720",type:"MKV",prog:0,h:330,seed:"M"},
+ {t:"Static.mp4",size:"1.8 GB",dur:"1:47:51",res:"3840×2160",type:"MP4",prog:0,h:190,seed:"S"},
+ {t:"Karuppan.mkv",size:"960 MB",dur:"2:02:19",res:"1920×1080",type:"MKV",prog:44,h:120,seed:"K"},
+ {t:"Neon District.mp4",size:"1.4 GB",dur:"1:56:40",res:"1280×720",type:"MP4",prog:0,h:300,seed:"N"},
+ {t:"Paper Moons.mkv",size:"720 MB",dur:"2:15:08",res:"1920×1080",type:"MKV",prog:0,h:45,seed:"P"},
+ {t:"Echo Valley.mp4",size:"1.1 GB",dur:"1:49:26",res:"3840×2160",type:"MP4",prog:0,h:160,seed:"E"},
+ {t:"Final Frame.mkv",size:"890 MB",dur:"1:38:57",res:"1280×720",type:"MKV",prog:0,h:350,seed:"F"},
+];
+const art=h=>`radial-gradient(120% 90% at 20% 0%,hsl(${h} 85% 55%/.55),transparent 55%),radial-gradient(100% 100% at 90% 100%,hsl(${(h+60)%360} 80% 40%/.5),transparent 60%),linear-gradient(150deg,hsl(${h} 65% 30%),hsl(${(h+40)%360} 70% 16%))`;
+const playSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>';
+const replaySvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg>';
+const dlSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></svg>';
+
+function mediaCard(it,{large=false}={}){
+  const el=document.createElement("button");
+  el.type="button"; el.className="card focusable"+(large?" large":"");
+  el.dataset.kind="media";
+  Object.assign(el.dataset,{title:it.t,size:it.size,dur:it.dur,res:it.res,type:it.type,prog:it.prog,h:it.h,seed:it.seed});
+  el.setAttribute("aria-label",`${it.t}, ${it.size}, ${it.dur}${it.prog?`, ${it.prog} percent watched`:""}`);
+  el.innerHTML=`<span class="art" style="background:${art(it.h)}" data-art><span class="big" aria-hidden="true">${it.seed}</span></span>
+    ${it.prog?`<span class="resume">▶ Resume</span>`:""}<span class="type">${it.type}</span>
+    <span class="scrim"><span class="t">${it.t}</span><span class="m"><span>${it.size}</span><span>${it.dur}</span></span><span class="bar"><i style="width:${it.prog}%"></i></span></span>`;
   return el;
 }
-function folder(name,count){
-  const el=document.createElement("div"); el.className="folder focusable";
-  el.innerHTML=`<div class="fic">▤</div><div class="t">${name}</div><div class="c">${count} files</div>`;
-  el.dataset.folder=name; return el;
+function folderCard(name,count){
+  const el=document.createElement("button");
+  el.type="button"; el.className="folder focusable"; el.dataset.kind="folder"; el.dataset.folder=name;
+  el.setAttribute("aria-label",`Folder ${name}, ${count} files`);
+  el.innerHTML=`<svg class="fic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="t">${name}</span><span class="c">${count} files</span>`;
+  return el;
 }
-for(let i=0;i<3;i++) $("#row-continue").appendChild(card(i,{large:true,prog:[62,18,87][i]}));
-for(let i=3;i<8;i++) $("#row-recent").appendChild(card(i));
-[["Tamil Movies 2026",128],["English Series",64],["4K Remux",39],["Kids",52]].forEach(f=>$("#row-folders").appendChild(folder(f[0],f[1])));
-["Action","Drama","Comedy","Series Pack","Documentary"].forEach((n,i)=>$("#folder-grid").appendChild(folder(n,20+i*11)));
-for(let i=0;i<5;i++) $("#search-grid").appendChild(card(5+i,{prog:i==1?44:0}));
-for(let i=0;i<5;i++){ const c=card(2+i); c.querySelector(".badge").textContent="⬇ Grab"; $("#grab-grid").appendChild(c); }
+[0,1,2].forEach(i=>$("#row-continue").appendChild(mediaCard(ITEMS[i],{large:true})));
+[3,4,5,6,7].forEach(i=>$("#row-recent").appendChild(mediaCard(ITEMS[i])));
+[["Tamil Movies 2026",128],["English Series",64],["4K Remux",39],["Kids & Family",52]].forEach(f=>$("#row-folders").appendChild(folderCard(f[0],f[1])));
+/* folder: subfolders first, then files (like FolderScreen) */
+[["Action",24],["Drama",31]].forEach(f=>$("#folder-grid").appendChild(folderCard(f[0],f[1])));
+[0,3,5].forEach(i=>$("#folder-grid").appendChild(mediaCard(ITEMS[i])));
+[8,9,2,5,0].forEach(i=>$("#search-grid").appendChild(mediaCard(ITEMS[i])));
 
-/* ── TvSound equivalent: synthesized focus tick + select click ── */
-let audioCtx=null, soundOn=true;
-function ac(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==="suspended") audioCtx.resume(); return audioCtx; }
-function blip(freq,dur=0.05,type="sine",gain=0.06){
-  if(!soundOn) return;
-  try{ const a=ac(),o=a.createOscillator(),g=a.createGain(),t=a.currentTime;
-    o.type=type; o.frequency.value=freq;
-    g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    o.connect(g).connect(a.destination); o.start(t); o.stop(t+dur);
-  }catch(e){}
+/* hero banner = featured continue-watching item (HeroBanner) */
+function renderHero(it){
+  $("#hero-art").style.background=art(it.h);
+  $("#hero-title").textContent=it.t.replace(/\.(mkv|mp4)$/i,"");
+  $("#hero-meta").textContent=`${it.size} · ${it.dur} · ${it.res}`;
+  $("#hero-play-label").textContent=it.prog?`Resume · ${it.prog}%`:"Play";
+  $("#hero-prog").style.width=it.prog+"%";
+  $("#hero-banner").setAttribute("aria-label",`Featured: ${it.t}, ${it.size}, ${it.dur}${it.prog?`, ${it.prog} percent watched`:""}. Activate to open details.`);
 }
-const sndFocus=()=>blip(880,0.045,"sine",0.035);
-const sndClick=()=>{ blip(660,0.06,"triangle",0.07); setTimeout(()=>blip(1320,0.08,"sine",0.05),55); };
-const sndBack =()=>blip(440,0.06,"sine",0.04);
-$("#sound-toggle").addEventListener("click",e=>{ soundOn=!soundOn; e.target.textContent=soundOn?"🔊 Sound on":"🔇 Sound off"; if(soundOn) sndClick(); });
 
-/* ── screen navigation: directional (hierarchical) + shared poster morph ── */
-let current="home", history=[], focusedEl=null, playing=true, seekPct=38;
+/* ── sound: TvSound equivalent (synthesized, no assets) ── */
+let actx=null, soundOn=true;
+function ac(){ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==="suspended") actx.resume(); return actx; }
+function blip(f,d=.05,type="sine",g=.05){ if(!soundOn) return; try{ const a=ac(),o=a.createOscillator(),v=a.createGain(),t=a.currentTime;
+  o.type=type; o.frequency.value=f; v.gain.setValueAtTime(g,t); v.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(v).connect(a.destination); o.start(t); o.stop(t+d);}catch(e){} }
+const sndFocus=()=>blip(880,.045,"sine",.032), sndClick=()=>{blip(660,.06,"triangle",.06); setTimeout(()=>blip(1320,.08,"sine",.045),55);}, sndBack=()=>blip(440,.06,"sine",.04);
+function setSound(on){ soundOn=on; ["sound-toggle","sound-toggle-top"].forEach(id=>{ const b=document.getElementById(id); if(b){ b.textContent=on?"🔊 Sound on":"🔇 Sound off"; b.setAttribute("aria-pressed",String(on)); } }); if(on) sndClick(); }
+document.getElementById("sound-toggle").addEventListener("click",()=>setSound(!soundOn));
+document.getElementById("sound-toggle-top").addEventListener("click",()=>setSound(!soundOn));
+
+/* ── focus model: keep focused item visible inside scroll areas ── */
+let current="home", history=[], focusedEl=null, selected=ITEMS[0], playing=false;
+let controlsVisible=false, hideTimer=null;
 const screenOf=n=>$(`.screen[data-screen="${n}"]`);
-function focusables(scope){return $$(".focusable",scope).filter(e=>e.offsetParent!==null)}
+const focusables=scope=>$$(".focusable",scope).filter(e=>e.offsetParent!==null &&
+  !(current==="player"&&!controlsVisible&&e.closest(".p-bottom,.p-top")));
+/* player controls overlay lifecycle (mirrors original PlayerControls):
+   shown on entry / ↑ / click, auto-hides after 4s idle, ↓ from seek bar hides. */
+function refreshHideTimer(){ clearTimeout(hideTimer); hideTimer=setTimeout(()=>hideControls(true),4000); }
+function showControls(focusSeek){
+  controlsVisible=true;
+  screenOf("player").classList.remove("controls-hidden");
+  refreshHideTimer();
+  if(focusSeek) setFocus($("#seekbar"));
+}
+function hideControls(moveFocus){
+  controlsVisible=false; clearTimeout(hideTimer);
+  screenOf("player").classList.add("controls-hidden");
+  if(moveFocus) setFocus($("#btn-playpause-hero"));
+}
+function announce(msg){ $("#live-region").textContent=msg; }
 function setFocus(el){
-  const changed = focusedEl!==el;
+  const changed=focusedEl!==el;
   $$(".focused").forEach(e=>e.classList.remove("focused"));
   focusedEl=el||null;
   if(el) el.classList.add("focused");
-  if(changed && el) sndFocus();
-}
-function firstFocusable(name){return focusables(screenOf(name))[0]}
-function go(name,dir="forward"){
-  if(name===current) return;
-  const from=screenOf(current), to=screenOf(name);
-  const swap=()=>{
-    from.classList.remove("active"); to.classList.add("active");
-    to.classList.remove("enter-forward","enter-back");
-    void to.offsetWidth; // restart animation (fallback path)
-    to.classList.add(dir==="back"?"enter-back":"enter-forward");
-    from.classList.remove("exit-forward","exit-back"); void from.offsetWidth;
-    from.classList.add(dir==="back"?"exit-back":"exit-forward");
-    $$(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===name));
-    current=name;
-    setTimeout(()=>{setFocus(firstFocusable(name)); if(name==="search") setFocus($("#searchfield"));},30);
-  };
-  // progressive enhancement: native view transitions w/ type, else CSS classes
-  if(document.startViewTransition && CSS.supports("selector(::view-transition-old(screen))")){
-    const t=document.startViewTransition(swap);
-    t.updateCallbackDone?.catch(()=>{});
-  } else swap();
-}
-function back(){
-  const prev=history.pop();
-  go(prev||"home","back");
-}
-function openCard(cardEl){
-  history.push(current);
-  const i=+cardEl.dataset.idx||0, prog=+cardEl.dataset.prog||0;
-  $("#det-title").textContent=cardEl.dataset.title||"—";
-  $("#det-poster").style.background=grad(i);
-  $("#det-poster").style.viewTransitionName="poster";
-  $("#det-size").textContent=SIZES[i%SIZES.length];
-  $("#btn-play-label").textContent=prog?`Resume · ${prog}%`:"Play";
-  $("#det-prog-fill").style.width=prog+"%";
-  $("#det-prog-lab").textContent=prog?`${prog}% watched`:"";
-  $("#p-title").textContent=cardEl.dataset.title||"Now Playing";
-  go("details","forward");
-}
-function activate(el){
-  if(!el) return;
-  if(el.hasAttribute("data-back")){ sndBack(); back(); return; }
-  sndClick(); // TvSound.click equivalent (back button uses the softer tick above)
-  if(el.id==="seekbar"){ pressSeek(30); return; }
-  if(el.dataset.seek){ pressSeek(+el.dataset.seek); return; }
-  if(el.id==="btn-playpause"){ playing=!playing; el.textContent=playing?"⏸":"▶"; return; }
-  if(el.classList.contains("switch")){ el.classList.toggle("on"); return; }
-  if(el.hasAttribute("data-back")){ back(); return; }
-  if(el.id==="btn-download"){ el.textContent="⭳ Downloading…"; setTimeout(()=>el.innerHTML="⭳ Download",1400); return; }
-  if(el.classList.contains("card")){
-    if(current==="grab"){
-      const b=el.querySelector(".badge"), done=b.textContent.includes("Grabbed");
-      b.textContent=done?"⬇ Grab":"✓ Grabbing…";
-      if(!done) setTimeout(()=>b.textContent="✓ Grabbed",900);
-      return;
-    }
-    openCard(el); return;
-  }
-  if(el.dataset.folder){ history.push(current); go("folder","forward"); return; }
-  if(el.dataset.goto){ if(el.dataset.goto==="player") history.push(current); go(el.dataset.goto,"forward"); }
-}
-let seekTimer=null;
-function pressSeek(d){
-  seekPct=Math.min(100,Math.max(0,seekPct+d*100/8460));
-  $("#seek-fill").style.width=seekPct+"%"; $("#seek-thumb").style.left=seekPct+"%";
-  const ind=$("#seek-ind"); ind.textContent=(d>0?"▶▶ +":"◀◀ ")+d+"s"; ind.classList.add("show");
-  ind.style.viewTransitionName="seek-ind";
-  clearTimeout(seekTimer); seekTimer=setTimeout(()=>ind.classList.remove("show"),900);
+  if(changed&&el) sndFocus();
+  const sc=el&&el.closest(".scrollarea");
+  if(sc){ const cr=sc.getBoundingClientRect(),er=el.getBoundingClientRect();
+    if(er.bottom>cr.bottom) sc.scrollTop+=er.bottom-cr.bottom;
+    else if(er.top<cr.top) sc.scrollTop-=cr.top-er.top; }
 }
 
-/* D-pad focus: nearest neighbour in pressed direction (geometric) */
+/* ── details: chips + play/resume/from-start + download flow ── */
+let dlTimer=null, dlState="idle", dlPct=0, deleteArmed=false;
+function stopDl(){ if(dlTimer){ clearInterval(dlTimer); dlTimer=null; } }
+function renderDlCard(it){
+  const box=$("#det-dl");
+  if(dlState==="idle"){
+    box.innerHTML=`<button class="tbtn focusable" type="button" id="btn-download">${dlSvg}Download</button>`;
+    wire(box.querySelector("#btn-download"));
+  } else if(dlState==="running"){
+    box.innerHTML=`<div class="dl-card" role="status"><div class="dl-head"><span class="st">Downloading</span><span class="pct">${dlPct}%</span></div>
+      <p class="dl-sub">${it.t} · ${(dlPct*it.sizeNum/100).toFixed(1)} of ${it.size}</p>
+      <div class="dl-track"><i style="width:${dlPct}%"></i></div></div>`;
+  } else {
+    box.innerHTML=`<div class="dl-card done"><div class="dl-head"><span class="st">✓ Downloaded</span><span class="val" style="color:var(--text-dim);font-size:13px">${it.size}</span></div>
+      <p class="dl-sub">/storage/emulated/0/Aruvi/${it.t}</p>
+      <div class="dl-acts">
+        <button class="tbtn primary focusable" type="button" id="btn-play-offline">${playSvg}Play Offline</button>
+        <button class="tbtn focusable" type="button" id="btn-delete">${deleteArmed?"Confirm Delete":"Delete"}</button>
+      </div></div>`;
+    wire(box.querySelector("#btn-play-offline")); wire(box.querySelector("#btn-delete"));
+  }
+}
+function startDownload(it){
+  dlState="running"; dlPct=0; renderDlCard(it); announce(`Downloading ${it.t}.`);
+  stopDl();
+  dlTimer=setInterval(()=>{ dlPct+=4; if(dlPct>=100){ dlPct=100; stopDl(); dlState="done"; renderDlCard(it); announce("Download complete."); const b=$("#btn-play-offline"); if(b) setFocus(b); } else renderDlCard(it); },260);
+}
+function openDetails(it,fromLabel){
+  stopDl(); dlState=it.prog===44?"done":"idle"; dlPct=dlState==="done"?100:0; deleteArmed=false;
+  selected=it;
+  const clean=it.t.replace(/\.(mkv|mp4)$/i,"");
+  $("#det-title").textContent=clean;
+  $("#det-meta").innerHTML=
+    `<span class="mchip"><small>Size</small><b>${it.size}</b></span>`+
+    `<span class="mchip"><small>Duration</small><b>${it.dur}</b></span>`+
+    `<span class="mchip accent"><small>Quality</small><b>${it.res}</b></span>`+
+    `<span class="mchip"><small>Type</small><b>${it.type}</b></span>`;
+  const acts=$("#det-acts");
+  if(it.prog>0){
+    acts.innerHTML=`<button class="tbtn primary focusable" type="button" id="det-resume">${playSvg}Resume from ${fmt(Math.round(8460*it.prog/100))}</button>
+      <button class="tbtn focusable" type="button" id="det-start">${replaySvg}Play from Start</button>`;
+    wire(acts.querySelector("#det-resume")); wire(acts.querySelector("#det-start"));
+  } else {
+    acts.innerHTML=`<button class="tbtn primary focusable" type="button" id="det-play">${playSvg}Play</button>`;
+    wire(acts.querySelector("#det-play"));
+  }
+  renderDlCard(it);
+  $("#det-prog").style.width=it.prog+"%";
+  $("#det-prog-lab").textContent=it.prog?`${it.prog}% watched`:"";
+  $("#det-poster").style.background=art(it.h);
+  $("#det-pres").textContent=it.res;
+  $("#det-big").textContent=it.seed;
+  $("#p-title").textContent=clean;
+  $("#p-res").textContent=it.res;
+  $("#det-crumb").textContent=`Home / ${fromLabel||"Continue Watching"}`;
+}
+
+/* ── navigation: directional (hierarchical) vs fade (lateral) ── */
+function go(name,dir="forward"){
+  if(name===current) return;
+  const from=screenOf(current), to=screenOf(name), lateral=dir==="fade";
+  const swap=()=>{
+    from.classList.remove("active"); to.classList.add("active");
+    to.classList.remove("enter-forward","enter-back"); void to.offsetWidth;
+    if(!lateral) to.classList.add(dir==="back"?"enter-back":"enter-forward");
+    $$(".tabs button").forEach(b=>{ const on=b.dataset.tab===name; b.classList.toggle("on",on); b.setAttribute("aria-pressed",String(on)); });
+    current=name;
+    setTimeout(()=>{
+      let first;
+      if(name==="home") first=$("#hero-banner");
+      else if(name==="details") first=$("#det-resume")||$("#det-play")||$("#btn-download");
+      else if(name==="player") first=$("#btn-playpause-hero");
+      else if(name==="search") first=$("#searchfield");
+      else first=focusables(to)[0];
+      setFocus(first);
+      /* original app: controls appear on entry (seek bar focused), then idle-hide */
+      if(name==="player") showControls(true);
+      announce(`Now on ${name[0].toUpperCase()+name.slice(1)} screen.`);
+    },30);
+  };
+  if(document.startViewTransition){ const t=document.startViewTransition(swap); t.updateCallbackDone?.catch(()=>{}); }
+  else swap();
+}
+function back(){ const p=history.pop(); go(p||"home","back"); }
+
+/* ── player ── */
+const TOTAL=8460; let pos=3215, seekTimer=null;
+const fmt=s=>{ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+  return h?`${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`:`${m}:${String(x).padStart(2,"0")}`; };
+function renderSeek(){
+  const pct=pos/TOTAL*100;
+  $("#seek-fill").style.width=pct+"%"; $("#seek-thumb").style.left=pct+"%";
+  $("#t-cur").textContent=fmt(pos);
+  $("#seekbar").setAttribute("aria-valuenow",String(Math.round(pos)));
+}
+const ICON_PLAY='<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>';
+const ICON_PAUSE='<path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/>';
+function setPlaying(p){ playing=p;
+  $("#pp-icon").innerHTML=p?ICON_PAUSE:ICON_PLAY;
+  $("#hero-play-icon").innerHTML=p?ICON_PAUSE:ICON_PLAY;
+  announce(p?"Playing.":"Paused.");
+}
+function pressSeek(d){
+  pos=Math.min(TOTAL,Math.max(0,pos+d)); renderSeek();
+  const ind=$("#seek-ind"); ind.textContent=d>0?"▶▶ +30s":"◀◀ −30s"; ind.classList.add("show");
+  clearTimeout(seekTimer); seekTimer=setTimeout(()=>ind.classList.remove("show"),900);
+  announce(`Skipped ${d>0?"forward":"back"} 30 seconds. Position ${fmt(pos)}.`);
+}
+
+/* ── activation (wired for dynamically rendered buttons too) ── */
+function wire(el){ if(el){ el.addEventListener("mouseenter",()=>setFocus(el)); el.addEventListener("click",()=>{ setFocus(el); activate(el); }); } }
+function activate(el){
+  if(!el) return;
+  /* <button> fires click on Enter/Space too — ignore the duplicate within 350ms
+     (this was double-toggling play/pause and switches) */
+  const now=Date.now();
+  if(activate._el===el && now-activate._t<350) return;
+  activate._el=el; activate._t=now;
+  if(el.hasAttribute("data-back")){ sndBack(); back(); return; }
+  sndClick();
+  const sw=el.querySelector?.(".switch");
+  if(sw){ sw.classList.toggle("on"); announce(`${el.getAttribute("aria-label")} ${sw.classList.contains("on")?"on":"off"}.`); return; }
+  if(el.id==="logout-btn"){
+    if(!el.classList.contains("confirm")){ el.classList.add("confirm"); el.textContent="Confirm logout?";
+      announce("Tap Logout again to confirm."); setTimeout(()=>{ el.classList.remove("confirm"); el.textContent="Logout"; },3000); }
+    else { el.textContent="Logged out (demo)"; announce("Logged out."); setTimeout(()=>{ el.classList.remove("confirm"); el.textContent="Logout"; },1600); }
+    return;
+  }
+  if(el.id==="btn-download"){ startDownload(selected); return; }
+  if(el.id==="btn-delete"){
+    if(!deleteArmed){ deleteArmed=true; renderDlCard(selected); const b=$("#btn-delete"); if(b) setFocus(b); announce("Tap Confirm Delete to remove the downloaded file."); }
+    else { deleteArmed=false; dlState="idle"; dlPct=0; renderDlCard(selected); announce("Downloaded file deleted."); const b=$("#btn-download"); if(b) setFocus(b); }
+    return;
+  }
+  if(el.id==="btn-play-offline"||el.id==="det-play"||el.id==="det-resume"||el.id==="det-start"){ history.push(current); go("player","forward"); setPlaying(true); return; }
+  if(el.dataset.seek){ pressSeek(+el.dataset.seek); return; }
+  if(el.id==="seekbar"){ pressSeek(30); return; }
+  if(el.id==="btn-playpause"||el.id==="btn-playpause-hero"){ setPlaying(!playing); showControls(false); return; }
+  if(el.id==="searchfield"){ $("#searchtext").textContent="jailer"; $("#search-empty").hidden=true; const c=$("#search-grid .card"); if(c) setTimeout(()=>setFocus(c),60); return; }
+  if(el.dataset.kind==="media"){
+    const it=ITEMS.find(x=>x.t===el.dataset.title)||ITEMS[0];
+    history.push(current); openDetails(it,current==="home"?"Continue Watching":current); go("details","forward"); return;
+  }
+  if(el.dataset.kind==="folder"){ history.push(current); $("#folder-title").textContent=el.dataset.folder; go("folder","forward"); return; }
+  if(el.id==="hero-banner"){ history.push(current); openDetails(ITEMS[0],"Continue Watching"); go("details","forward"); return; }
+  if(el.dataset.goto){ history.push(current); go(el.dataset.goto,"forward"); }
+}
+$$(".focusable").forEach(wire);
+$$(".tabs button").forEach(b=>b.addEventListener("click",()=>{ history=[]; go(b.dataset.tab,"fade"); }));
+/* click on the video area toggles the controls overlay (original behaviour) */
+screenOf("player").addEventListener("click",ev=>{
+  if(ev.target.closest(".p-bottom,.p-top,.p-play")) return;
+  if(controlsVisible) hideControls(true); else showControls(true);
+});
+
+/* ── D-pad: geometric nearest neighbour ── */
 function move(dir){
   const els=focusables(screenOf(current)); if(!els.length) return;
   if(!focusedEl||!els.includes(focusedEl)){ setFocus(els[0]); return; }
   if(current==="player"&&focusedEl.id==="seekbar"&&(dir==="left"||dir==="right")){ pressSeek(dir==="right"?30:-30); return; }
-  const r=focusedEl.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
-  let best=null,bestScore=1e18;
+  const r=focusedEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  let best=null,bs=1e18;
   for(const e of els){
     if(e===focusedEl) continue;
-    const q=e.getBoundingClientRect(), x=q.left+q.width/2, y=q.top+q.height/2, dx=x-cx, dy=y-cy;
-    const prim = dir==="right"&&dx>8 ? dx : dir==="left"&&dx<-8 ? -dx : dir==="down"&&dy>8 ? dy : dir==="up"&&dy<-8 ? -dy : -1;
+    const q=e.getBoundingClientRect(),dx=q.left+q.width/2-cx,dy=q.top+q.height/2-cy;
+    const prim=dir==="right"&&dx>8?dx:dir==="left"&&dx<-8?-dx:dir==="down"&&dy>8?dy:dir==="up"&&dy<-8?-dy:-1;
     if(prim<0) continue;
-    const perp = (dir==="left"||dir==="right")?Math.abs(dy):Math.abs(dx);
-    const score=prim+perp*3;
-    if(score<bestScore){bestScore=score;best=e;}
+    const score=prim+((dir==="left"||dir==="right")?Math.abs(dy):Math.abs(dx))*3;
+    if(score<bs){bs=score;best=e;}
   }
   if(best) setFocus(best);
 }
 document.addEventListener("keydown",ev=>{
   const k=ev.key;
+  if(current==="player"){
+    /* ↑ always opens controls and lands on the seek bar — from the centre
+       button, from anywhere in the overlay, or when fully hidden */
+    if(k==="ArrowUp"&&(!controlsVisible||!focusedEl||focusedEl.id==="btn-playpause-hero")){ showControls(true); ev.preventDefault(); return; }
+    if(k==="ArrowDown"&&controlsVisible&&focusedEl&&focusedEl.id==="seekbar"){ hideControls(true); ev.preventDefault(); return; }
+    if(controlsVisible&&k.startsWith("Arrow")) refreshHideTimer();
+  }
   if(k==="ArrowRight") move("right"); else if(k==="ArrowLeft") move("left");
   else if(k==="ArrowDown") move("down"); else if(k==="ArrowUp") move("up");
-  else if(k==="Enter"||k===" ") { activate(focusedEl); }
+  else if(k==="Enter"||k===" "){ activate(focusedEl); }
   else if(k==="Escape"||k==="Backspace"){ sndBack(); back(); }
-  else if(k==="m"||k==="M"){ soundOn=!soundOn; $("#sound-toggle").textContent=soundOn?"🔊 Sound on":"🔇 Sound off"; if(soundOn) sndClick(); }
+  else if(k==="m"||k==="M"){ setSound(!soundOn); }
   else return;
   ev.preventDefault();
 });
-$$(".focusable").forEach(el=>{
-  el.addEventListener("mouseenter",()=>{ if(screenOf(current).contains(el)) setFocus(el); });
-  el.addEventListener("click",()=>{ setFocus(el); activate(el); });
-});
-$$(".tabs button").forEach(b=>b.addEventListener("click",()=>{history=[];go(b.dataset.tab,"forward")}));
-const search=$("#searchfield");
-search?.addEventListener("click",()=>{ $("#searchtext").textContent="jailer"; });
-setFocus(firstFocusable("home"));
-/* deep link: ui-redesign-v4-demo.html#player (handy for screenshots) */
+
+/* init */
+ITEMS.forEach(it=>it.sizeNum=parseFloat(it.size));
+renderHero(ITEMS[0]);
+openDetails(ITEMS[0],"Continue Watching");
+$("#det-dl").innerHTML=""; dlState="idle"; renderDlCard(ITEMS[0]);
+renderSeek();
 const startScreen=location.hash.slice(1);
-if(startScreen && screenOf(startScreen) && startScreen!=="home"){ history=[]; go(startScreen,"forward"); }
+if(startScreen&&screenOf(startScreen)&&startScreen!=="home"){ history=[]; go(startScreen,"fade"); }
+else setFocus($("#hero-banner"));
 </script>
 </body>
 </html>
