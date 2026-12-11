@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Telegram Tools — Session Generator · Aruvi</title>
+<meta name="description" content="Generate a Telegram user session string for Aruvi's grabber — entirely in your browser. Nothing is sent to any server except Telegram itself.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d0f11'/%3E%3Cpath d='M26 20l18 12-18 12z' fill='%233d8bff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --canvas:#08090a; --surface:#0d0f11; --surface2:#141719; --surface3:#1c2023;
+    --ink:#f2efe9; --ink2:rgba(242,239,233,.64); --ink3:rgba(242,239,233,.42);
+    --accent:#3d8bff; --accent-ink:#06121f; --danger:#ff6b6b; --warn:#f5b04c;
+    --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.17);
+    --serif:"Agrave Pro","Iowan Old Style",Georgia,"Times New Roman",serif;
+    --sans:"Google Sans",Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  [data-theme="light"]{
+    --canvas:#f7f4ed; --surface:#fffdf8; --surface2:#f1ede4; --surface3:#e8e3d8;
+    --ink:#161715; --ink2:rgba(22,23,21,.66); --ink3:rgba(22,23,21,.46);
+    --accent:#1f6feb; --accent-ink:#ffffff; --danger:#b42318; --warn:#a85b00;
+    --line:rgba(22,23,21,.12); --line2:rgba(22,23,21,.22);
+  }
+  *{box-sizing:border-box}
+  html{background:var(--canvas)}
+  body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:780px;margin:0 auto;padding:28px 20px 72px}
+  header.top{display:flex;align-items:center;gap:14px;margin-bottom:34px}
+  .logo{width:44px;height:44px;border-radius:11px;background:var(--surface2);border:1px solid var(--line2);display:grid;place-items:center;flex:0 0 auto}
+  .brand{font-family:var(--serif);font-size:23px;line-height:1}
+  .brand-sub{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--ink3);margin-top:5px;text-transform:uppercase}
+  .top-actions{margin-left:auto}
+  .theme-btn{font-family:var(--mono);font-size:11px;letter-spacing:.08em;background:var(--surface2);color:var(--ink2);border:1px solid var(--line2);border-radius:999px;padding:9px 14px;cursor:pointer;min-height:38px}
+  .theme-btn:hover{color:var(--ink)}
+  h1.title{font-family:var(--serif);font-weight:400;font-size:clamp(30px,6vw,44px);line-height:1.08;margin:0 0 12px}
+  .lede{color:var(--ink2);font-size:15.5px;line-height:1.6;max-width:620px;margin:0 0 26px}
+  .lede b{color:var(--ink)}
+  .warn{display:flex;gap:12px;background:var(--surface2);border:1px solid var(--line2);border-left:3px solid var(--danger);border-radius:12px;padding:14px 16px;margin-bottom:26px;font-size:13.5px;line-height:1.55;color:var(--ink2)}
+  .warn b{color:var(--ink)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px}
+  .card.locked{opacity:.55}
+  .step-label{font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--accent);text-transform:uppercase;margin-bottom:6px}
+  .card h2{font-family:var(--serif);font-weight:400;font-size:21px;margin:0 0 6px}
+  .hint{color:var(--ink2);font-size:13.5px;line-height:1.55;margin:0 0 16px}
+  .hint a{color:var(--accent)}
+  label.f{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--ink3);text-transform:uppercase;margin:14px 0 7px}
+  label.f:first-of-type{margin-top:2px}
+  input[type=text],input[type=tel],input[type=number],input[type=password],textarea{
+    width:100%;background:var(--surface2);border:1px solid var(--line2);border-radius:11px;
+    color:var(--ink);font-family:var(--sans);font-size:16px;padding:13px 15px;min-height:50px;outline:none}
+  input:focus,textarea:focus{border-color:var(--accent)}
+  input::placeholder,textarea::placeholder{color:var(--ink3)}
+  textarea{font-family:var(--mono);font-size:12px;line-height:1.55;min-height:96px;resize:vertical;word-break:break-all}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:560px){.row2{grid-template-columns:1fr}}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:11px;font-family:var(--sans);font-weight:600;font-size:15px;padding:13px 20px;min-height:50px;cursor:pointer;margin-top:18px}
+  .btn:hover{filter:brightness(1.07)}
+  .btn:disabled{background:var(--surface3);color:var(--ink3);cursor:not-allowed;filter:none}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line2);font-weight:500}
+  .btn.small{min-height:40px;padding:8px 14px;font-size:13px;margin-top:0}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .status{font-family:var(--mono);font-size:12px;color:var(--ink2);margin-top:12px;min-height:18px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+  .status.err{color:var(--danger)}
+  .status.ok{color:var(--accent)}
+  .hidden{display:none!important}
+  .mono-out{font-family:var(--mono);font-size:12px}
+  .chat-list{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+  .chat-row{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--line);border-radius:11px;padding:11px 13px}
+  .chat-title{font-size:14.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat-meta{font-family:var(--mono);font-size:11px;color:var(--ink3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat-main{min-width:0;flex:1}
+  .badge{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;border:1px solid var(--line2);border-radius:999px;padding:3px 8px;color:var(--ink2);flex:0 0 auto;text-transform:uppercase}
+  details.conv{margin-top:4px}
+  details.conv summary{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--ink2);cursor:pointer;text-transform:uppercase;padding:8px 0}
+  footer{margin-top:34px;text-align:center;font-family:var(--mono);font-size:11px;color:var(--ink3);line-height:1.7}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);background:var(--surface3);color:var(--ink);border:1px solid var(--line2);border-radius:999px;padding:11px 18px;font-size:13.5px;opacity:0;pointer-events:none;transition:.22s;max-width:92vw;text-align:center;z-index:9}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M7 4.5v15l13-7.5z" fill="#3d8bff"/></svg>
+    </div>
+    <div>
+      <div class="brand">Aruvi</div>
+      <div class="brand-sub">Telegram Tools</div>
+    </div>
+    <div class="top-actions"><button class="theme-btn" id="themeBtn" type="button">Light</button></div>
+  </header>
+
+  <h1 class="title">Session String<br>Generator</h1>
+  <p class="lede">Create a Telegram <b>user session</b> for Aruvi's grabber in four steps — entirely in your browser. The login happens directly between your browser and Telegram; **nothing passes through any server except Telegram's own.**</p>
+
+  <div class="warn">
+    <div><b>A session string is a full login credential</b> — anyone who has it is logged in as you, no password needed. Only generate one for your own accounts, on a device you trust, and never paste it into random sites or share it.</div>
+  </div>
+
+  <section class="card" id="card1">
+    <div class="step-label">Step 01</div>
+    <h2>Your Telegram API credentials</h2>
+    <p class="hint">From <a href="https://my.telegram.org/apps" target="_blank" rel="noopener">my.telegram.org/apps</a>: log in with your phone number, create an app, and copy the <b>api_id</b> and <b>api_hash</b>. They stay in this page's memory only — never uploaded anywhere.</p>
+    <div class="row2">
+      <div>
+        <label class="f" for="apiId">API ID</label>
+        <input type="number" id="apiId" inputmode="numeric" placeholder="e.g. 1234567" autocomplete="off">
+      </div>
+      <div>
+        <label class="f" for="apiHash">API Hash</label>
+        <input type="text" id="apiHash" placeholder="32 hex characters" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+    <div class="status" id="status1"></div>
+  </section>
+
+  <section class="card locked" id="card2">
+    <div class="step-label">Step 02</div>
+    <h2>Phone number</h2>
+    <p class="hint">Your Telegram account number, in international format. Telegram will send a login code to your Telegram app.</p>
+    <label class="f" for="phone">Phone number</label>
+    <input type="tel" id="phone" placeholder="+91 98765 43210" autocomplete="tel">
+    <div class="btnrow">
+      <button class="btn" id="sendCodeBtn" type="button" disabled>Send login code</button>
+    </div>
+    <div class="status" id="status2"></div>
+  </section>
+
+  <section class="card locked" id="card3">
+    <div class="step-label">Step 03</div>
+    <h2>Login code</h2>
+    <p class="hint">Enter the code Telegram sent to your app. It expires in a few minutes — if it does, go back to Step 02 and resend.</p>
+    <label class="f" for="code">Login code</label>
+    <input type="text" id="code" inputmode="numeric" placeholder="12345" autocomplete="one-time-code">
+    <div class="hidden" id="pwWrap">
+      <label class="f" for="password">Two-step password</label>
+      <input type="password" id="password" placeholder="your 2FA password" autocomplete="current-password">
+    </div>
+    <div class="btnrow">
+      <button class="btn" id="verifyBtn" type="button" disabled>Verify &amp; create session</button>
+    </div>
+    <div class="status" id="status3"></div>
+  </section>
+
+  <section class="card locked" id="card4">
+    <div class="step-label">Step 04</div>
+    <h2>Your session is ready</h2>
+    <p class="hint" id="whoami">Logged in — your Pyrogram/Kurigram session string:</p>
+    <label class="f" for="sessionOut">Pyrogram session string (keep secret)</label>
+    <textarea id="sessionOut" readonly placeholder="Your session string appears here after login…"></textarea>
+    <div class="btnrow">
+      <button class="btn" id="copySessionBtn" type="button" disabled>Copy session string</button>
+      <button class="btn ghost" id="toggleSessionBtn" type="button">Show</button>
+    </div>
+    <div class="status" id="status4"></div>
+
+    <details class="conv">
+      <summary>Convert an existing session instead</summary>
+      <p class="hint" style="margin-top:10px">Already have a GramJS or Telethon session string? Paste it here to convert it to Pyrogram format (uses the API ID from Step 01). Pyrogram strings pass through unchanged.</p>
+      <label class="f" for="convIn">Existing session string</label>
+      <textarea id="convIn" placeholder="Paste GramJS / Telethon / Pyrogram session…"></textarea>
+      <div class="btnrow"><button class="btn small" id="convBtn" type="button">Convert to Pyrogram</button></div>
+      <label class="f" for="convOut">Pyrogram format</label>
+      <textarea id="convOut" readonly></textarea>
+      <div class="status" id="convStatus"></div>
+    </details>
+  </section>
+
+  <section class="card locked" id="card5">
+    <div class="step-label">Step 05</div>
+    <h2>Your channels &amp; groups</h2>
+    <p class="hint">Every chat this account can see, with its <b>-100…</b> ID. Use one as Aruvi's storage channel, and note the grab-source groups for <span class="mono-out">GRAB_GROUP_USERNAMES</span>.</p>
+    <div class="btnrow"><button class="btn ghost small" id="loadChatsBtn" type="button" disabled>Load my chats</button></div>
+    <div class="status" id="status5"></div>
+    <div class="chat-list" id="chatList"></div>
+  </section>
+
+  <section class="card" id="card6">
+    <div class="step-label">Step 06</div>
+    <h2>Build your .env snippet</h2>
+    <p class="hint">Fill the essentials — the session, your user ID, and any channel you picked are inserted automatically. Copy or download, then paste into your server's <span class="mono-out">backend/.env</span>.</p>
+    <div class="row2">
+      <div>
+        <label class="f" for="envBotToken">Bot token (from @BotFather)</label>
+        <input type="text" id="envBotToken" placeholder="123456:AA…" autocomplete="off" spellcheck="false">
+      </div>
+      <div>
+        <label class="f" for="envChannel">Storage channel ID</label>
+        <input type="text" id="envChannel" placeholder="-1001234567890" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+    <div class="row2">
+      <div>
+        <label class="f" for="envPort">Server port</label>
+        <input type="number" id="envPort" value="7680" inputmode="numeric">
+      </div>
+      <div>
+        <label class="f" for="envWebBase">Public domain</label>
+        <input type="text" id="envWebBase" placeholder="https://movie.example.com" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+    <label class="f" for="envOut">.env snippet</label>
+    <textarea id="envOut" readonly style="min-height:190px"></textarea>
+    <div class="btnrow">
+      <button class="btn" id="copyEnvBtn" type="button">Copy .env snippet</button>
+      <button class="btn ghost" id="dlEnvBtn" type="button">Download .env</button>
+    </div>
+    <div class="status">Tip: generate a JWT secret with <span class="mono-out">openssl rand -hex 32</span> and add it as <span class="mono-out">JWT_SECRET</span>.</div>
+  </section>
+
+  <footer>
+    Aruvi Telegram Tools · runs 100% in your browser · GramJS MTProto client (MIT)<br>
+    session strings are credentials — treat them like passwords
+  </footer>
+</div>
+<div id="toast" role="status"></div>
+
+<script type="module">
+import { TelegramClient, sessions } from "https://esm.sh/telegram@2.26.2?bundle-deps&target=browser";
+const { StringSession } = sessions;
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  apiId: $("apiId"), apiHash: $("apiHash"), phone: $("phone"), code: $("code"),
+  password: $("password"), pwWrap: $("pwWrap"), sendCodeBtn: $("sendCodeBtn"),
+  verifyBtn: $("verifyBtn"), sessionOut: $("sessionOut"), copySessionBtn: $("copySessionBtn"),
+  toggleSessionBtn: $("toggleSessionBtn"), whoami: $("whoami"),
+  loadChatsBtn: $("loadChatsBtn"), chatList: $("chatList"),
+  envBotToken: $("envBotToken"), envChannel: $("envChannel"), envPort: $("envPort"),
+  envWebBase: $("envWebBase"), envOut: $("envOut"),
+};
+let client = null, phoneCodeHash = null, sessionString = "", myId = null;
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2400);
+}
+function setStatus(id, msg, kind) {
+  const el = $(id); el.textContent = msg || "";
+  el.className = "status" + (kind ? " " + kind : "");
+}
+function unlock(cardId) { $(cardId).classList.remove("locked"); }
+function lock(cardId) { $(cardId).classList.add("locked"); }
+async function copyText(text, what) {
+  if (!text) return;
+  try { await navigator.clipboard.writeText(text); toast(what + " copied"); }
+  catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast(what + " copied"); }
+    catch (_) { toast("Copy failed — select the text manually"); }
+    ta.remove();
+  }
+}
+function errText(e) {
+  const m = (e && (e.errorMessage || e.message)) || String(e);
+  const hints = {
+    PHONE_NUMBER_INVALID: "That phone number looks invalid — check the country code.",
+    PHONE_CODE_INVALID: "Wrong code — check the latest code in your Telegram app.",
+    PHONE_CODE_EXPIRED: "Code expired — go back to Step 02 and resend.",
+    PHONE_NUMBER_FLOOD: "Too many code requests — wait a few minutes and retry.",
+    PASSWORD_HASH_INVALID: "Wrong two-step password.",
+    API_ID_INVALID: "API ID/hash pair not accepted — re-copy them from my.telegram.org.",
+    SESSION_PASSWORD_NEEDED: "This account has two-step verification — enter your password below.",
+  };
+  return hints[m] || m;
+}
+
+/* ---------- theme ---------- */
+const savedTheme = localStorage.getItem("tt-theme");
+if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+function paintThemeBtn() {
+  $("themeBtn").textContent = document.documentElement.dataset.theme === "light" ? "Dark" : "Light";
+}
+paintThemeBtn();
+$("themeBtn").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("tt-theme", next);
+  paintThemeBtn();
+});
+
+/* ---------- step 1 gates ---------- */
+function apiReady() {
+  return /^\d+$/.test(els.apiId.value.trim()) && els.apiHash.value.trim().length >= 8;
+}
+function refreshStep2() {
+  els.sendCodeBtn.disabled = !apiReady();
+  if (apiReady()) unlock("card2");
+}
+els.apiId.addEventListener("input", refreshStep2);
+els.apiHash.addEventListener("input", refreshStep2);
+
+/* ---------- session packing (Pyrogram format) ---------- */
+function bytesToB64url(u) {
+  let bin = "";
+  for (let i = 0; i < u.length; i += 0x8000)
+    bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function packPyrogram(dcId, apiId, authKey, userId) {
+  const out = new Uint8Array(271);
+  const dv = new DataView(out.buffer);
+  out[0] = dcId;
+  dv.setUint32(1, Number(apiId) || 0, false);
+  out[5] = 0;
+  out.set(authKey.subarray(0, 256), 6);
+  dv.setBigUint64(262, BigInt(userId || 0), false);
+  out[270] = 0;
+  return bytesToB64url(out);
+}
+
+/* ---------- converter for existing strings ---------- */
+function b64ToBytes(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+function detectFormat(s) {
+  if (!s || s.length < 50) return "unknown";
+  if (s[0] !== "1") {
+    try { if (b64ToBytes(s).length === 271) return "pyrogram"; } catch (e) {}
+    return "pyrogram";
+  }
+  try {
+    const r = b64ToBytes(s.slice(1));
+    if (r[0] >= 1 && r[0] <= 5 && r.length >= 263) {
+      const al = (r[1] << 8) | r[2];
+      if ((al === 4 || al === 16) && r.length === 5 + al + 256) return "gramjs";
+    }
+    if (r.length === 263 || r.length === 275) return "telethon";
+  } catch (e) {}
+  return "unknown";
+}
+function toPyrogram(s, apiId) {
+  s = (s || "").trim();
+  const fmt = detectFormat(s);
+  if (fmt === "pyrogram") return { str: s, fmt };
+  if (fmt === "unknown") return { str: s, fmt };
+  const raw = b64ToBytes(s.slice(1));
+  let dc, auth;
+  if (fmt === "gramjs") {
+    dc = raw[0];
+    const ipLen = (raw[1] << 8) | raw[2];
+    auth = raw.slice(5 + ipLen);
+  } else {
+    dc = raw[0];
+    const ipLen = raw.length === 263 ? 4 : 16;
+    auth = raw.slice(1 + ipLen + 2);
+  }
+  return { str: packPyrogram(dc, apiId, auth, 0), fmt };
+}
+$("convBtn").addEventListener("click", () => {
+  try {
+    const res = toPyrogram($("convIn").value, els.apiId.value.trim());
+    $("convOut").value = res.str;
+    setStatus("convStatus", "Detected format: " + res.fmt + (res.fmt === "pyrogram" ? " (already Pyrogram — unchanged)" : " → converted to Pyrogram"), res.fmt === "unknown" ? "err" : "ok");
+  } catch (e) {
+    setStatus("convStatus", "Could not convert: " + errText(e), "err");
+  }
+});
+
+/* ---------- login flow ---------- */
+async function ensureClient() {
+  if (client) return client;
+  setStatus("status2", "Connecting to Telegram…");
+  client = new TelegramClient(new StringSession(""), parseInt(els.apiId.value.trim(), 10), els.apiHash.value.trim(), { connectionRetries: 5 });
+  await client.connect();
+  return client;
+}
+els.sendCodeBtn.addEventListener("click", async () => {
+  let phone = els.phone.value.trim().replace(/[\s()-]/g, "");
+  if (!phone) { setStatus("status2", "Enter your phone number first.", "err"); return; }
+  if (!phone.startsWith("+")) phone = "+" + phone;
+  els.phone.value = phone;
+  els.sendCodeBtn.disabled = true;
+  try {
+    await ensureClient();
+    if (await client.checkAuthorization()) {
+      setStatus("status2", "Already authorized in this browser session.", "ok");
+      await finishLogin(phone);
+      return;
+    }
+    const sent = await client.sendCodeRequest(phone);
+    phoneCodeHash = sent.phoneCodeHash;
+    setStatus("status2", "Code sent to your Telegram app (" + phone + ").", "ok");
+    unlock("card3");
+    els.verifyBtn.disabled = false;
+    els.code.focus();
+  } catch (e) {
+    setStatus("status2", errText(e), "err");
+  } finally {
+    els.sendCodeBtn.disabled = !apiReady();
+  }
+});
+
+let needPassword = false;
+els.verifyBtn.addEventListener("click", async () => {
+  const code = els.code.value.trim();
+  els.verifyBtn.disabled = true;
+  try {
+    if (!needPassword) {
+      if (!code) throw new Error("Enter the login code first.");
+      await client.signIn({ phoneNumber: els.phone.value.trim(), phoneCodeHash, phoneCode: code });
+    } else {
+      const pw = els.password.value;
+      if (!pw) throw new Error("Enter your two-step password.");
+      await client.signIn({ password: pw });
+    }
+    await finishLogin(els.phone.value.trim());
+  } catch (e) {
+    const m = (e && (e.errorMessage || e.message)) || "";
+    if (m.includes("SESSION_PASSWORD") || m.includes("PASSWORD")) {
+      needPassword = true;
+      els.pwWrap.classList.remove("hidden");
+      $("status3").textContent = "Two-step verification is on — enter your password:";
+      $("status3").className = "status";
+      els.verifyBtn.textContent = "Unlock with password";
+      els.password.focus();
+    } else {
+      setStatus("status3", errText(e), "err");
+    }
+  } finally {
+    els.verifyBtn.disabled = false;
+  }
+});
+
+async function finishLogin(phone) {
+  const me = await client.getMe();
+  myId = String(me.id);
+  const name = [me.firstName, me.lastName].filter(Boolean).join(" ") || me.username || "your account";
+  els.whoami.textContent = "Logged in as " + name + (me.username ? " (@" + me.username + ")" : "") + " · ID " + myId + " — your Pyrogram/Kurigram session string:";
+  const authKey = client.session.authKey && client.session.authKey.key;
+  if (!authKey || authKey.length < 256) throw new Error("Could not read the auth key from this session.");
+  sessionString = packPyrogram(client.session.dcId, els.apiId.value.trim(), authKey, myId);
+  els.sessionOut.value = sessionString;
+  els.sessionOut.type = "text";
+  els.copySessionBtn.disabled = false;
+  unlock("card4"); unlock("card5");
+  els.loadChatsBtn.disabled = false;
+  setStatus("status4", "Session ready — copy it into GRAB_SESSION_STRINGS below.", "ok");
+  setStatus("status3", "Login successful.", "ok");
+  buildEnv();
+}
+els.copySessionBtn.addEventListener("click", () => copyText(sessionString, "Session string"));
+els.toggleSessionBtn.addEventListener("click", () => {
+  const hidden = els.sessionOut.style.webkitTextSecurity === "disc";
+  els.sessionOut.style.webkitTextSecurity = hidden ? "" : "disc";
+  els.toggleSessionBtn.textContent = hidden ? "Hide" : "Show";
+});
+els.sessionOut.style.webkitTextSecurity = "disc";
+
+/* ---------- chats list ---------- */
+els.loadChatsBtn.addEventListener("click", async () => {
+  els.loadChatsBtn.disabled = true;
+  setStatus("status5", "Loading your chats…");
+  els.chatList.replaceChildren();
+  try {
+    const dialogs = await client.getDialogs({ limit: 300 });
+    let count = 0;
+    for (const d of dialogs) {
+      const ent = d.entity || {};
+      const rawId = String(d.id ?? ent.id ?? "").replace(/^-/, "");
+      if (!rawId) continue;
+      const isChannel = !!d.isChannel || ent.className === "Channel";
+      const isGroup = !!d.isGroup || ent.className === "Chat";
+      const markedId = isChannel ? "-100" + rawId : isGroup ? "-" + rawId : rawId;
+      const title = d.title || ent.title || "Unnamed";
+      const username = ent.username || d.username || "";
+      const row = document.createElement("div"); row.className = "chat-row";
+      const main = document.createElement("div"); main.className = "chat-main";
+      const t = document.createElement("div"); t.className = "chat-title"; t.textContent = title;
+      const meta = document.createElement("div"); meta.className = "chat-meta";
+      meta.textContent = markedId + (username ? " · @" + username : "");
+      main.append(t, meta);
+      const badge = document.createElement("span"); badge.className = "badge";
+      badge.textContent = isChannel ? "Channel" : isGroup ? "Group" : "User";
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "btn ghost small"; copyBtn.type = "button"; copyBtn.textContent = "Copy ID";
+      copyBtn.addEventListener("click", () => copyText(markedId, "ID"));
+      row.append(main, badge, copyBtn);
+      if (isChannel || isGroup) {
+        const useBtn = document.createElement("button");
+        useBtn.className = "btn small"; useBtn.type = "button"; useBtn.textContent = "Use as storage";
+        useBtn.addEventListener("click", () => {
+          els.envChannel.value = markedId;
+          buildEnv();
+          toast("Storage channel set to " + title);
+          $("card6").scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        row.append(useBtn);
+      }
+      els.chatList.append(row);
+      count++;
+    }
+    setStatus("status5", count + " chats loaded. 🎉", "ok");
+  } catch (e) {
+    setStatus("status5", "Could not load chats: " + errText(e), "err");
+  } finally {
+    els.loadChatsBtn.disabled = false;
+  }
+});
+
+/* ---------- .env builder ---------- */
+function buildEnv() {
+  const L = [];
+  L.push("# ── Required: Telegram ──");
+  L.push("TELEGRAM_API_ID=" + (els.apiId.value.trim() || "<from my.telegram.org>"));
+  L.push("TELEGRAM_API_HASH=" + (els.apiHash.value.trim() || "<from my.telegram.org>"));
+  L.push("TELEGRAM_BOT_TOKEN=" + (els.envBotToken.value.trim() || "<from @BotFather>"));
+  L.push("TELEGRAM_STORAGE_CHANNEL_ID=" + (els.envChannel.value.trim() || "-1001234567890"));
+  L.push("", "# ── Grabber user session ──");
+  L.push("GRAB_SESSION_STRINGS=" + (sessionString || "<generate above>"));
+  if (myId) {
+    L.push("", "# ── Auth ──");
+    L.push("AUTH_USERS=" + myId);
+    L.push("ADMIN_IDS=" + myId);
+  }
+  L.push("# JWT_SECRET=<openssl rand -hex 32>");
+  L.push("", "# ── Server ──");
+  L.push("SERVER_PORT=" + (els.envPort.value.trim() || "7680"));
+  if (els.envWebBase.value.trim()) L.push("WEB_BASE_URL=" + els.envWebBase.value.trim());
+  els.envOut.value = L.join("\n");
+}
+["envBotToken", "envChannel", "envPort", "envWebBase"].forEach((id) => $(id).addEventListener("input", buildEnv));
+els.apiId.addEventListener("input", buildEnv);
+els.apiHash.addEventListener("input", buildEnv);
+$("copyEnvBtn").addEventListener("click", () => copyText(els.envOut.value, ".env snippet"));
+$("dlEnvBtn").addEventListener("click", () => {
+  const blob = new Blob([els.envOut.value], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "aruvi.env.txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast(".env snippet downloaded");
+});
+buildEnv();
+</script>
+</body>
+</html>
