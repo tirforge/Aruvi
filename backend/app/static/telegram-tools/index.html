@@ -7,6 +7,7 @@
 <meta name="description" content="Generate a Telegram user session string for Aruvi's grabber — entirely in your browser. Nothing is sent to any server except Telegram itself.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d0f11'/%3E%3Cpath d='M26 20l18 12-18 12z' fill='%233d8bff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="fonts/fonts.css">
+<script>document.documentElement.classList.add('js-anim');</script>
 <style>
   /* Tokens mirror frontend/src/index.css (docs/ui-design.md) exactly. */
   :root{
@@ -28,7 +29,17 @@
     --line:rgba(22,23,21,.12); --line2:rgba(22,23,21,.22);
   }
   *{box-sizing:border-box}
-  html{background:var(--canvas)}
+  html{background:var(--canvas);scroll-behavior:smooth}
+  #scrollProgress{position:fixed;top:0;left:0;height:3px;width:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);z-index:20}
+  .js-anim .card{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s ease}
+  .js-anim .card.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .js-anim .card{opacity:1;transform:none;transition:none}
+  }
+  .btn.loading{position:relative;color:transparent!important;pointer-events:none}
+  .btn.loading::after{content:"";position:absolute;top:50%;left:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid var(--accent-soft);border-top-color:var(--accent);animation:btnspin .7s linear infinite}
+  @keyframes btnspin{to{transform:rotate(360deg)}}
   body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
   .wrap{max-width:780px;margin:0 auto;padding:28px 20px 72px}
   header.top{display:flex;align-items:center;gap:14px;margin-bottom:34px}
@@ -85,6 +96,7 @@
 </style>
 </head>
 <body>
+<div id="scrollProgress" aria-hidden="true"></div>
 <div class="wrap">
   <header class="top">
     <img class="logo" src="logo.png" alt="Aruvi">
@@ -138,8 +150,10 @@
     <label class="f" for="code">Login code</label>
     <input type="text" id="code" inputmode="numeric" placeholder="12345" autocomplete="one-time-code">
     <div class="hidden" id="pwWrap">
-      <label class="f" for="password">Two-step password</label>
+      <label class="f" for="password">Two-step verification password</label>
       <input type="password" id="password" placeholder="your 2FA password" autocomplete="current-password">
+      <div class="status" id="pwHint" style="margin-top:6px"></div>
+      <div class="btnrow"><button class="btn" id="pwBtn" type="button">Unlock with password</button></div>
     </div>
     <div class="btnrow">
       <button class="btn" id="verifyBtn" type="button" disabled>Verify &amp; create session</button>
@@ -381,6 +395,32 @@
 </div>
 <div id="toast" role="status"></div>
 
+<script>
+/* Scroll animations: progress bar + reveal-on-scroll. Plain script (not the
+   GramJS module) so these keep working even if the CDN import ever fails. */
+(function () {
+  var bar = document.getElementById('scrollProgress');
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var p = max > 0 ? (h.scrollTop / max) : 0;
+    if (bar) bar.style.transform = 'scaleX(' + p + ')';
+  }
+  document.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  var cards = document.querySelectorAll('.card');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.1 });
+    cards.forEach(function (c) { io.observe(c); });
+  } else {
+    cards.forEach(function (c) { c.classList.add('in'); });
+  }
+})();
+</script>
 <script type="module">
 import { TelegramClient, sessions } from "https://esm.sh/telegram@2.26.2?bundle-deps&target=browser";
 const { StringSession } = sessions;
@@ -536,62 +576,70 @@ async function ensureClient() {
   await client.connect();
   return client;
 }
+let resolveCode = null, resolvePw = null;
 els.sendCodeBtn.addEventListener("click", async () => {
   let phone = els.phone.value.trim().replace(/[\s()-]/g, "");
   if (!phone) { setStatus("status2", "Enter your phone number first.", "err"); return; }
   if (!phone.startsWith("+")) phone = "+" + phone;
   els.phone.value = phone;
   els.sendCodeBtn.disabled = true;
+  els.sendCodeBtn.classList.add("loading");
+  // GramJS (this build) has no signIn({phoneCode}) — the supported flow is
+  // client.start() with callbacks. The code/password callbacks return
+  // promises that resolve when the user submits the Step 03 form; a wrong
+  // code re-invokes the callback (fresh promise) instead of resending.
+  const waitCode = () => new Promise((res) => { resolveCode = res; });
+  const waitPw = () => new Promise((res) => { resolvePw = res; });
+  const fatal = ["PHONE_NUMBER_INVALID", "PHONE_NUMBER_BANNED", "PHONE_NUMBER_FLOOD", "API_ID_INVALID"];
   try {
     await ensureClient();
-    if (await client.checkAuthorization()) {
-      setStatus("status2", "Already authorized in this browser session.", "ok");
-      await finishLogin(phone);
-      return;
-    }
-    const sent = await client.sendCodeRequest(phone);
-    phoneCodeHash = sent.phoneCodeHash;
-    setStatus("status2", "Code sent to your Telegram app (" + phone + ").", "ok");
-    unlock("card3");
-    els.verifyBtn.disabled = false;
-    els.code.focus();
+    setStatus("status2", "Sending code to " + phone + "…");
+    await client.start({
+      phoneNumber: async () => phone,
+      phoneCode: async () => {
+        els.sendCodeBtn.classList.remove("loading");
+        setStatus("status2", "Code sent — check your Telegram app.", "ok");
+        unlock("card3");
+        els.verifyBtn.disabled = false;
+        els.code.focus();
+        return waitCode();
+      },
+      password: async (hint) => {
+        // 2FA present: GramJS calls this only after SESSION_PASSWORD_NEEDED.
+        els.pwWrap.classList.remove("hidden");
+        $("pwHint").textContent = hint ? "Hint: " + hint : "";
+        setStatus("status3", "Two-step verification is ON for this account — enter your password to continue.", "ok");
+        els.password.focus();
+        return waitPw();
+      },
+      onError: (e) => {
+        const m = (e && (e.errorMessage || e.message)) || "";
+        const target = els.pwWrap.classList.contains("hidden") ? "status2" : "status3";
+        setStatus(target, errText(e), "err");
+        return fatal.some((f) => m.includes(f)); // true = cancel the attempt
+      },
+    });
+    await finishLogin(phone);
   } catch (e) {
-    setStatus("status2", errText(e), "err");
+    if (((e && e.message) || "") !== "AUTH_USER_CANCEL") setStatus("status3", errText(e), "err");
   } finally {
+    els.sendCodeBtn.classList.remove("loading");
     els.sendCodeBtn.disabled = !apiReady();
   }
 });
-
-let needPassword = false;
-els.verifyBtn.addEventListener("click", async () => {
+els.verifyBtn.addEventListener("click", () => {
   const code = els.code.value.trim();
-  els.verifyBtn.disabled = true;
-  try {
-    if (!needPassword) {
-      if (!code) throw new Error("Enter the login code first.");
-      await client.signIn({ phoneNumber: els.phone.value.trim(), phoneCodeHash, phoneCode: code });
-    } else {
-      const pw = els.password.value;
-      if (!pw) throw new Error("Enter your two-step password.");
-      await client.signIn({ password: pw });
-    }
-    await finishLogin(els.phone.value.trim());
-  } catch (e) {
-    const m = (e && (e.errorMessage || e.message)) || "";
-    if (m.includes("SESSION_PASSWORD") || m.includes("PASSWORD")) {
-      needPassword = true;
-      els.pwWrap.classList.remove("hidden");
-      $("status3").textContent = "Two-step verification is on — enter your password:";
-      $("status3").className = "status";
-      els.verifyBtn.textContent = "Unlock with password";
-      els.password.focus();
-    } else {
-      setStatus("status3", errText(e), "err");
-    }
-  } finally {
-    els.verifyBtn.disabled = false;
-  }
+  if (!code) { setStatus("status3", "Enter the login code first.", "err"); return; }
+  if (resolveCode) { const r = resolveCode; resolveCode = null; r(code); }
 });
+$("pwBtn").addEventListener("click", () => {
+  const pw = els.password.value;
+  if (!pw) { setStatus("status3", "Enter your two-step password.", "err"); return; }
+  if (resolvePw) { const r = resolvePw; resolvePw = null; r(pw); }
+});
+els.code.addEventListener("keydown", (e) => { if (e.key === "Enter") els.verifyBtn.click(); });
+els.password.addEventListener("keydown", (e) => { if (e.key === "Enter") $("pwBtn").click(); });
+els.phone.addEventListener("keydown", (e) => { if (e.key === "Enter" && !els.sendCodeBtn.disabled) els.sendCodeBtn.click(); });
 
 async function finishLogin(phone) {
   const me = await client.getMe();
