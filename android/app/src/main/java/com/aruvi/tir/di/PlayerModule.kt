@@ -2,6 +2,7 @@ package com.aruvi.tir.di
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -96,6 +97,11 @@ object PlayerModule {
             .setLoadControl(loadControl)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
+            // Keyframe seeks: exact seeks force decoders (esp. software HEVC
+            // on low-end phones) to decode-and-discard from the previous
+            // keyframe, which can lag seconds behind the reported position
+            // and look like playback restarted from the intro.
+            .setSeekParameters(SeekParameters.CLOSEST_SYNC)
             .setHandleAudioBecomingNoisy(true)
             .build()
     }

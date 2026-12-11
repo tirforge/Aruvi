@@ -368,6 +368,11 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
     // "Play from Start" resume mid-movie and re-playing a completed movie
     // seek to its saved end position and finish instantly.
     private var resumePosition: Long = savedStateHandle.get<Long>("startPosition") ?: -1L
+    // Seek requested while the player was not READY (slow devices sit in
+    // BUFFERING/IDLE through a scrub). Dropping it made the slider snap back
+    // to the start on release; queue it and apply on STATE_READY instead.
+    private var pendingSeekMs: Long? = null
+    private var seekVerifyJob: kotlinx.coroutines.Job? = null
     private var consecutiveSeekCount: Int = 0
     private var lastSeekTime: Long = 0L
 
@@ -559,6 +564,15 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
                             isBuffering = false,
                             duration = exoPlayer.duration
                         )
+                        // Apply a seek queued while not ready (see seekTo).
+                        pendingSeekMs?.let { target ->
+                            pendingSeekMs = null
+                            val p = activePlayer()
+                            if (kotlin.math.abs(p.currentPosition - target) > 1000L) {
+                                p.seekTo(target)
+                                scheduleSeekVerification(target)
+                            }
+                        }
                         updateTracks()
                     }
                     Player.STATE_ENDED -> {
@@ -594,6 +608,7 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                pendingSeekMs = null
                 saveProgress()
                 val parsedError = parsePlaybackError(error)
                 _uiState.value = _uiState.value.copy(
@@ -972,6 +987,8 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
     @OptIn(UnstableApi::class)
     fun loadAndPlay() {
         viewModelScope.launch {
+            pendingSeekMs = null
+            seekVerifyJob?.cancel()
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
 
             // Opening/switching a movie while casting would leave the TV on the
@@ -1523,12 +1540,47 @@ private var directUrl: String? = savedStateHandle.get<String>("directUrl")?.take
         // STATE_ENDED must be allowed: at end-of-video a seek is the only
         // operation that restarts playback (media3 play() is a no-op when
         // ENDED, and a seek transitions ENDED → BUFFERING → READY).
-        if (state != Player.STATE_READY && state != Player.STATE_BUFFERING && state != Player.STATE_ENDED) return
         val duration = p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
         val clampedPosition = positionMs.coerceIn(0, duration)
+        if (state != Player.STATE_READY && state != Player.STATE_BUFFERING && state != Player.STATE_ENDED) {
+            // Not ready yet (slow device still loading): queue the seek for
+            // STATE_READY instead of dropping it — a dropped seek snapped
+            // the slider back to the beginning on release. Show the target
+            // meanwhile so the bar stays where the user left it.
+            pendingSeekMs = clampedPosition
+            _uiState.value = _uiState.value.copy(currentPosition = clampedPosition)
+            showControls()
+            return
+        }
+        pendingSeekMs = null
         p.seekTo(clampedPosition)
         updatePosition()
+        // Optimistic position: while rebuffering after a seek the player
+        // keeps reporting the pre-seek position on slow devices, which made
+        // the slider jump back toward the start. The 1s position tick
+        // corrects this with the real value as soon as it lands.
+        _uiState.value = _uiState.value.copy(currentPosition = clampedPosition)
         showControls()
+        scheduleSeekVerification(clampedPosition)
+    }
+
+    /**
+     * Some devices/extractors snap back to near-zero after a far seek
+     * (position reports fine here, so this catches the timeline-level
+     * version). If we land near the start despite a far target, seek once
+     * more — the second attempt goes through a flushed pipeline.
+     */
+    private fun scheduleSeekVerification(targetMs: Long) {
+        seekVerifyJob?.cancel()
+        seekVerifyJob = viewModelScope.launch {
+            delay(3000)
+            val p = activePlayer()
+            if (p.playbackState != Player.STATE_READY && p.playbackState != Player.STATE_BUFFERING) return@launch
+            val pos = p.currentPosition
+            if (targetMs > 30_000 && pos < 15_000 && pos < targetMs / 2) {
+                p.seekTo(targetMs)
+            }
+        }
     }
 
     fun updateCurrentPosition(position: Long) {
