@@ -490,7 +490,6 @@ const els = {
   envWebBase: $("envWebBase"), envOut: $("envOut"),
 };
 let client = null, phoneCodeHash = null, sessionString = "", myId = null;
-$("status1").textContent = "boot: start";
 
 function toast(msg) {
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
@@ -548,7 +547,6 @@ $("themeBtn").addEventListener("click", () => {
   paintThemeBtn();
 });
 
-$("status1").textContent = "boot: theme ok";
 /* ---------- step 1 gates ---------- */
 function apiReady() {
   return /^\d+$/.test(els.apiId.value.trim()) && els.apiHash.value.trim().length >= 8;
@@ -631,7 +629,6 @@ $("convBtn").addEventListener("click", () => {
   }
 });
 
-$("status1").textContent = "boot: converter ok";
 /* ---------- login flow ---------- */
 let clientCreds = "";
 async function ensureClient() {
@@ -925,7 +922,6 @@ try {
   }
 } catch (e) {}
 try { renderGroups(); } catch (e) { console.warn("groups preview render failed", e); }
-$("status1").textContent = "boot: groups ok";
 
 /* ---------- .env builder (all .env.example groups) ---------- */
 function buildEnv() {
@@ -1009,7 +1005,9 @@ $("genJwtBtn").addEventListener("click", () => {
 });
 $("copyEnvBtn").addEventListener("click", () => copyText(els.envOut.value, ".env snippet"));
 $("dlEnvBtn").addEventListener("click", () => {
-  const blob = new Blob([els.envOut.value], { type: "text/plain;charset=utf-8" });
+  // No MIME type on purpose: text/plain makes Chrome append .txt to the
+  // .env extension ("aruvi.env.txt"). Empty type keeps the exact name.
+  const blob = new Blob([els.envOut.value]);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   // NB: a literal ".env" filename becomes "env.txt" in Chrome (leading dot
@@ -1022,7 +1020,6 @@ $("dlEnvBtn").addEventListener("click", () => {
   toast(".env downloaded");
 });
 buildEnv();
-$("status1").textContent = "boot: ready";
 </script>
 </body>
 </html>

@@ -788,14 +788,17 @@ def _spa_index_exists() -> bool:
 
 
 def _encoded_response(
-    static_file: str, encoded_file: str, encoding: str
+    static_file: str, encoded_file: str, encoding: str, extra_headers: dict | None = None
 ) -> FileResponse:
     """Build a precompressed-sibling response (~30% smaller on the wire for br)."""
     media_type = mimetypes.guess_type(static_file)[0] or "application/octet-stream"
+    headers = {"Content-Encoding": encoding, "Vary": "Accept-Encoding"}
+    if extra_headers:
+        headers.update(extra_headers)
     return FileResponse(
         encoded_file,
         media_type=media_type,
-        headers={"Content-Encoding": encoding, "Vary": "Accept-Encoding"},
+        headers=headers,
     )
 
 
@@ -821,16 +824,20 @@ async def serve_spa(request: Request, full_path: str):
         _resolve_static, static_file_path
     )
     if static_file:
+        # The tools page changes often and must never be served stale by
+        # browser/CDN caches (a cached pre-fix HTML kept the download
+        # button dead on phones) — always revalidate it.
+        extra = {"Cache-Control": "no-store"} if full_path.startswith("telegram-tools/") else None
         # Negotiate over only the siblings that exist, so a client asking for
         # br with no .br on disk still gets gzip instead of the raw asset.
         # Preference order is br (2.55MB) before gzip (3.65MB) for the player.
         available = [c for c, f in (("br", br_file), ("gzip", gz_file)) if f]
         chosen = pick_content_encoding(accept_encoding, available)
         if chosen == "br":
-            return _encoded_response(static_file, br_file, "br")
+            return _encoded_response(static_file, br_file, "br", extra)
         if chosen == "gzip":
-            return _encoded_response(static_file, gz_file, "gzip")
-        return FileResponse(static_file)
+            return _encoded_response(static_file, gz_file, "gzip", extra)
+        return FileResponse(static_file, headers=extra)
 
     if await asyncio.to_thread(_spa_index_exists):
         return FileResponse("app/static/index.html", headers=NO_CACHE_HEADERS)
