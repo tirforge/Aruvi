@@ -75,6 +75,7 @@
   input:focus,textarea:focus{border-color:var(--accent)}
   input::placeholder,textarea::placeholder{color:var(--ink3)}
   textarea{font-family:var(--mono);font-size:12px;line-height:1.55;min-height:96px;resize:vertical;word-break:break-all}
+  #sessionOut.masked{-webkit-text-security:disc;color:transparent}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   @media (max-width:560px){.row2{grid-template-columns:1fr}}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--btn-bg);color:var(--btn-fg);border:0;border-radius:11px;font-family:var(--sans);font-weight:600;font-size:15px;padding:13px 20px;min-height:50px;cursor:pointer;margin-top:18px}
@@ -190,7 +191,7 @@
     <h2>Your session is ready</h2>
     <p class="hint" id="whoami">Logged in — your Pyrogram/Kurigram session string:</p>
     <label class="f" for="sessionOut">Pyrogram session string (keep secret)</label>
-    <textarea id="sessionOut" readonly placeholder="Your session string appears here after login…"></textarea>
+    <textarea id="sessionOut" class="masked" readonly placeholder="Your session string appears here after login…"></textarea>
     <div class="btnrow">
       <button class="btn" id="copySessionBtn" type="button" disabled>Copy session string</button>
       <button class="btn ghost" id="toggleSessionBtn" type="button">Show</button>
@@ -520,7 +521,13 @@ function errText(e) {
     API_ID_INVALID: "API ID/hash pair not accepted — re-copy them from my.telegram.org.",
     SESSION_PASSWORD_NEEDED: "This account has two-step verification — enter your password below.",
   };
-  return hints[m] || m;
+  if (m.startsWith("FLOOD_WAIT_")) {
+    return "Telegram asked to wait " + m.slice("FLOOD_WAIT_".length) + "s (flood limit) — try again after that.";
+  }
+  for (const k of Object.keys(hints)) {
+    if (m.includes(k)) return hints[k];
+  }
+  return m;
 }
 
 /* ---------- theme ---------- */
@@ -620,19 +627,30 @@ $("convBtn").addEventListener("click", () => {
 });
 
 /* ---------- login flow ---------- */
+let clientCreds = "";
 async function ensureClient() {
+  const key = els.apiId.value.trim() + ":" + els.apiHash.value.trim();
+  if (client && clientCreds !== key && !sessionString) {
+    // Credentials changed after a failed attempt: the cached client would
+    // keep using the wrong api_id/hash forever. Drop and recreate it.
+    try { await client.disconnect(); } catch (e) {}
+    client = null;
+  }
   if (client) return client;
+  clientCreds = key;
   setStatus("status2", "Connecting to Telegram…");
   client = new TelegramClient(new StringSession(""), parseInt(els.apiId.value.trim(), 10), els.apiHash.value.trim(), { connectionRetries: 5 });
   await client.connect();
   return client;
 }
-let resolveCode = null, resolvePw = null;
+let resolveCode = null, resolvePw = null, codePromptShown = false;
 els.sendCodeBtn.addEventListener("click", async () => {
   let phone = els.phone.value.trim().replace(/[\s()-]/g, "");
   if (!phone) { setStatus("status2", "Enter your phone number first.", "err"); return; }
-  if (!phone.startsWith("+")) phone = "+" + phone;
+  if (phone.startsWith("00")) phone = "+" + phone.slice(2);
+  else if (!phone.startsWith("+")) phone = "+" + phone;
   els.phone.value = phone;
+  codePromptShown = false;
   els.sendCodeBtn.disabled = true;
   els.sendCodeBtn.classList.add("loading");
   // GramJS (this build) has no signIn({phoneCode}) — the supported flow is
@@ -641,13 +659,14 @@ els.sendCodeBtn.addEventListener("click", async () => {
   // code re-invokes the callback (fresh promise) instead of resending.
   const waitCode = () => new Promise((res) => { resolveCode = res; });
   const waitPw = () => new Promise((res) => { resolvePw = res; });
-  const fatal = ["PHONE_NUMBER_INVALID", "PHONE_NUMBER_BANNED", "PHONE_NUMBER_FLOOD", "API_ID_INVALID"];
+  const fatal = ["PHONE_NUMBER_INVALID", "PHONE_NUMBER_BANNED", "PHONE_NUMBER_FLOOD", "API_ID_INVALID", "PHONE_CODE_EXPIRED", "FLOOD_WAIT"];
   try {
     await ensureClient();
     setStatus("status2", "Sending code to " + phone + "…");
     await client.start({
       phoneNumber: async () => phone,
       phoneCode: async () => {
+        codePromptShown = true;
         els.sendCodeBtn.classList.remove("loading");
         setStatus("status2", "Code sent — check your Telegram app.", "ok");
         unlock("card3");
@@ -665,14 +684,17 @@ els.sendCodeBtn.addEventListener("click", async () => {
       },
       onError: (e) => {
         const m = (e && (e.errorMessage || e.message)) || "";
-        const target = els.pwWrap.classList.contains("hidden") ? "status2" : "status3";
+        const target = (!els.pwWrap.classList.contains("hidden") || codePromptShown) ? "status3" : "status2";
         setStatus(target, errText(e), "err");
         return fatal.some((f) => m.includes(f)); // true = cancel the attempt
       },
     });
     await finishLogin(phone);
   } catch (e) {
-    if (((e && e.message) || "") !== "AUTH_USER_CANCEL") setStatus("status3", errText(e), "err");
+    if (((e && e.message) || "") !== "AUTH_USER_CANCEL") {
+      const target = (!els.pwWrap.classList.contains("hidden") || codePromptShown) ? "status3" : "status2";
+      setStatus(target, errText(e), "err");
+    }
   } finally {
     els.sendCodeBtn.classList.remove("loading");
     els.sendCodeBtn.disabled = !apiReady();
@@ -715,11 +737,9 @@ async function finishLogin(phone) {
 }
 els.copySessionBtn.addEventListener("click", () => copyText(sessionString, "Session string"));
 els.toggleSessionBtn.addEventListener("click", () => {
-  const hidden = els.sessionOut.style.webkitTextSecurity === "disc";
-  els.sessionOut.style.webkitTextSecurity = hidden ? "" : "disc";
-  els.toggleSessionBtn.textContent = hidden ? "Hide" : "Show";
+  const hidden = els.sessionOut.classList.toggle("masked");
+  els.toggleSessionBtn.textContent = hidden ? "Show" : "Hide";
 });
-els.sessionOut.style.webkitTextSecurity = "disc";
 
 /* ---------- chats list ---------- */
 els.loadChatsBtn.addEventListener("click", async () => {
@@ -731,11 +751,15 @@ els.loadChatsBtn.addEventListener("click", async () => {
     let count = 0;
     for (const d of dialogs) {
       const ent = d.entity || {};
-      const rawId = String(d.id ?? ent.id ?? "").replace(/^-/, "");
-      if (!rawId) continue;
+      const rawFull = String(d.id ?? ent.id ?? "");
+      if (!rawFull) continue;
       const isChannel = !!d.isChannel || ent.className === "Channel";
       const isGroup = !!d.isGroup || ent.className === "Chat";
-      const markedId = isChannel ? "-100" + rawId : isGroup ? "-" + rawId : rawId;
+      // GramJS dialog IDs may already be marked (-100…/-…) or bare —
+      // normalize either form instead of blindly re-prefixing.
+      const markedId = rawFull.startsWith("-")
+        ? rawFull
+        : isChannel ? "-100" + rawFull : isGroup ? "-" + rawFull : rawFull;
       const title = d.title || ent.title || "Unnamed";
       const username = ent.username || d.username || "";
       const row = document.createElement("div"); row.className = "chat-row";
@@ -972,13 +996,14 @@ $("genJwtBtn").addEventListener("click", () => {
 });
 $("copyEnvBtn").addEventListener("click", () => copyText(els.envOut.value, ".env snippet"));
 $("dlEnvBtn").addEventListener("click", () => {
-  const blob = new Blob([els.envOut.value], { type: "text/plain" });
+  const blob = new Blob([els.envOut.value], { type: "text/plain;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "aruvi.env.txt";
+  a.download = ".env";
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(a.href);
-  toast(".env snippet downloaded");
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  toast(".env downloaded");
 });
 buildEnv();
 </script>
