@@ -7,6 +7,7 @@
 | **Web UI design + demo screens** | [ui-design.md](ui-design.md) |
 | **How it works (5 min read)** | [architecture.md](architecture.md) |
 | **Install & self-host** | [installation.md](installation.md) |
+| **Telegram Tools page (sessions, bots, .env generator)** | [telegram-tools.md](telegram-tools.md) |
 | **Configuration (env vars)** | [configuration.md](configuration.md) |
 | **Troubleshooting** | [troubleshooting.md](troubleshooting.md) |
 | **API endpoint reference** | [api.md](api.md) |

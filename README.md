@@ -5,7 +5,7 @@
 [![Stars](https://img.shields.io/github/stars/tirforge/Aruvi?style=social)](https://github.com/tirforge/Aruvi/stargazers)
 ![Platforms](https://img.shields.io/badge/platform-Web%20%7C%20Android%20%7C%20TV%20%7C%20Win%20%7C%20Linux-blue)
 
-[**Live demo**](https://movie.aaruvi.space) | [**Latest APKs**](https://github.com/tirforge/Aruvi/releases/latest) | [**Telegram support channel**](https://t.me/+Q2Lez_8emYgwN2Fl) | [**Star on GitHub**](https://github.com/tirforge/Aruvi/stargazers)
+[**Live demo**](https://movie.aaruvi.space) | [**Latest APKs**](https://github.com/tirforge/Aruvi/releases/latest) | [**Telegram support channel**](https://t.me/+Q2Lez_8emYgwN2Fl) | [**Buy me a chai**](https://www.buymeachai.in/tirforge) | [**Star on GitHub**](https://github.com/tirforge/Aruvi/stargazers)
 
 Self-hosted media platform that streams **your own files** from a private
 Telegram channel to the browser, Android phone, Android TV, and desktop --
@@ -190,6 +190,8 @@ Everything runs in your browser: API credentials are typed at runtime
 and kept in page memory only, the session is minted by Telegram
 directly to your browser, and the download is produced locally. The
 generator never sends your credentials anywhere except Telegram itself.
+Full walkthrough — every step, the bot list/select/fetch flow, rate
+limits and troubleshooting: [docs/telegram-tools.md](docs/telegram-tools.md).
 
 > ⚠️ A session string is a full login credential — anyone who has it is
 > logged in as you. Only generate one for your own accounts, on a device
@@ -483,6 +485,17 @@ maintainers.
 
 Questions, setup help, bug reports and release updates: join the
 [**Aruvi support channel on Telegram**](https://t.me/+Q2Lez_8emYgwN2Fl).
+
+If Aruvi is useful to you, you can support its development with a chai —
+UPI payments go directly to the maintainer with no platform fee:
+
+[**Buy me a chai**](https://www.buymeachai.in/tirforge) · ₹20 / ₹60 / ₹100
+
+<p align="center">
+  <a href="https://www.buymeachai.in/tirforge">
+    <img src="docs/support-qr.png" alt="BuyMeAChai QR code — buymeachai.in/tirforge" width="180"/>
+  </a>
+</p>
 
 ## License
 
