@@ -493,7 +493,13 @@ UPI payments go directly to the maintainer with no platform fee:
 
 <p align="center">
   <a href="https://www.buymeachai.in/tirforge">
-    <img src="docs/support-qr.png" alt="BuyMeAChai QR code — buymeachai.in/tirforge" width="180"/>
+    <img src="docs/support-banner.png" alt="Support Aruvi — buy me a chai (scan the QR)" width="720"/>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://www.buymeachai.in/tirforge">
+    <img src="docs/support-badge.png" alt="Buy Aruvi a chai" height="52"/>
   </a>
 </p>
 
