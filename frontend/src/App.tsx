@@ -368,7 +368,15 @@ if (!('access_token' in data)) {
                 </div>
 
                 <p className="mt-5 text-center font-mono text-[11px] text-dark-600">
-                    Aruvi · streamed from your own Telegram storage
+                    Aruvi · streamed from your own Telegram storage ·{' '}
+                    <a
+                        href="https://t.me/+Q2Lez_8emYgwN2Fl"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline underline-offset-2 hover:text-dark-400"
+                    >
+                        Support channel
+                    </a>
                 </p>
             </div>
         </div>
