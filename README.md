@@ -5,7 +5,7 @@
 [![Stars](https://img.shields.io/github/stars/tirforge/Aruvi?style=social)](https://github.com/tirforge/Aruvi/stargazers)
 ![Platforms](https://img.shields.io/badge/platform-Web%20%7C%20Android%20%7C%20TV%20%7C%20Win%20%7C%20Linux-blue)
 
-[**Live demo**](https://movie.aaruvi.space) | [**Latest APKs**](https://github.com/tirforge/Aruvi/releases/latest) | [**Star on GitHub**](https://github.com/tirforge/Aruvi/stargazers)
+[**Live demo**](https://movie.aaruvi.space) | [**Latest APKs**](https://github.com/tirforge/Aruvi/releases/latest) | [**Telegram support channel**](https://t.me/+Q2Lez_8emYgwN2Fl) | [**Star on GitHub**](https://github.com/tirforge/Aruvi/stargazers)
 
 Self-hosted media platform that streams **your own files** from a private
 Telegram channel to the browser, Android phone, Android TV, and desktop --
@@ -164,6 +164,32 @@ strings — open the **[Telegram Tools session generator](https://aruvi-telegram
 5. **`.env` snippet** — bot token(s) + channel + generated session are
    assembled into a ready-to-paste block (streaming, cache, admission,
    subtitles and every other setting included).
+
+#### Env generator (Step 06)
+
+The last step assembles everything above — plus every optional setting —
+into one downloadable `.env` file (saved as `aruvi.env`; rename it to
+`.env` on your server). The snippet updates live as you type, optional
+lines only appear when they have values, and there is a one-tap
+**Generate** button for a 32-byte `JWT_SECRET`. Groups generated:
+
+| Group | What it covers |
+|---|---|
+| Required: Telegram | `TELEGRAM_API_ID/HASH`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_STORAGE_CHANNEL_ID`, `TELEGRAM_HELPER_BOT_TOKENS`, `TELEGRAM_BOT_SESSION_STRINGS` |
+| Grabber | `GRAB_SESSION_STRINGS` (from Step 04), `GRAB_GROUP_USERNAMES`, `GRAB_BOT_USERNAMES`, `GRAB_KEEP_MESSAGES` |
+| Auth | `AUTH_USERS`, `ADMIN_IDS` (auto-filled from your login), `JWT_SECRET`, `SETUP_PASSWORD`, `JWT_EXPIRY_MINUTES` |
+| Database & server | `DATABASE_URL` (commented example), `SERVER_PORT/HOST`, `WEB_BASE_URL`, `CORS_ALLOW_LOCALHOST` |
+| Streaming & RAM cache | batch size/count, RAM + inflight budgets, prefetch tuning, timeouts, mem-pressure ratio |
+| Admission queue | enabled toggle, max active/waiting, wait timeout |
+| Disk cache | directory, TTL, total/per-video caps, new-film pin window |
+| Subtitles | languages, providers, OpenSubtitles credentials (commented) |
+| Google Drive (optional) | client id/secret (commented), redirect URI |
+| Misc | `MT_PROXY_URL`, `CLOUDFLARE_API_TOKEN`, `DEBUG_PASSWORD` |
+
+Everything runs in your browser: API credentials are typed at runtime
+and kept in page memory only, the session is minted by Telegram
+directly to your browser, and the download is produced locally. The
+generator never sends your credentials anywhere except Telegram itself.
 
 > ⚠️ A session string is a full login credential — anyone who has it is
 > logged in as you. Only generate one for your own accounts, on a device
@@ -452,6 +478,11 @@ and [MoviPlayer](https://github.com/mrujjwalg/movi-player). Aruvi started
 as a fork and grew into its own thing with a rewritten backend, multi-user
 auth, desktop apps, and heavy reliability work. Huge thanks to those
 maintainers.
+
+## Support
+
+Questions, setup help, bug reports and release updates: join the
+[**Aruvi support channel on Telegram**](https://t.me/+Q2Lez_8emYgwN2Fl).
 
 ## License
 
