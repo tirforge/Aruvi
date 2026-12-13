@@ -16,6 +16,16 @@ let Gram = null, gen = null;
    any dynamic import() below, so the timing is safe. */
 try { localStorage.removeItem("GramJs:apiCache"); } catch (e) {}
 
+/* GramJS pops a blocking browser alert for EVERY TL type it doesn't know
+   (TypeNotFoundError constructor), and the live update stream now carries
+   post-layer-198 types (e.g. #1979759059) that gramjs's schema lacks. The
+   sender already logs and skips those updates harmlessly — only the alert
+   spam is broken. Swallow just that alert text; all other alerts pass. */
+const _nativeAlert = window.alert.bind(window);
+window.alert = (msg) => {
+  if (!String(msg).startsWith("Missing MTProto Entity")) _nativeAlert(msg);
+};
+
 const $ = (id) => document.getElementById(id);
 const els = {
   apiId: $("apiId"), apiHash: $("apiHash"), phone: $("phone"), code: $("code"),
