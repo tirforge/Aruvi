@@ -129,7 +129,7 @@ python run.py
 ```
 
 The web UI is served from the prebuilt SPA bundle in `backend/app/static`;
-rebuild it only if you change frontend code (`cd frontend && npm run build`).
+rebuild it only if you change frontend code (`cd frontend && bun run build`).
 On Windows just use `python run.py` — uvloop is excluded on Windows and
 `run.py` falls back automatically.
 
@@ -147,8 +147,21 @@ strings — open the **[Telegram Tools session generator](https://aruvi-telegram
    entirely in your browser — nothing passes through any server except
    Telegram itself.
 3. **Channels & groups** — the page lists every chat your account can see
-   with its `-100…` ID; pick your storage channel in one tap.
-4. **`.env` snippet** — bot token + channel + generated session are
+   with its `-100…` ID (with a live search filter over title, `@username`
+   and ID); pick your storage channel in one tap.
+4. **Bots** — bot tokens are issued only by **@BotFather**, which
+   rate-limits bot creation, so create at most one new bot at a time
+   (the page can drive that chat for you, or do it manually in Telegram),
+   then use **List all my bots** to see every bot your account owns.
+   Radio-select the **Main** bot and checkbox-select the **Helper** bots;
+   **Fetch tokens for selected** reads only those tokens back from
+   BotFather and verifies them against the Bot API in parallel (max 5
+   concurrent, 429-safe). With a bot verified, each channel/group row
+   also gets **Bot admin** (add + promote that bot using your logged-in
+   account) and **Post test** (post one message as the bot). Respect the
+   published Bot API limits when posting: ≤1 msg/sec per chat and
+   ≤20 msgs/min in groups.
+5. **`.env` snippet** — bot token(s) + channel + generated session are
    assembled into a ready-to-paste block (streaming, cache, admission,
    subtitles and every other setting included).
 
@@ -404,7 +417,8 @@ cd android && ./gradlew :app:assembleMobileDebug :app:assembleTvDebug
 |----------|--------------|----------------|---------|
 | `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | — | — | Telegram app credentials |
 | `TELEGRAM_BOT_TOKEN` | — | — | Main bot token from BotFather |
-| `TELEGRAM_HELPER_BOT_TOKENS` | *empty* | *empty* | Up to 10 helper bots for parallel fetching |
+| `TELEGRAM_HELPER_BOT_TOKENS` | *empty* | *empty* | Extra helper bot tokens (comma-separated) for parallel fetching |
+| `TELEGRAM_MAX_CLIENTS` | `0` (all tokens) | `0` | Cap on bot clients built at startup (small VPSes may lower this) |
 | `TELEGRAM_STORAGE_CHANNEL_ID` | — | — | Channel where media is stored (`-100...`, bot must be admin) |
 | `AUTH_USERS` | — | — | Comma-separated Telegram user IDs allowed to log in |
 | `ADMIN_IDS` | — | — | Telegram IDs with `/api/admin/*` access |
