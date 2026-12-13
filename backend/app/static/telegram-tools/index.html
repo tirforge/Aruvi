@@ -222,7 +222,12 @@
     <details class="conv" style="margin-top:14px">
       <summary>Bot: create via BotFather with this account, or paste a token</summary>
       <p class="hint" style="margin-top:10px">Bot tokens are issued only by <b>@BotFather</b> — no program can mint one directly. But with the account you logged in above, this page can drive that chat for you: send <span class="mono-out">/newbot</span>, the name and username, then read back the token + bot ID. Or paste an existing token and verify it. Afterwards, each channel/group row below gets <b>Bot admin</b> (add + promote this bot) and <b>Post test</b> buttons.</p>
-      <label class="f" for="botName">Bot display name</label>
+      <label class="f">All bots on this account</label>
+      <div class="hint">BotFather rate-limits bot <b>creation</b> — create at most one new bot at a time (here or manually in @BotFather), then list everything below. Pick one <b>Main</b> bot and any <b>Helper</b> bots; tokens are fetched only for your selection, then verified in parallel (max 5 at a time, under Bot API limits).</div>
+      <div class="btnrow"><button class="btn small" id="listBotsBtn" type="button" disabled>List all my bots</button><button class="btn ghost small" id="fetchTokensBtn" type="button" disabled>Fetch tokens for selected</button></div>
+      <div class="status" id="listBotsStatus"></div>
+      <div class="chat-list" id="myBotsList"></div>
+      <label class="f" for="botName">Bot display name (create one new bot)</label>
       <input id="botName" type="text" placeholder="Aruvi Helper" autocomplete="off">
       <label class="f" for="botUsername">Bot username (5–32 chars, ends in bot)</label>
       <input id="botUsername" type="text" placeholder="my_aruvi_bot" autocomplete="off">

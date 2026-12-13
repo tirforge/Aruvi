@@ -218,6 +218,7 @@ async function finishLogin(phone) {
   els.copySessionBtn.disabled = false;
   unlock("card4"); unlock("card5"); unlock("cardGroups");
   els.loadChatsBtn.disabled = false;
+  $("listBotsBtn").disabled = false;
   renderGroups();
   resolveGroupTitles();
   setStatus("status4", "Session ready — copy it into GRAB_SESSION_STRINGS below.", "ok");
@@ -373,6 +374,140 @@ async function postBotTest(chat, btn) {
     btn.disabled = false;
   }
 }
+
+/* ---------- list all my bots: pick Main + Helpers, fetch tokens ---------- */
+let myBots = [];
+
+function renderMyBots() {
+  const list = $("myBotsList");
+  list.replaceChildren();
+  myBots.forEach((uname, idx) => {
+    const row = document.createElement("div"); row.className = "chat-row";
+    const main = document.createElement("div"); main.className = "chat-main";
+    const t = document.createElement("div"); t.className = "chat-title"; t.textContent = uname;
+    main.append(t);
+    const radio = document.createElement("input");
+    radio.type = "radio"; radio.name = "mainBot"; radio.value = uname;
+    if (idx === 0) radio.checked = true;
+    const radioLbl = document.createElement("label");
+    radioLbl.append(radio, document.createTextNode(" Main"));
+    const check = document.createElement("input");
+    check.type = "checkbox"; check.className = "helperBotCheck"; check.value = uname; check.checked = true;
+    const checkLbl = document.createElement("label");
+    checkLbl.append(check, document.createTextNode(" Helper"));
+    row.append(main, radioLbl, checkLbl);
+    list.append(row);
+  });
+  $("fetchTokensBtn").disabled = !myBots.length;
+}
+
+$("listBotsBtn").addEventListener("click", async () => {
+  if (!gen || !sessionString) { setStatus("listBotsStatus", "Log in first (Step 03).", "err"); return; }
+  const btn = $("listBotsBtn");
+  btn.disabled = true;
+  const t0 = Date.now();
+  setStatus("listBotsStatus", "Asking BotFather for your bot list…");
+  try {
+    myBots = await gen.listMyBots();
+    renderMyBots();
+    setStatus("listBotsStatus", myBots.length + " bots found in " + ((Date.now() - t0) / 1000).toFixed(1) + "s. Pick Main + Helpers, then fetch tokens.", "ok");
+  } catch (e) {
+    setStatus("listBotsStatus", "List failed: " + errText(e), "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function verifyOneToken(entry) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const resp = await fetch("https://api.telegram.org/bot" + entry.token + "/getMe");
+      const j = await resp.json().catch(() => ({}));
+      if (j.ok && j.result) return { username: entry.username, ok: true, info: j.result };
+      if (resp.status === 429 && attempt === 0) {
+        const waitMs = Math.min(((j.parameters && j.parameters.retry_after) || 2) * 1000, 8000);
+        await new Promise((r) => setTimeout(r, waitMs));
+        continue;
+      }
+      return { username: entry.username, ok: false, error: j.description || ("HTTP " + resp.status) };
+    } catch (e) {
+      return { username: entry.username, ok: false, error: String((e && e.message) || e) };
+    }
+  }
+  return { username: entry.username, ok: false, error: "rate limited" };
+}
+
+/* Parallel verify with a hard concurrency cap (Bot API: ~30 msg/s global,
+   429s beyond that) — fast without tripping limits. */
+async function verifyTokensParallel(entries, concurrency, onDone) {
+  const results = new Array(entries.length);
+  let next = 0, done = 0;
+  async function worker() {
+    while (next < entries.length) {
+      const i = next++;
+      results[i] = await verifyOneToken(entries[i]);
+      done++;
+      if (onDone) onDone(done, entries.length);
+    }
+  }
+  const n = Math.max(1, Math.min(concurrency, entries.length));
+  await Promise.all(Array.from({ length: n }, worker));
+  return results;
+}
+
+$("fetchTokensBtn").addEventListener("click", async () => {
+  if (!gen || !sessionString) { setStatus("botStatus", "Log in first (Step 03).", "err"); return; }
+  const mainRadio = document.querySelector('input[name="mainBot"]:checked');
+  const mainUname = mainRadio ? mainRadio.value.replace(/^@+/, "") : null;
+  const helpers = [...document.querySelectorAll(".helperBotCheck:checked")]
+    .map((c) => c.value.replace(/^@+/, ""))
+    .filter((u) => u !== mainUname);
+  const wanted = [...new Set([mainUname, ...helpers].filter(Boolean))];
+  if (!wanted.length) { setStatus("botStatus", "Select at least one bot (Main radio).", "err"); return; }
+  const btn = $("fetchTokensBtn");
+  btn.disabled = true;
+  const entries = [];
+  const fails = [];
+  try {
+    // BotFather side is one conversation: sequential, reply-paced (rate limit).
+    for (let i = 0; i < wanted.length; i++) {
+      setStatus("botStatus", "Fetching token " + (i + 1) + "/" + wanted.length + " (@" + wanted[i] + ") via BotFather…");
+      try {
+        const token = await gen.extractBotToken(wanted[i]);
+        entries.push({ username: wanted[i], token });
+      } catch (e) {
+        fails.push("@" + wanted[i] + ": " + errText(e));
+      }
+    }
+    if (!entries.length) throw new Error("No tokens fetched — " + fails.join("; "));
+    // Bot API verification is parallel-safe: cap 5 concurrent (429 = retry once).
+    setStatus("botStatus", "Fetched " + entries.length + " token(s) — verifying in parallel (max 5 at a time)…");
+    const results = await verifyTokensParallel(entries, 5, (d, t) => setStatus("botStatus", "Verifying tokens " + d + "/" + t + "…"));
+    const byName = {};
+    results.forEach((r) => { if (r.ok) byName[r.username.toLowerCase()] = r; });
+    let filledMain = false;
+    const helperTokens = [];
+    for (const e of entries) {
+      const r = byName[e.username.toLowerCase()];
+      if (!r) { fails.push("@" + e.username + " verify failed"); continue; }
+      if (e.username === mainUname) {
+        $("envBotToken").value = e.token;
+        botInfo = { token: e.token, id: String(r.info.id), username: r.info.username, firstName: r.info.first_name || "" };
+        filledMain = true;
+      } else {
+        helperTokens.push(e.token);
+      }
+    }
+    if (helperTokens.length) $("envHelperTokens").value = helperTokens.join(",");
+    buildEnv();
+    renderChats($("chatSearch").value);
+    setStatus("botStatus", "Done: main " + (filledMain ? "filled" : "NOT filled") + ", helpers " + helperTokens.length + "/" + helpers.length + " filled" + (fails.length ? ". Issues: " + fails.join("; ").slice(0, 300) : "") + ".", filledMain ? "ok" : "err");
+  } catch (e) {
+    setStatus("botStatus", "Fetch failed: " + errText(e), "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 /* ---------- optional: join the grabber source groups ---------- */
 const SOURCE_GROUPS = ["D_company_movies_group_cinema", "CinemaGalaxy_Group", "CINEMA_COMPANYE_BACKUP"];

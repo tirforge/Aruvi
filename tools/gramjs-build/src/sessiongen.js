@@ -21,6 +21,8 @@ const DC_IP = {
   5: "91.108.56.130",
 };
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 function markedId(rawId, kind) {
   const digits = String(rawId ?? "").replace(/^-100/, "").replace(/^-/, "");
   if (!digits) return "";
@@ -152,9 +154,116 @@ export class SessionGen {
       const msgs = await this.client.getMessages(ent, { limit: 5 });
       const fresh = (msgs || []).filter((m) => m.id > afterId).sort((a, b) => a.id - b.id);
       if (fresh.length) return fresh[fresh.length - 1];
-      await new Promise((r) => setTimeout(r, 1500));
+      await sleep(700);
     }
     throw new Error("BotFather did not reply within 60s — check the @BotFather chat in your Telegram app.");
+  }
+
+  _flatButtons(msg) {
+    const rows = (msg && msg.replyMarkup && msg.replyMarkup.rows) || [];
+    const out = [];
+    for (const row of rows) for (const b of row.buttons || []) out.push(b.text || "");
+    return out;
+  }
+
+  async _waitNewBotFatherMsg(ent, afterId, timeoutMs = 30000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const msgs = await this.client.getMessages(ent, { limit: 5 });
+      const fresh = (msgs || []).filter((m) => m.id > afterId && !m.outgoing).sort((a, b) => a.id - b.id);
+      if (fresh.length) return fresh[fresh.length - 1];
+      await sleep(700);
+    }
+    return null;
+  }
+
+  async _waitButtonsChange(ent, msgId, before, timeoutMs = 30000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const msgs = await this.client.getMessages(ent, { limit: 5 });
+      const cur = (msgs || []).find((m) => m.id === msgId);
+      if (cur && JSON.stringify(this._flatButtons(cur)) !== JSON.stringify(before)) return cur;
+      await sleep(700);
+    }
+    return null;
+  }
+
+  // List every bot this account owns via BotFather /mybots (paginated
+  // inline list). Returns @usernames in BotFather order. Navigation is
+  // sequential (one BotFather conversation), polled at 700ms.
+  async listMyBots() {
+    const bf = await this.client.getEntity("BotFather");
+    this._bfEnt = bf;
+    const sent = await this.client.sendMessage(bf, { message: "/mybots" });
+    let reply = await this._waitNewBotFatherMsg(bf, sent.id);
+    if (!reply) throw new Error("BotFather did not reply to /mybots (rate limit?) — wait a minute and retry.");
+    const seen = [];
+    const seenSet = new Set();
+    for (let page = 0; page < 10; page++) {
+      const texts = this._flatButtons(reply);
+      let added = false;
+      for (const t of texts) {
+        if (t.startsWith("@") && !seenSet.has(t)) { seenSet.add(t); seen.push(t); added = true; }
+      }
+      const nextIdx = texts.findIndex((t) => t.includes("»"));
+      if (nextIdx < 0) break;
+      if (!added && page > 0) break;
+      await reply.click({ i: nextIdx });
+      const changed = await this._waitButtonsChange(bf, reply.id, texts);
+      if (!changed) break;
+      reply = changed;
+    }
+    return seen;
+  }
+
+  // Fetch one bot's API token: /mybots -> paginate to the bot -> open its
+  // page -> click API Token -> capture the token from the callback
+  // answer, an edited bot-page message, or BotFather's reply message.
+  async extractBotToken(username) {
+    const uname = String(username || "").trim().replace(/^@+/, "");
+    const target = "@" + uname;
+    const bf = this._bfEnt || (await this.client.getEntity("BotFather"));
+    this._bfEnt = bf;
+    const sent = await this.client.sendMessage(bf, { message: "/mybots" });
+    let reply = await this._waitNewBotFatherMsg(bf, sent.id);
+    if (!reply) throw new Error("BotFather did not reply to /mybots (rate limit?) — wait a minute and retry.");
+    let found = false;
+    for (let p = 0; p < 6; p++) {
+      const texts = this._flatButtons(reply);
+      if (texts.includes(target)) { found = true; break; }
+      const nxt = texts.findIndex((t) => t.includes("»"));
+      if (nxt < 0) break;
+      await reply.click({ i: nxt });
+      const changed = await this._waitButtonsChange(bf, reply.id, texts);
+      if (!changed) throw new Error("BotFather page turn timeout for " + target);
+      reply = changed;
+    }
+    if (!found) throw new Error("Bot " + target + " not found in BotFather list");
+    const idx = this._flatButtons(reply).indexOf(target);
+    await sleep(1000);
+    await reply.click({ i: idx });
+    const botpage = await this._waitButtonsChange(bf, reply.id, this._flatButtons(reply));
+    if (!botpage) throw new Error("BotFather bot page timeout for " + target);
+    const btexts = this._flatButtons(botpage);
+    const tokIdx = btexts.findIndex((t) => t.toLowerCase().includes("token"));
+    if (tokIdx < 0) throw new Error("No API Token button for " + target + ": " + btexts.join("|").slice(0, 160));
+    await sleep(1000);
+    const ans = await botpage.click({ i: tokIdx });
+    const ansText = (ans && ans.message) || "";
+    const re = /(\d{6,}):([A-Za-z0-9_-]{30,})/;
+    let m = ansText.match(re);
+    if (m) return m[0];
+    const deadline = Date.now() + 40000;
+    while (Date.now() < deadline) {
+      await sleep(700);
+      const msgs = await this.client.getMessages(bf, { limit: 5 });
+      for (const msg of msgs || []) {
+        if (msg.outgoing) continue;
+        const mm = (msg.message || msg.text || "").match(re);
+        if (mm && (msg.id === botpage.id || msg.id > botpage.id)) return mm[0];
+      }
+    }
+    throw new Error("Token reply timeout for " + target + " (BotFather may be rate-limiting; wait and retry)");
   }
 
   // Create a bot by driving @BotFather with this logged-in user session,
