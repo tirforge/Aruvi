@@ -5,6 +5,17 @@
    lazily via dynamic import(); the page never drives GramJS directly. */
 let Gram = null, gen = null;
 
+/* GramJS caches its parsed TL schema in localStorage ("GramJs:apiCache")
+   with NO version/shape validation (loadFromCache in telegram/tl/api.js).
+   A stale or partial entry — e.g. written by the old broken CDN bundle —
+   silently replaces the real schema, dropping constructors like
+   User#1262928766 ("Could not find a matching Constructor ID") on every
+   later load, hard refresh included (localStorage survives both).
+   Clear it before the bundle is ever imported; GramJS re-parses and
+   re-caches fresh definitions on import. This classic script runs before
+   any dynamic import() below, so the timing is safe. */
+try { localStorage.removeItem("GramJs:apiCache"); } catch (e) {}
+
 const $ = (id) => document.getElementById(id);
 const els = {
   apiId: $("apiId"), apiHash: $("apiHash"), phone: $("phone"), code: $("code"),
@@ -87,6 +98,7 @@ els.apiHash.addEventListener("input", refreshStep2);
 /* ---------- bundle loader + session-string converter ---------- */
 async function loadGram() {
   if (Gram) return Gram;
+  try { localStorage.removeItem("GramJs:apiCache"); } catch (e) {}
   try {
     Gram = await import("./gramjs.bundle.mjs");
   } catch (e) {
