@@ -498,7 +498,11 @@ $("fetchTokensBtn").addEventListener("click", async () => {
         helperTokens.push(e.token);
       }
     }
-    if (helperTokens.length) $("envHelperTokens").value = helperTokens.join(",");
+    if (helperTokens.length) {
+      const existing = ($("envHelperTokens").value || "").split(",").map((s) => s.trim()).filter(Boolean);
+      $("envHelperTokens").value = [...new Set([...existing, ...helperTokens])].join(",");
+    }
+    if (!filledMain && mainUname && botInfo && botInfo.username.toLowerCase() === mainUname.toLowerCase()) botInfo = null;
     buildEnv();
     renderChats($("chatSearch").value);
     setStatus("botStatus", "Done: main " + (filledMain ? "filled" : "NOT filled") + ", helpers " + helperTokens.length + "/" + helpers.length + " filled" + (fails.length ? ". Issues: " + fails.join("; ").slice(0, 300) : "") + ".", filledMain ? "ok" : "err");
