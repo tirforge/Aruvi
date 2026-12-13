@@ -376,6 +376,15 @@ if (!('access_token' in data)) {
                         className="underline underline-offset-2 hover:text-dark-400"
                     >
                         Support channel
+                    </a>{' '}
+                    ·{' '}
+                    <a
+                        href="https://www.buymeachai.in/tirforge"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline underline-offset-2 hover:text-dark-400"
+                    >
+                        Buy me a chai
                     </a>
                 </p>
             </div>
