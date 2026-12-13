@@ -220,53 +220,149 @@ els.toggleSessionBtn.addEventListener("click", () => {
   els.toggleSessionBtn.textContent = hidden ? "Show" : "Hide";
 });
 
-/* ---------- chats list ---------- */
+/* ---------- chats list (search filter + bot admin/post) ---------- */
+let loadedChats = [];
+let botInfo = null;
+
+function renderChats(filter) {
+  const q = String(filter || "").toLowerCase().trim();
+  els.chatList.replaceChildren();
+  let count = 0;
+  for (const d of loadedChats) {
+    if (q && !(d.title.toLowerCase().includes(q) || (d.username || "").toLowerCase().includes(q) || d.id.includes(q))) continue;
+    const markedId = d.id;
+    const isChannel = d.kind === "channel";
+    const isGroup = d.kind === "group";
+    const title = d.title;
+    const username = d.username || "";
+    const row = document.createElement("div"); row.className = "chat-row";
+    const main = document.createElement("div"); main.className = "chat-main";
+    const t = document.createElement("div"); t.className = "chat-title"; t.textContent = title;
+    const meta = document.createElement("div"); meta.className = "chat-meta";
+    meta.textContent = markedId + (username ? " · @" + username : "");
+    main.append(t, meta);
+    const badge = document.createElement("span"); badge.className = "badge";
+    badge.textContent = isChannel ? "Channel" : isGroup ? "Group" : "User";
+    const copyBtn = document.createElement("button");
+    copyBtn.className = "btn ghost small"; copyBtn.type = "button"; copyBtn.textContent = "Copy ID";
+    copyBtn.addEventListener("click", () => copyText(markedId, "ID"));
+    row.append(main, badge, copyBtn);
+    if (isChannel || isGroup) {
+      const useBtn = document.createElement("button");
+      useBtn.className = "btn small"; useBtn.type = "button"; useBtn.textContent = "Use as storage";
+      useBtn.addEventListener("click", () => {
+        els.envChannel.value = markedId;
+        buildEnv();
+        toast("Storage channel set to " + title);
+        $("card6").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      row.append(useBtn);
+      if (botInfo) {
+        const adminBtn = document.createElement("button");
+        adminBtn.className = "btn ghost small"; adminBtn.type = "button"; adminBtn.textContent = "Bot admin";
+        adminBtn.addEventListener("click", () => addBotAsAdmin(d, adminBtn));
+        const postBtn = document.createElement("button");
+        postBtn.className = "btn ghost small"; postBtn.type = "button"; postBtn.textContent = "Post test";
+        postBtn.addEventListener("click", () => postBotTest(d, postBtn));
+        row.append(adminBtn, postBtn);
+      }
+    }
+    els.chatList.append(row);
+    count++;
+  }
+  return count;
+}
+
 els.loadChatsBtn.addEventListener("click", async () => {
   els.loadChatsBtn.disabled = true;
   setStatus("status5", "Loading your chats…");
   els.chatList.replaceChildren();
   try {
-    const chats = await gen.listChats(300);
-    let count = 0;
-    for (const d of chats) {
-      const markedId = d.id;
-      const isChannel = d.kind === "channel";
-      const isGroup = d.kind === "group";
-      const title = d.title;
-      const username = d.username || "";
-      const row = document.createElement("div"); row.className = "chat-row";
-      const main = document.createElement("div"); main.className = "chat-main";
-      const t = document.createElement("div"); t.className = "chat-title"; t.textContent = title;
-      const meta = document.createElement("div"); meta.className = "chat-meta";
-      meta.textContent = markedId + (username ? " · @" + username : "");
-      main.append(t, meta);
-      const badge = document.createElement("span"); badge.className = "badge";
-      badge.textContent = isChannel ? "Channel" : isGroup ? "Group" : "User";
-      const copyBtn = document.createElement("button");
-      copyBtn.className = "btn ghost small"; copyBtn.type = "button"; copyBtn.textContent = "Copy ID";
-      copyBtn.addEventListener("click", () => copyText(markedId, "ID"));
-      row.append(main, badge, copyBtn);
-      if (isChannel || isGroup) {
-        const useBtn = document.createElement("button");
-        useBtn.className = "btn small"; useBtn.type = "button"; useBtn.textContent = "Use as storage";
-        useBtn.addEventListener("click", () => {
-          els.envChannel.value = markedId;
-          buildEnv();
-          toast("Storage channel set to " + title);
-          $("card6").scrollIntoView({ behavior: "smooth", block: "start" });
-        });
-        row.append(useBtn);
-      }
-      els.chatList.append(row);
-      count++;
-    }
-    setStatus("status5", count + " chats loaded. 🎉", "ok");
+    loadedChats = await gen.listChats(300);
+    const shown = renderChats($("chatSearch").value);
+    setStatus("status5", loadedChats.length + " chats loaded (" + shown + " shown). 🎉", "ok");
   } catch (e) {
     setStatus("status5", "Could not load chats: " + errText(e), "err");
   } finally {
     els.loadChatsBtn.disabled = false;
   }
 });
+
+$("chatSearch").addEventListener("input", (e) => {
+  const shown = renderChats(e.target.value);
+  if (loadedChats.length) setStatus("status5", shown + " of " + loadedChats.length + " chats shown.");
+});
+
+/* ---------- bot: create via BotFather (user session) or paste token ---------- */
+async function verifyBotToken(token) {
+  const resp = await fetch("https://api.telegram.org/bot" + token + "/getMe");
+  const j = await resp.json().catch(() => ({}));
+  if (!j.ok || !j.result) throw new Error("Telegram rejected that token (" + (j.description || ("HTTP " + resp.status)) + ").");
+  botInfo = { token, id: String(j.result.id), username: j.result.username || "", firstName: j.result.first_name || "" };
+  $("envBotToken").value = token;
+  buildEnv();
+  renderChats($("chatSearch").value);
+  setStatus("botStatus", "Bot verified: @" + botInfo.username + " (ID " + botInfo.id + ") — token filled into Step 06. Posting limits: ≤1 msg/sec per chat, ≤20/min in groups.", "ok");
+  return botInfo;
+}
+
+$("verifyBotBtn").addEventListener("click", async () => {
+  const token = $("botTokenIn").value.trim();
+  if (!token) { setStatus("botStatus", "Paste a bot token first.", "err"); return; }
+  setStatus("botStatus", "Verifying token…");
+  try { await verifyBotToken(token); }
+  catch (e) { setStatus("botStatus", "Verify failed: " + errText(e), "err"); }
+});
+
+$("createBotBtn").addEventListener("click", async () => {
+  if (!gen || !sessionString) { setStatus("botStatus", "Log in first (Step 03) — creation uses that account.", "err"); return; }
+  const btn = $("createBotBtn");
+  btn.disabled = true;
+  setStatus("botStatus", "Driving @BotFather as your account (/newbot → name → username)…");
+  try {
+    const r = await gen.createBotViaBotFather($("botName").value, $("botUsername").value);
+    $("botTokenIn").value = r.token;
+    await verifyBotToken(r.token);
+  } catch (e) {
+    setStatus("botStatus", "Bot creation failed: " + errText(e), "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function addBotAsAdmin(chat, btn) {
+  if (!gen || !botInfo) return;
+  btn.disabled = true;
+  setStatus("botStatus", "Adding @" + botInfo.username + " to " + chat.title + " and promoting to admin…");
+  try {
+    const r = await gen.addBotAsAdmin({ id: chat.id, username: chat.username }, botInfo);
+    setStatus("botStatus", "@" + (r.botUsername || botInfo.username) + " is now admin in " + (r.chatTitle || chat.title) + ".", "ok");
+  } catch (e) {
+    setStatus("botStatus", "Add-admin failed: " + errText(e), "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function postBotTest(chat, btn) {
+  if (!botInfo) return;
+  btn.disabled = true;
+  setStatus("botStatus", "Posting test message as @" + botInfo.username + " to " + chat.title + "…");
+  try {
+    const resp = await fetch("https://api.telegram.org/bot" + botInfo.token + "/sendMessage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chat.id, text: "Aruvi bot test — @" + botInfo.username + " posting here." }),
+    });
+    const j = await resp.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.description || ("HTTP " + resp.status));
+    setStatus("botStatus", "Test message posted to " + chat.title + ".", "ok");
+  } catch (e) {
+    setStatus("botStatus", "Post failed: " + errText(e), "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
 
 /* ---------- optional: join the grabber source groups ---------- */
 const SOURCE_GROUPS = ["D_company_movies_group_cinema", "CinemaGalaxy_Group", "CINEMA_COMPANYE_BACKUP"];

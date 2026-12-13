@@ -146,6 +146,110 @@ export class SessionGen {
     }
   }
 
+  async _waitBotFatherReply(ent, afterId, timeoutMs = 60000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const msgs = await this.client.getMessages(ent, { limit: 5 });
+      const fresh = (msgs || []).filter((m) => m.id > afterId).sort((a, b) => a.id - b.id);
+      if (fresh.length) return fresh[fresh.length - 1];
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    throw new Error("BotFather did not reply within 60s — check the @BotFather chat in your Telegram app.");
+  }
+
+  // Create a bot by driving @BotFather with this logged-in user session,
+  // exactly like a human would: /newbot -> display name -> username ->
+  // BotFather replies with the token. Returns {token, botId, botUsername}.
+  async createBotViaBotFather(displayName, username) {
+    const name = String(displayName || "").trim();
+    const uname = String(username || "").trim().replace(/^@+/, "");
+    if (!name) throw new Error("Enter a bot display name.");
+    if (!/^[A-Za-z0-9_]{5,32}$/.test(uname)) {
+      throw new Error("Bot username must be 5-32 characters: letters, digits, underscore (ending in 'bot' is recommended).");
+    }
+    const bf = await this.client.getEntity("BotFather");
+    const lastId = async () => {
+      const ms = await this.client.getMessages(bf, { limit: 1 });
+      return ms && ms[0] ? ms[0].id : 0;
+    };
+    let after = await lastId();
+    await this.client.sendMessage(bf, { message: "/newbot" });
+    await this._waitBotFatherReply(bf, after); // name prompt (any reply)
+    after = await lastId();
+    await this.client.sendMessage(bf, { message: name });
+    const r2 = await this._waitBotFatherReply(bf, after);
+    const t2 = r2.message || r2.text || "";
+    if (/already|invalid|sorry|error/i.test(t2) && !/username/i.test(t2)) {
+      throw new Error("BotFather rejected that step: " + t2.slice(0, 200));
+    }
+    await this.client.sendMessage(bf, { message: uname });
+    const r3 = await this._waitBotFatherReply(bf, r2.id);
+    const t3 = r3.message || r3.text || "";
+    const m = t3.match(/(\d{6,}):([A-Za-z0-9_-]{30,})/);
+    if (!m) throw new Error("BotFather did not return a token. Its reply: " + t3.slice(0, 240));
+    const um = t3.match(/t\.me\/([A-Za-z0-9_]{5,})/);
+    return { token: m[0], botId: m[1], botUsername: um ? um[1] : uname };
+  }
+
+  async _resolveChatEntity(target) {
+    const idStr = typeof target === "string" ? target : target.id;
+    const uname = typeof target === "string" ? "" : target.username || "";
+    if (idStr) {
+      try { return await this.client.getEntity(BigInt(idStr)); } catch (e) { /* fall through */ }
+    }
+    if (uname) return await this.client.getEntity("@" + String(uname).replace(/^@+/, ""));
+    return await this.client.getEntity(BigInt(idStr));
+  }
+
+  async _resolveBotEntity(bot) {
+    if (bot && bot.username) {
+      try {
+        const r = await this.client.invoke(
+          new Api.contacts.ResolveUsername({ username: String(bot.username).replace(/^@+/, "") })
+        );
+        if (r && r.users && r.users[0]) return r.users[0];
+      } catch (e) { /* fall through to id lookup */ }
+    }
+    return await this.client.getEntity(BigInt(bot.id));
+  }
+
+  // Invite the bot into the target chat and promote it to admin with
+  // posting rights, using this logged-in user account. Channels and
+  // supergroups use channels.InviteToChannel + channels.EditAdmin;
+  // basic groups use messages.AddChatUser + messages.EditChatAdmin.
+  async addBotAsAdmin(target, bot) {
+    if (!bot || !bot.id) throw new Error("Verify a bot token first (Step 05 bot panel).");
+    const chatEnt = await this._resolveChatEntity(target);
+    const botEnt = await this._resolveBotEntity(bot);
+    const already = (e) => /ALREADY|PARTICIPANT/.test((e && e.errorMessage) || "");
+    if (chatEnt.className === "Channel") {
+      try {
+        await this.client.invoke(new Api.channels.InviteToChannel({ channel: chatEnt, users: [botEnt] }));
+      } catch (e) { if (!already(e)) throw e; }
+      await this.client.invoke(new Api.channels.EditAdmin({
+        channel: chatEnt,
+        userId: botEnt,
+        adminRights: new Api.ChatAdminRights({
+          changeInfo: true,
+          postMessages: true,
+          editMessages: true,
+          deleteMessages: true,
+          inviteUsers: true,
+          pinMessages: true,
+        }),
+        rank: "",
+      }));
+    } else {
+      const marked = typeof target === "string" ? target : target.id;
+      const bare = BigInt(String(marked).replace(/^-100/, "").replace(/^-/, ""));
+      try {
+        await this.client.invoke(new Api.messages.AddChatUser({ chatId: bare, userId: botEnt, fwdLimit: 50 }));
+      } catch (e) { if (!already(e)) throw e; }
+      await this.client.invoke(new Api.messages.EditChatAdmin({ chatId: bare, userId: botEnt, isAdmin: true }));
+    }
+    return { chatTitle: chatEnt.title || "", botUsername: botEnt.username || bot.username || "" };
+  }
+
   async destroy() {
     try { return await this.client.destroy(); } catch (e) { return undefined; }
   }

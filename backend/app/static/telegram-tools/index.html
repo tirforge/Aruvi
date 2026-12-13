@@ -216,7 +216,22 @@
     <p class="hint">Every chat this account can see, with its <b>-100…</b> ID. Use one as Aruvi's storage channel, and note the grab-source groups for <span class="mono-out">GRAB_GROUP_USERNAMES</span>.</p>
     <div class="btnrow"><button class="btn ghost small" id="loadChatsBtn" type="button" disabled>Load my chats</button></div>
     <div class="status" id="status5"></div>
+    <label class="f" for="chatSearch">Search chats</label>
+    <input id="chatSearch" type="search" placeholder="Filter by title, @username or ID…" autocomplete="off">
     <div class="chat-list" id="chatList"></div>
+    <details class="conv" style="margin-top:14px">
+      <summary>Bot: create via BotFather with this account, or paste a token</summary>
+      <p class="hint" style="margin-top:10px">Bot tokens are issued only by <b>@BotFather</b> — no program can mint one directly. But with the account you logged in above, this page can drive that chat for you: send <span class="mono-out">/newbot</span>, the name and username, then read back the token + bot ID. Or paste an existing token and verify it. Afterwards, each channel/group row below gets <b>Bot admin</b> (add + promote this bot) and <b>Post test</b> buttons.</p>
+      <label class="f" for="botName">Bot display name</label>
+      <input id="botName" type="text" placeholder="Aruvi Helper" autocomplete="off">
+      <label class="f" for="botUsername">Bot username (5–32 chars, ends in bot)</label>
+      <input id="botUsername" type="text" placeholder="my_aruvi_bot" autocomplete="off">
+      <div class="btnrow"><button class="btn small" id="createBotBtn" type="button">Create bot via BotFather</button></div>
+      <label class="f" for="botTokenIn">Existing bot token</label>
+      <input id="botTokenIn" type="text" placeholder="123456789:AA…" autocomplete="off">
+      <div class="btnrow"><button class="btn ghost small" id="verifyBotBtn" type="button">Verify token</button></div>
+      <div class="status" id="botStatus"></div>
+    </details>
   </section>
 
     <section class="card locked" id="cardGroups">
