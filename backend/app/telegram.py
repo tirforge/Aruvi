@@ -419,6 +419,19 @@ async def _finish_startup():
                         f"  Bot token starts with: {getattr(c, 'bot_token', '?')[:8]}..."
                     )
                     diag_log(f"  Error: {e}")
+                    # A helper without channel access fails every fetch with
+                    # CHANNEL_INVALID, wasting rotation slots and spamming
+                    # errors. Pull it from the pool until the operator adds
+                    # it to the channel and restarts (main bot stays up).
+                    if i > 0:
+                        c._no_channel = True
+                        try:
+                            await c.stop()
+                        except Exception:
+                            pass
+                        diag_log(
+                            f"Client {i} ({label}): removed from pool until added as channel admin — restart after fixing"
+                        )
 
         await asyncio.gather(*(_check_client(i, c) for i, c in enumerate(clients)))
 
