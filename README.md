@@ -483,25 +483,14 @@ maintainers.
 
 ## Support
 
-Questions, setup help, bug reports and release updates: join the
-[**Aruvi support channel on Telegram**](https://t.me/+Q2Lez_8emYgwN2Fl).
-
-If Aruvi is useful to you, you can support its development with a chai —
-UPI payments go directly to the maintainer with no platform fee:
-
-[**Buy me a chai**](https://www.buymeachai.in/tirforge) · ₹20 / ₹60 / ₹100
-
 <p align="center">
-  <a href="https://www.buymeachai.in/tirforge">
-    <img src="docs/support-banner.png" alt="Support Aruvi — buy me a chai (scan the QR)" width="720"/>
-  </a>
+  <a href="https://www.buymeachai.in/tirforge"><img src="docs/support-badge.png" alt="Buy Aruvi a chai" height="48"/></a>
 </p>
 
-<p align="center">
-  <a href="https://www.buymeachai.in/tirforge">
-    <img src="docs/support-badge.png" alt="Buy Aruvi a chai" height="52"/>
-  </a>
-</p>
+Questions, setup help and release updates live in the
+[Telegram support channel](https://t.me/+Q2Lez_8emYgwN2Fl). If Aruvi is
+useful to you, [buy me a chai](https://www.buymeachai.in/tirforge) — UPI
+goes directly to the maintainer, no platform fee.
 
 ## License
 
