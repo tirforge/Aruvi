@@ -106,6 +106,45 @@ def scrollify_sacred(letter: str, width: int = 46) -> str:
     )
 
 
+def colorize_sacred(scroll: str) -> str:
+    """ANSI-colorize a sacred scroll for real terminals (curl only).
+
+    Gold box borders, dim dividers, bold seal lines. Stripping the codes
+    yields the plain scroll byte-for-byte, so Postman/non-curl tools keep
+    the plain-text form and never see escape sequences.
+    """
+    gold, bold, dim, reset = "\033[33m", "\033[1m", "\033[2m", "\033[0m"
+    out = []
+    for line in scroll.splitlines():
+        if line.startswith(("╔", "╚")):
+            out.append(gold + line + reset)
+        elif line.startswith("║") and line.endswith("║") and len(line) > 2:
+            out.append(gold + "║" + reset + line[1:-1] + gold + "║" + reset)
+        elif line.startswith("❧"):
+            out.append(dim + line + reset)
+        elif "sealed with love" in line or "love you >3000" in line or "made with love" in line:
+            out.append(bold + line + reset)
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def markdown_letter(plain: str) -> str:
+    """Render the special letter as Markdown (?format=md) for any
+    Markdown-capable reader — headings, hard line breaks preserved."""
+    paras = [p.strip() for p in plain.split("\n\n") if p.strip()]
+    out = ["# 💌 For you only", ""]
+    for i, p in enumerate(paras):
+        body = p.replace("\n", "  \n")
+        if i == 0:
+            out += [f"## {body}", ""]
+        else:
+            out += [body, ""]
+    out.append("---")
+    out.append("*sealed with love, for you only 💌 love you >3000 🍿 made with love*")
+    return "\n".join(out)
+
+
 def generate_letter(films: int = 0, users: int = 0, mood: str = "made with love") -> str:
 
     """Compose a letter from fragments; stats lines are woven in fresh."""

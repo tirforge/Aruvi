@@ -441,7 +441,7 @@ async def ilovearuvi(request: Request, format: str = "auto"):
 
 
 @app.get("/iloveyou", include_in_schema=False)
-async def iloveyou(request: Request, format: str = "text", name: str | None = None):
+async def iloveyou(request: Request, format: str = "text", name: str | None = None, w: int = 46):
     """Hidden gem: a personal love-letter scroll. No auth — some letters
     are meant to be found by anyone curious enough to look.
 
@@ -527,7 +527,12 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
             status_code=403,
         )
 
-    from .greetings import generate_special_letter, scrollify_sacred
+    from .greetings import (
+        colorize_sacred,
+        generate_special_letter,
+        markdown_letter,
+        scrollify_sacred,
+    )
 
     files = users = 0
     try:
@@ -545,15 +550,26 @@ async def iloveyou(request: Request, format: str = "text", name: str | None = No
     plain = generate_special_letter(
         name=name or "", films=files, users=users, mood=mood
     )
-    scroll = scrollify_sacred(plain)
+    scroll = scrollify_sacred(plain, width=max(32, min(100, w)))
     # Tools only (curl/Postman): no website UI for this endpoint.
-    # The letter is served with status 403 in both formats — bare
+    # The letter is served with status 403 in every format — bare
     # `curl /iloveyou` reads beautifully in a terminal (body shows
     # despite the status), Postman shows it in the body tab too.
-    # ?format=json gives the structured form, still 403.
+    # ?format=json gives the structured form, ?format=md Markdown;
+    # real curl gets the ANSI-gold scroll, ?w= sets its width (32-100).
+    if format == "md":
+        from fastapi.responses import PlainTextResponse
+
+        return PlainTextResponse(
+            markdown_letter(plain),
+            media_type="text/markdown; charset=utf-8",
+            status_code=403,
+        )
     if format != "json":
         from fastapi.responses import PlainTextResponse
 
+        if "curl/" in _ua:
+            return PlainTextResponse(colorize_sacred(scroll), status_code=403)
         return PlainTextResponse(scroll, status_code=403)
     return JSONResponse(
         content={
